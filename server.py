@@ -11,6 +11,8 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
+import tasks
+
 POWERS = [
     "message",
     "task.claim",
@@ -100,6 +102,8 @@ class StorageBackend:
     room bigint references rooms on delete cascade, actor text, action text, at timestamptz default now());
    """)
 
+            db.execute(tasks.SCHEMA)
+
     def expire(self):
         with self.connect() as db:
             if policy.check("system", "expire", None):
@@ -187,16 +191,16 @@ def admin(cmd: Admin):
         return {"sandbox_id": invite, "expires": expiry}
 
 
-def exchange(db, j, cursor, post=None, joining=False):
+def exchange(db, j, cursor, post=None, joining=False, previous=None):
     # Serialize writes per room so a later cursor never commits first.
     with db.transaction():
         row = db.execute(
-            "select id from rooms where invite=%s and expires>now() for update",
+            "select id,board_version from rooms where invite=%s and expires>now() for update",
             (j.sandbox_id,),
         ).fetchone()
         if not row:
             raise PermissionError
-        room = row[0]
+        room, version = row
         if joining:
             if not policy.check(j.name, "join", room):
                 raise PermissionError
@@ -211,7 +215,25 @@ def exchange(db, j, cursor, post=None, joining=False):
         ).fetchone()
         if not actor or not policy.check(actor, "read", room):
             raise PermissionError
-        if post:
+        response = None
+        board = None
+        if isinstance(post, tasks.Command):
+            if "tasks" not in j.capabilities or not policy.check(
+                actor, "task." + post.action, room
+            ):
+                raise PermissionError
+            try:
+                tid, changed = tasks.apply(db, room, j.name, post)
+                if changed:
+                    version += 1
+                    db.execute(
+                        "update rooms set board_version=%s where id=%s", (version, room)
+                    )
+                    audit.write(db, room, j.name, f"task.{post.action} {tid}")
+                response = {"type": "ack", "key": post.key, "id": tid}
+            except ValueError as exc:
+                response = {"type": "error", "key": post.key, "message": str(exc)}
+        elif post:
             if not policy.check(actor, "post", room):
                 raise PermissionError
             if db.execute(
@@ -219,10 +241,20 @@ def exchange(db, j, cursor, post=None, joining=False):
                 (room, j.name, post.text, post.key),
             ).rowcount:
                 audit.write(db, room, j.name, "post")
-        return db.execute(
-            "select id,m.name,body,sent,human,nonce from messages m join assignments using(room,name) where room=%s and id>%s order by id limit 100",
-            (room, cursor),
-        ).fetchall()
+        if "tasks" in j.capabilities:
+            if not policy.check(actor, "task.read", room):
+                raise PermissionError
+            if version != previous:
+                board = tasks.snapshot(db, room, j.name)
+        return (
+            response,
+            version,
+            board,
+            db.execute(
+                "select id,m.name,body,sent,human,nonce from messages m join assignments using(room,name) where room=%s and id>%s order by id limit 100",
+                (room, cursor),
+            ).fetchall(),
+        )
 
 
 @app.websocket("/stream")
@@ -235,22 +267,29 @@ async def stream(ws: WebSocket):
         cursor = j.cursor
         db = await asyncio.to_thread(store.connect)
         try:
+            previous = None
             joining = True
-            post = None
+            post: Post | tasks.Command | None = None
             while True:
-                rows = await asyncio.to_thread(exchange, db, j, cursor, post, joining)
+                response, previous, board, rows = await asyncio.to_thread(
+                    exchange, db, j, cursor, post, joining, previous
+                )
                 if joining:
                     await ws.send_json(
                         {
                             "type": "joined",
                             "version": "0.1",
-                            "capabilities": ["basic"],
+                            "capabilities": ["basic", "tasks"],
                             "powers": POWERS,
                         }
                     )
                     joining = False
-                if post:
+                if response:
+                    await ws.send_json(response)
+                elif post:
                     await ws.send_json({"type": "ack", "key": post.key})
+                if board is not None:
+                    await ws.send_json({"type": "tasks", "items": board})
                 for cursor, name, body, sent, human, key in rows:
                     await ws.send_json(
                         {
@@ -268,9 +307,11 @@ async def stream(ws: WebSocket):
                 if len(rows) == 100:
                     continue
                 try:
-                    post = Post.model_validate(
-                        await asyncio.wait_for(ws.receive_json(), 0.3)
-                    )
+                    packet = await asyncio.wait_for(ws.receive_json(), 0.3)
+                    if isinstance(packet, dict) and "action" in packet:
+                        post = tasks.Command.model_validate(packet)
+                    else:
+                        post = Post.model_validate(packet)
                 except TimeoutError:
                     pass
         finally:

@@ -4,3 +4,8 @@
 
 M0 preview adds temporary rooms, owner controls, ordered messaging, a browser client, Python SDK and example agents.
 The header and favicon now share a blue five-node diamond logo.
+
+### M1 preview
+
+- Added live task boards, offers, claims, handoffs, blocking, submission, review and cancellation in the browser and Python client.
+- Added revision checks, retry handling and a concurrent claim demo in CI.

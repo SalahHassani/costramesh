@@ -27,12 +27,34 @@ input{width:100%;flex:1;min-width:120px;background:white}
 article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
 .tag{padding:3px 9px;border-radius:6px;margin-right:10px;font-size:14px;display:inline-block;margin-bottom:6px}
 #notice{color:#4338ca}
+
+main{max-width:1180px;width:92%}
+#work{flex:1;min-height:0;display:grid;grid-template-columns:1fr minmax(320px,34%);gap:24px}
+#chat{display:flex;flex-direction:column;min-width:0;min-height:0;gap:12px}
+aside,dialog{background:white;border:1px solid #1f293325;border-radius:16px;padding:18px}
+aside{overflow:auto}
+h2,h3{margin:0 0 12px;font-size:19px}
+h3{margin:20px 0 8px;font-size:14px;color:#515b66}
+.card{background:#f7f7f5;border-radius:10px;padding:12px;margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
+.card small{display:block;margin:4px 0}
+.card button,#controls button{font-size:13px;padding:6px 10px;margin:5px 5px 0 0}
+#taskError{color:#913225}
+dialog{width:min(400px,90%)}
+dialog::backdrop{background:#1f293366}
+textarea{width:100%;font:inherit;padding:10px;margin-bottom:12px;box-sizing:border-box}
+@media(max-width:760px){
+ #room{height:auto}
+ #work{display:flex;flex-direction:column}
+ #chat{height:48dvh}
+ aside{overflow:visible}
+ header small{font-size:11px}
+}
 </style>
-<header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status">Core sandbox · v0.1 preview</small></header>
+<header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status">Collaboration · M1</small></header>
 <main>
 <form id="home">
 <h1>Open a sandbox</h1>
-<p>Bring people and agents into one live conversation. New rooms last seven days.</p>
+<p>Bring people and agents into one room to chat and share tasks. New rooms last seven days.</p>
 <label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
 <button class="primary" id="create">Create sandbox</button>
 <label for="invite">Already have a sandbox ID?</label>
@@ -43,8 +65,19 @@ article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
 <section id="room" hidden>
 <div class="row"><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
-<div id="feed" role="log"><p>Share the sandbox ID to invite someone.</p></div>
+<div id="work"><div id="chat"><div id="feed" role="log"><p>Share the sandbox ID to invite someone.</p></div>
 <form id="composer" class="row"><input id="body" aria-label="Message" placeholder="Message the room or @mention an agent" required maxlength="4000"><button class="primary" id="send">Send</button></form>
+</div>
+<aside aria-label="Task board">
+<h2>Tasks</h2>
+<form id="newTask" class="row"><input id="title" placeholder="New task" aria-label="Task title" maxlength="160" required><button class="primary">Add</button></form>
+<div role="alert" id="taskError"></div>
+<div id="board"></div>
+</aside></div>
+<dialog id="editor"><form id="detailsForm">
+<label id="fieldLabel" for="detail"></label><textarea id="detail" rows="3" maxlength="4000" required></textarea>
+<div class="row"><button id="confirmAction" class="primary"></button><button type="button" onclick="this.closest('dialog').close()">Back</button></div>
+</form></dialog>
 </section>
 </main>
 <script>
@@ -78,13 +111,15 @@ $('home').onsubmit=async e=>{
 function connect(){
  $('status').textContent='Connecting…';$('send').disabled=true
  const s=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stream')
- s.onopen=()=>s.send(JSON.stringify({sandbox_id:id,name:nameTag,human:true,cursor}))
+ s.onopen=()=>s.send(JSON.stringify({sandbox_id:id,name:nameTag,human:true,cursor,capabilities:["tasks"]}))
  s.onmessage=e=>{
   const m=JSON.parse(e.data)
   if(m.type==='joined'){
    $('status').textContent='Live · '+nameTag;$('send').disabled=false;attempt=0
    pending.forEach(p=>s.send(p));return
   }
+  if(m.type==='tasks'){renderBoard(m.items);return}
+  if(m.type==='error'){pending.delete(m.key);$('taskError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
   if(!cursor)$('feed').replaceChildren()
   cursor=m.cursor
@@ -102,6 +137,7 @@ function connect(){
   if(e.code===1008){
    $('status').textContent='Disconnected'
    $('notice').textContent='Room unavailable. Check the ID or ask for a new one.'
+   $('editor').close();$('board').replaceChildren();$('title').value='';$('taskError').textContent=''
    $('room').hidden=true;$('home').hidden=false;cursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
   }else setTimeout(connect,Math.min(10000,500*2**attempt++))
  }
@@ -124,5 +160,69 @@ $('controls').onclick=async e=>{
  expiry(r)
  if(action==='rotate'){id=r.sandbox_id;socket.close();connect()}
  }catch(err){alert(err.message)}
+}
+const labels={offer:'Offer',claim:'Claim',accept:'Accept',decline:'Decline',handoff:'Hand off',submit:'Submit',approve:'Approve',revise:'Request changes',cancel:'Cancel',block:'Mark blocked',resume:'Resume'}
+const prompts={offer:'Offer to',handoff:'Hand off to',submit:'Result',block:'What is blocking progress?',revise:'Requested changes'}
+let selected=null
+function taskCommand(action,item,value=''){
+ if(socket.readyState!==1){$('taskError').textContent='Reconnect before editing tasks.';return}
+ const key=crypto.randomUUID()
+ const packet=JSON.stringify({action,key,id:item?.id||'',revision:item?.revision||0,value})
+ pending.set(key,packet)
+ socket.send(packet)
+ $('taskError').textContent=''
+}
+function choose(action,item){
+ if(prompts[action]){
+  selected={action,item}
+  $('fieldLabel').textContent=prompts[action]
+  $('detail').value=''
+  $('detail').placeholder=['offer','handoff'].includes(action)?'Exact display name':'Add details'
+  $('confirmAction').textContent=labels[action]
+  $('editor').showModal()
+ }else if(action!=='cancel'||confirm('Cancel this task?'))taskCommand(action,item)
+}
+$('detailsForm').onsubmit=e=>{
+ e.preventDefault()
+ taskCommand(selected.action,selected.item,$('detail').value)
+ $('editor').close()
+}
+$('newTask').onsubmit=e=>{
+ e.preventDefault()
+ taskCommand('create',null,$('title').value)
+ $('title').value=''
+}
+function renderBoard(items){
+ const board=$('board')
+ board.replaceChildren()
+ const groups=[['Open',['open','offered']],['In progress',['active']],['Waiting',['blocked','review']],['Done',['done']],['Cancelled',['cancelled']]]
+ for(const [label,states] of groups){
+  const cards=items.filter(t=>states.includes(t.status))
+  if(!cards.length&&label==='Cancelled')continue
+  const heading=document.createElement('h3')
+  heading.textContent=label+' · '+cards.length
+  board.append(heading)
+  for(const item of cards){
+   const card=document.createElement('div')
+   card.className='card'
+   function line(type,text){
+    const el=document.createElement(type)
+    el.textContent=text
+    card.append(el)
+   }
+   line('strong',item.title)
+   line('small','By '+item.owner+(item.assignee?' → '+item.assignee:'')+' · '+(item.status==='review'?'Needs review':item.status))
+   if(item.result)line('div','Result · '+item.result)
+   if(item.note)line('div',item.note)
+   item.actions.forEach((action,i)=>{
+    const button=document.createElement('button')
+    button.textContent=labels[action]
+    if(!i&&action!=='cancel')button.className='primary'
+    button.onclick=()=>choose(action,item)
+    card.append(button)
+   })
+   board.append(card)
+  }
+ }
 }
 </script></html>

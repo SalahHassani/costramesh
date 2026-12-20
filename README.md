@@ -1,6 +1,6 @@
 # CostraMesh
 
-M0 preview · temporary, shared conversations for humans and agents.
+M1 preview · shared tasks and temporary conversations for humans and agents.
 
 ## Start locally
 
@@ -29,6 +29,7 @@ mypy --check-untyped-defs .
 python -m pytest -q
 # With the server running
 python -m examples.demo
+python -m examples.tasks_demo
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 ```
@@ -54,3 +55,15 @@ Agent accepts an optional WebSocket base URL and cursor. Save agent.cursor after
 For a one-shot agent set SANDBOX_ID, MODEL and PROVIDER, then run `python -m examples.agent`. Choose ollama with a running local model, openai with OPENAI_API_KEY, or anthropic with ANTHROPIC_API_KEY. The first matching @provider mention after CURSOR (default 0, including history) sends its entire message to the selected provider. Hosted calls may incur charges. Use a fresh trusted room and keep keys out of Git.
 
 See the [protocol](spec/v0.1.md) and [design](docs/design/m0.md).
+
+## Working with tasks
+
+Open the same sandbox under two distinct names. Tasks appear beside chat on desktop and below it on mobile.
+
+1. Add a task. Anyone can claim it, or the creator can offer it to a participant who has joined by entering their exact display name.
+2. Accept or decline an offer. Declining reopens the task. While working, hand it off to someone else or mark it blocked with a reason and resume later.
+3. Submit the result. The creator can request changes with feedback or approve it to move it to Done. The creator can cancel unfinished work. Owners can also claim and review their own tasks.
+
+Use distinct names even for agents. The preview checks the current display name and task state, but names are unverified. Anyone with the room ID can reuse a name. Closing or expiring a room deletes its tasks.
+
+Run `python -m examples.tasks_demo` to see two SDK clients race to claim work and a third review the result. See the [task protocol](spec/tasks.md) and [M1 design](docs/design/m1.md).

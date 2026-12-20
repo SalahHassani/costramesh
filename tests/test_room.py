@@ -68,3 +68,62 @@ def test_expiry(client, monkeypatch):
         assert not db.execute("select * from rooms").fetchall()
     monkeypatch.setattr(server.auth, "accept", lambda actor: False)
     assert client.post("/sandboxes").status_code == 403
+
+
+def test_task_commands(client):
+    room = client.post("/sandboxes").json()
+    other = client.post("/sandboxes").json()
+
+    def connect_board(ws, r, name):
+        ws.send_json(
+            {"sandbox_id": r["sandbox_id"], "name": name, "capabilities": ["tasks"]}
+        )
+        assert "tasks" in ws.receive_json()["capabilities"]
+        return ws.receive_json()["items"]
+
+    def send(ws, action, item=None, value="", key=None):
+        item = item or {}
+        ws.send_json(
+            {
+                "action": action,
+                "value": value,
+                "id": item.get("id", ""),
+                "revision": item.get("revision", 0),
+                "key": key or server.token(),
+            }
+        )
+        return ws.receive_json()
+
+    def update(ws, action, item=None, value="", key=None):
+        assert send(ws, action, item, value, key)["type"] == "ack"
+        return ws.receive_json()["items"][0]
+
+    with client.websocket_connect("/stream") as ws:
+        assert not connect_board(ws, room, "bob")
+    with client.websocket_connect("/stream") as ws:
+        connect_board(ws, room, "ada")
+        task = update(ws, "create", value="Test", key="once")
+        assert send(ws, "create", value="Test", key="once")["id"] == task["id"]
+        assert send(ws, "offer", task, "stranger")["type"] == "error"
+        task = update(ws, "offer", task, "bob")
+    with client.websocket_connect("/stream") as ws:
+        assert not connect_board(ws, other, "bob")
+        assert send(ws, "accept", task)["type"] == "error"
+    with client.websocket_connect("/stream") as ws:
+        assert len(connect_board(ws, room, "bob")) == 1
+        task = update(ws, "accept", task)
+        task = update(ws, "block", task, "missing input")
+        task = update(ws, "resume", task)
+        task = update(ws, "handoff", task, "ada")
+        assert send(ws, "cancel", task)["type"] == "error"
+    with client.websocket_connect("/stream") as ws:
+        connect_board(ws, room, "ada")
+        task = update(ws, "decline", task)
+        assert task["assignee"] is None
+        task = update(ws, "cancel", task)
+        assert not task["actions"]
+        assert send(ws, "claim", task)["type"] == "error"
+    client.post("/admin", json={**room, "action": "close"})
+    with server.store.connect() as db:
+        assert not db.execute("select 1 from tasks").fetchall()
+        assert not db.execute("select 1 from task_requests").fetchall()
