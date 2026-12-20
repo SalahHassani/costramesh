@@ -248,3 +248,28 @@ def test_limits(client):
                 ).status_code
                 == 200
             )
+
+
+def test_snapshot_boundaries(client, monkeypatch):
+    r = client.post("/sandboxes").json()
+    with client.websocket_connect("/stream") as ws:
+        ws.send_json({"sandbox_id": r["sandbox_id"], "name": "Alex", "human": True})
+        h = {"Authorization": ws.receive_json()["authorization"]}
+        ws.send_json({"text": "Hi @Bob", "key": "1"})
+        assert ws.receive_json()["type"] == "ack"
+        msg = ws.receive_json()
+        assert client.get("/messages", headers=h).json() == [msg]
+        assert (
+            client.get("/messages", headers=h, params={"after": msg["cursor"]}).json()
+            == []
+        )
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("/stream") as bot,
+        ):
+            session(bot, r, "Alex")
+        monkeypatch.setattr(
+            server.policy, "check", lambda actor, action, target: action != "task.read"
+        )
+        assert client.get("/tasks", headers=h).status_code == 403
+    assert client.get("/messages", headers=h).status_code == 401

@@ -1,4 +1,5 @@
 import json
+from time import monotonic, sleep
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -16,6 +17,7 @@ class Agent:
         tasks: bool = False,
         role: str = "worker",
     ):
+        self.name = name
         self.cursor = cursor
         self.socket = connect(url + "/stream", proxy=None)
         self.socket.send(
@@ -59,6 +61,30 @@ class Agent:
             packet.update(id=item["id"], revision=item["revision"])
         self.socket.send(json.dumps(packet))
         return key
+
+    def messages(self, after: int = 0) -> list[dict]:
+        return (
+            self.http.get("/messages", params={"after": after})
+            .raise_for_status()
+            .json()
+        )
+
+    def tasks(self) -> list[dict]:
+        return self.http.get("/tasks").raise_for_status().json()
+
+    def wait_for_mention(self, after: int = 0, timeout: float = 10) -> dict | None:
+        deadline = monotonic() + timeout
+        while True:
+            batch = self.messages(after)
+            for msg in batch:
+                if self.name in msg["mentions"] and msg["identity"] != self.name:
+                    return msg
+                after = msg["cursor"]
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                return None
+            if len(batch) < 100:
+                sleep(min(remaining, 0.5))
 
     def workspace(self) -> dict:
         return self.http.get("/workspace").raise_for_status().json()

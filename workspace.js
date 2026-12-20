@@ -86,7 +86,11 @@ function renderFiles(files){
    box.id='file-'+file.id
    box.open=open.has(box.id)
    const summary=element('summary',file.name+' · v'+file.version)
-   box.append(summary,button('New version',()=>pick(file)))
+   box.append(summary)
+   if(file.author!==nameTag && Date.now()-Date.parse(file.created)<15*60*1000){
+    box.append(element('small',file.author+' updated this file recently. Check v'+file.version+' before editing.'))
+   }
+   box.append(button('New version',()=>pick(file)))
    panel.append(box)
    groups.set(file.id,box)
   }

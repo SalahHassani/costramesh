@@ -18,3 +18,5 @@ The header and favicon now share a blue five-node diamond logo.
 
 - Added a TypeScript agent client for chat, task boards, memory, planning and versioned files.
 - Added a Python and TypeScript interoperability scenario to the verification workflow.
+- M0 follow-up adds paginated message reads and waiting for mentions in both SDKs.
+- M1 follow-up adds task snapshots, a recent-edit warning and rejection of conflicting human/agent assignments.

@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 import psycopg
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    Header,
+    HTTPException,
+    Query,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
@@ -161,6 +168,8 @@ def access(authorization, action):
     j = sessions.get(authorization)
     if not j or not auth.accept(j):
         raise HTTPException(401)
+    if action == "memory.approve" and not j.human:
+        raise HTTPException(403, "A human session must approve facts.")
     with store.connect() as db:
         row = db.execute(
             """select r.id,a.name,a.powers,a.role from rooms r join assignments a on r.id=a.room
@@ -171,12 +180,25 @@ def access(authorization, action):
             raise HTTPException(404)
         if not policy.check(row[1:], action, row[0]):
             raise HTTPException(403)
-        if action not in ("resource.read", "resource.list", "workspace.read"):
+        if action not in (
+            "resource.read",
+            "resource.list",
+            "workspace.read",
+            "read",
+            "task.read",
+            "plugin.list",
+        ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
                 raise HTTPException(429, reason)
         yield db, row[0], j.name
-        if action not in ("resource.list", "workspace.read"):
+        if action not in (
+            "resource.list",
+            "workspace.read",
+            "read",
+            "task.read",
+            "plugin.list",
+        ):
             audit.write(db, row[0], j.name, action)
 
 
@@ -232,6 +254,41 @@ def admin(cmd: Admin):
         return {"sandbox_id": invite, "expires": expiry}
 
 
+def messages(db, room, cursor):
+    rows = db.execute(
+        """select id,m.name,body,sent,human from messages m join assignments using(room,name)
+    where room=%s and id>%s order by id limit 100""",
+        (room, cursor),
+    )
+    return [
+        {
+            "type": "message",
+            "cursor": i,
+            "identity": name,
+            "human": human,
+            "text": body,
+            "sent": sent.isoformat(),
+            "signature": None,
+            "mentions": re.findall(r"@([\w-]+)", body),
+        }
+        for i, name, body, sent, human in rows
+    ]
+
+
+@app.get("/messages")
+def history(
+    authorization: str = Header(), after: int = Query(default=0, ge=0, lt=2**63)
+):
+    with access(authorization, "read") as (db, room, _name):
+        return messages(db, room, after)
+
+
+@app.get("/tasks")
+def board_snapshot(authorization: str = Header()):
+    with access(authorization, "task.read") as (db, room, name):
+        return tasks.snapshot(db, room, name)
+
+
 def exchange(db, j, cursor, post=None, joining=False, previous=None):
     # Serialize writes per room so a later cursor never commits first.
     with db.transaction():
@@ -249,6 +306,12 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                 "insert into assignments(room,name,powers,capabilities,human,role) values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
                 (room, j.name, POWERS, j.capabilities, j.human, j.role),
             )
+            identity = db.execute(
+                "select human from assignments where room=%s and name=%s",
+                (room, j.name),
+            ).fetchone()
+            if identity[0] != j.human:
+                raise PermissionError
             audit.write(db, room, j.name, "join")
         actor = db.execute(
             "select name,powers,role from assignments where room=%s and name=%s",
@@ -307,10 +370,7 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             response,
             version,
             board,
-            db.execute(
-                "select id,m.name,body,sent,human,nonce from messages m join assignments using(room,name) where room=%s and id>%s order by id limit 100",
-                (room, cursor),
-            ).fetchall(),
+            messages(db, room, cursor),
         )
 
 
@@ -356,19 +416,9 @@ async def stream(ws: WebSocket):
                     await ws.send_json({"type": "ack", "key": post.key})
                 if board is not None:
                     await ws.send_json({"type": "tasks", "items": board})
-                for cursor, name, body, sent, human, key in rows:
-                    await ws.send_json(
-                        {
-                            "type": "message",
-                            "cursor": cursor,
-                            "identity": name,
-                            "human": human,
-                            "text": body,
-                            "sent": sent.isoformat(),
-                            "signature": None,
-                            "mentions": re.findall(r"@([\w-]+)", body),
-                        }
-                    )
+                for message in rows:
+                    await ws.send_json(message)
+                    cursor = message["cursor"]
                 post = None
                 if len(rows) == 100:
                     continue

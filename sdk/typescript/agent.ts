@@ -22,6 +22,7 @@ export type Packet = Joined
 type Options = { url?: string; tasks?: boolean; cursor?: number; role?: Role }
 
 export class Agent {
+  readonly name: string
   private socket: WebSocket
   private base: string
   private queue: Packet[] = []
@@ -31,6 +32,7 @@ export class Agent {
   cursor: number
 
   private constructor(room: string, name: string, options: Options) {
+    this.name = name
     const url = options.url ?? "ws://127.0.0.1:8787"
     this.base = url.replace(/^ws/, "http")
     this.cursor = options.cursor ?? 0
@@ -106,6 +108,23 @@ export class Agent {
     return (await this.request(path, {
       method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
     })).json()
+  }
+  async messages(after = 0): Promise<Extract<Packet, {type:"message"}>[]> {
+    return (await this.request("/messages?after=" + after)).json()
+  }
+  async tasks(): Promise<Task[]> { return (await this.request("/tasks")).json() }
+  async waitForMention(after = 0, timeoutMs = 10000) {
+    const end = Date.now() + timeoutMs
+    for (;;) {
+      const batch = await this.messages(after)
+      for (const msg of batch) {
+        if (msg.identity !== this.name && msg.mentions.includes(this.name)) return msg
+        after = msg.cursor
+      }
+      const remaining = end - Date.now()
+      if (remaining <= 0) return null
+      if (batch.length < 100) await new Promise(resolve => setTimeout(resolve, Math.min(500, remaining)))
+    }
   }
   async workspace(): Promise<Workspace> { return (await this.request("/workspace")).json() }
   remember(text: string, source: string, kind: "note" | "fact" = "note"): Promise<{id:number; status:string}> {
