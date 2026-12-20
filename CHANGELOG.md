@@ -20,3 +20,4 @@ The header and favicon now share a blue five-node diamond logo.
 - Added a Python and TypeScript interoperability scenario to the verification workflow.
 - M0 follow-up adds paginated message reads and waiting for mentions in both SDKs.
 - M1 follow-up adds task snapshots, a recent-edit warning and rejection of conflicting human/agent assignments.
+- Added an MCP stdio server and a one-mention A2A 0.3 relay with a local contract demo.

@@ -32,3 +32,4 @@ jobs:
           .venv/bin/python -m examples.tasks_demo
           .venv/bin/python -m examples.team
           .venv/bin/python -m examples.interop
+          .venv/bin/python -m examples.bridges
