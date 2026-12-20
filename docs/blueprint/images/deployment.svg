@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="491" viewBox="0 0 1200 491" role="img"><title>Three deployment profiles</title>
+<rect x="0" y="0" width="1200" height="491" rx="20" fill="#eff3fa"/>
+<path d="M51 21 L69 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M69 39 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L51 21" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 21 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L51 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 39 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L69 39" stroke="#2461cd" stroke-width="3"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="51" cy="39" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<text x="85" y="46" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">CostraMesh</text>
+<text x="266" y="46" font-family="DejaVu Sans" font-size="21" font-weight="400" fill="#455872">/   Three deployment profiles</text>
+<rect x="28" y="76" width="1144" height="90" rx="14" fill="white"/>
+<rect x="42" y="90" width="60" height="62" rx="14" fill="#e6efff"/>
+<text x="58" y="129" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">01</text>
+<text x="123" y="128" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="#15253d">Developer</text>
+<text x="420" y="114" font-family="DejaVu Sans" font-size="20" font-weight="400" fill="#15253d">One host   •   app + embedded PostgreSQL</text>
+<text x="420" y="144" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#455872">Start with fixtures and trusted functions. Keep arbitrary code disabled.</text>
+<rect x="28" y="181" width="1144" height="90" rx="14" fill="white"/>
+<rect x="42" y="195" width="60" height="62" rx="14" fill="#e6efff"/>
+<text x="58" y="234" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">02</text>
+<text x="123" y="233" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="#15253d">Team</text>
+<text x="420" y="219" font-family="DejaVu Sans" font-size="20" font-weight="400" fill="#15253d">App + managed database + isolated worker pool</text>
+<text x="420" y="249" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#455872">Separate worker credentials, egress rules, backups and recovery drills.</text>
+<rect x="28" y="286" width="1144" height="90" rx="14" fill="white"/>
+<rect x="42" y="300" width="60" height="62" rx="14" fill="#e6efff"/>
+<text x="58" y="339" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">03</text>
+<text x="123" y="338" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="#15253d">Cluster</text>
+<text x="420" y="324" font-family="DejaVu Sans" font-size="20" font-weight="400" fill="#15253d">Replicated API + leased jobs + shared object store</text>
+<text x="420" y="354" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#455872">Add a queue only after measuring contention. Test failover and deduplication.</text>
+<rect x="28" y="391" width="1144" height="65" rx="14" fill="#15253d"/>
+<text x="53" y="431" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="white">The mission contract stays the same across profiles. Only the local baseline exists today.</text>
+</svg>
