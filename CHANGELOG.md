@@ -29,3 +29,4 @@ The header and favicon now share a blue five-node diamond logo.
 
 - Added opt-in protected rooms, expiring member keys and server-side role checks for HTTP and WebSocket actions.
 - Added browser key management, read-only observer controls and checks for eligible task recipients.
+- Added signed single-use invitations with expiry, fixed assignments, replacement and cancellation in protected rooms.

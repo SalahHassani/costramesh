@@ -251,20 +251,27 @@ async function copySecret(value,label){
 }
 $('copyMine').onclick=()=>copySecret(memberKey,'Your member key')
 $('copyOwner').onclick=()=>copySecret(owner,'Owner token')
-$('copyIssued').onclick=()=>copySecret(issuedKey,'New key')
-async function manageKey(revoke){
+$('copyIssued').onclick=()=>copySecret(issuedKey,issuedKey.startsWith('cm_')?'New key':'Invitation')
+$('saveMember').onclick=async()=>{
+ try{await navigator.clipboard.writeText(memberKey);$('roomError').textContent='Member key copied. Store it privately.'}
+ catch{$('roomError').textContent='Allow clipboard access and retry.'}
+}
+$('inviteMember').onclick=()=>{if($('issueForm').reportValidity())manageKey(false,true)}
+async function manageKey(revoke,invite=false){
  const name=$('keyName').value
  if(!$('keyName').reportValidity())return
  if(name===nameTag){$('keyStatus').textContent='Choose another participant.';return}
  if(revoke&&!confirm('Revoke access for '+name+'?'))return
- if(!revoke&&members.some(m=>m.name===name)&&!confirm('Replace the existing key for '+name+'?'))return
+ if(invite&&!confirm('Create an invitation for '+name+'? This replaces any pending invitation.'))return
+ if(!revoke&&!invite&&members.some(m=>m.name===name)&&!confirm('Replace the existing key for '+name+'?'))return
  $('copyIssued').hidden=true;issuedKey=undefined
  try{
-  const data=await (await api(revoke?'/keys/revoke':'/keys',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({name,role:$('keyRole').value,human:$('keyKind').value==='human',hours:Number($('hours').value)})})).json()
+  const data=await (await api(revoke?'/keys/revoke':invite?'/invitations':'/keys',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({name,role:$('keyRole').value,human:$('keyKind').value==='human',hours:Number($('hours').value)})})).json()
   if(revoke){$('keyStatus').textContent='Revoked access for '+name;return}
-  issuedKey=data.api_key
+  issuedKey=data.invitation||data.api_key
+  $('copyIssued').textContent=invite?'Copy invitation':'Copy new key'
   $('copyIssued').hidden=false
-  $('keyStatus').textContent='Key for '+name+' expires '+new Date(data.expires).toLocaleString()+'. Copy it before closing.'
+  $('keyStatus').textContent=(invite?'Invitation for ':'Key for ')+name+' expires '+new Date(data.expires).toLocaleString()+'. Copy it before closing.'
  }catch(err){$('keyStatus').textContent=err.message}
 }
 $('issueForm').onsubmit=e=>{e.preventDefault();manageKey(false)}

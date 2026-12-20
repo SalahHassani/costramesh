@@ -95,6 +95,7 @@ def issue(db, room, member):
  values(%s,%s,%s,%s,%s,'{}') on conflict do nothing""",
         (room, member.name, member.human, member.role, sorted(ALLOWED[member.role])),
     )
+    db.execute("delete from invitations where room=%s and name=%s", (room, member.name))
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)

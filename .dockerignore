@@ -8,3 +8,4 @@
 !workspace.js
 !plugins.py
 !access_control.py
+!invitations.py

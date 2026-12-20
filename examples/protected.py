@@ -23,10 +23,11 @@ def demo():
             owner.click("#manageKeys")
             owner.fill("#keyName", "Jo")
             owner.select_option("#keyRole", "observer")
-            with owner.expect_response(url + "/keys") as issued:
-                owner.click("#issueForm .primary")
+            with owner.expect_response(url + "/invitations") as issued:
+                owner.on("dialog", lambda d: d.accept())
+                owner.click("#inviteMember")
             visitor.fill("#invite", room["sandbox_id"])
-            visitor.fill("#memberKey", issued.value.json()["api_key"])
+            visitor.fill("#memberKey", issued.value.json()["invitation"])
             visitor.click("#join")
             visitor.get_by_text("Protected · observer · Jo").wait_for()
             assert visitor.is_disabled("#send")
@@ -38,7 +39,6 @@ def demo():
             visitor.get_by_text("Read-only test").wait_for()
             owner.click("#manageKeys")
             owner.fill("#keyName", "Jo")
-            owner.on("dialog", lambda d: d.accept())
             owner.click("#revokeKey")
             visitor.wait_for_selector("#home")
             assert visitor.input_value("#memberKey") == ""

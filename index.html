@@ -96,7 +96,7 @@ button.tag{border:0;cursor:pointer}
 <button class="primary" id="create">Create sandbox</button>
 <label for="invite">Already have a sandbox ID?</label>
 <div id="keyFields" hidden>
-<label for="memberKey">Member key</label><input id="memberKey" type="password" autocomplete="off" placeholder="cm_…">
+<label for="memberKey">Member key or single-use invitation</label><input id="memberKey" type="password" autocomplete="off" placeholder="Paste key or invitation">
 <details><summary>Returning owner</summary><input type="password" id="ownerKey" aria-label="Owner token" autocomplete="off" placeholder="Owner token"></details>
 </div>
 <div class="row"><input id="invite" placeholder="sbx_…" autocomplete="off"><button id="join">Join</button></div>
@@ -104,7 +104,7 @@ button.tag{border:0;cursor:pointer}
 <small>Open rooms are readable by anyone with the ID. Use test data only.</small>
 </form>
 <section id="room" hidden>
-<div class="row"><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="leave">Leave</button></div>
+<div class="row"><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
@@ -139,7 +139,7 @@ button.tag{border:0;cursor:pointer}
 </aside></div>
 <dialog id="keys">
 <div class="row"><strong>Manage access</strong><button id="exitKeys">Done</button></div>
-<p>Keep your own credentials before leaving. Share only the assigned member key and room ID with each participant.</p>
+<p>Keep your own credentials before leaving. Share the room ID and an invitation privately. Invitations work once for a new name.</p>
 <div class="row"><button id="copyMine">Copy my key</button><button id="copyOwner">Copy owner token</button></div>
 <form id="issueForm">
 <label for="keyName">Participant name</label>
@@ -150,7 +150,7 @@ button.tag{border:0;cursor:pointer}
 <select id="keyRole"><option value="worker">Worker · contribute</option><option value="observer">Observer · read only</option><option value="coordinator">Coordinator · manage tasks</option></select>
 <label for="hours">Lifetime in hours (1–168)</label>
 <input id="hours" type="number" value="24" min="1" max="168" required>
-<div class="row"><button class="primary">Issue key</button><button type="button" id="revokeKey">Revoke by name</button></div>
+<div class="row"><button type="button" id="inviteMember">Create invitation</button><button class="primary">Issue key</button><button type="button" id="revokeKey">Revoke by name</button></div>
 </form>
 <p id="keyStatus" role="status"></p><button id="copyIssued" hidden>Copy new key</button>
 </dialog>
@@ -186,7 +186,12 @@ $('home').onsubmit=async e=>{
   id=$('invite').value.trim();owner=null;memberKey=undefined
   if($('security').value==='key'){
    memberKey=$('memberKey').value.trim();owner=$('ownerKey').value.trim()||null
-   if(!memberKey)throw Error('Enter your member key.')
+   if(!id||!memberKey)throw Error('Enter the room ID and a key or invitation.')
+   if(!memberKey.startsWith('cm_')){
+    const result=await request('/invitations/redeem',{sandbox_id:id,name:nameTag,human:true,invitation:memberKey})
+    memberKey=result.api_key
+    $('roomError').textContent='Invitation accepted. Copy your member key before leaving to rejoin.'
+   }
   }
   if(!id)throw Error('Enter a sandbox ID.')
  }
@@ -208,6 +213,7 @@ function connect(){
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
    $('status').textContent=(protectedRoom?'Protected · '+m.role+' · ':'Live · ')+nameTag
+   $('saveMember').hidden=!protectedRoom||!!owner
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
    $('body').placeholder=canWrite?'Message the room or @mention an agent':'Read-only observer'

@@ -504,3 +504,57 @@ def test_key_rooms(client):
             with server.store.connect() as db:
                 db.execute("update member_keys set expires=now() where name='Worker'")
             assert client.get("/files", headers=wh).status_code == 401
+
+
+def test_invitation(client):
+    r = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    with client.websocket_connect("/stream") as ws:
+        h, _ = key_join(ws, r, "Alex", r["api_key"], True)
+        admin = {**h, "X-Owner": r["owner"]}
+        member = {"name": "Ada", "role": "observer", "hours": 2}
+        assert client.post("/invitations", headers=h, json=member).status_code == 403
+
+        def issue():
+            return (
+                client.post("/invitations", headers=admin, json=member)
+                .raise_for_status()
+                .json()
+            )
+
+        def redeem(token, **changes):
+            return client.post(
+                "/invitations/redeem",
+                json={
+                    "name": "Ada",
+                    "sandbox_id": r["sandbox_id"],
+                    "invitation": token,
+                    **changes,
+                },
+            )
+
+        first = issue()
+        second = issue()
+        assert redeem(first["invitation"]).status_code == 403
+        token = second["invitation"]
+        assert redeem(token, human=True).status_code == 403
+        assert redeem(token, name="Alex").status_code == 403
+        assert redeem(token, sandbox_id="wrong").status_code == 403
+        assert redeem(token[:-5] + "xxxxx").status_code == 403
+        result = redeem(token, role="coordinator").raise_for_status().json()
+        assert result["role"] == "observer" and result["expires"] == second["expires"]
+        assert redeem(token).status_code == 403
+        assert (
+            client.post("/invitations", headers=admin, json=member).status_code == 409
+        )
+        with client.websocket_connect("/stream") as peer:
+            assert key_join(peer, r, "Ada", result["api_key"])[1] == "observer"
+        member["name"] = "Pat"
+        pending = issue()
+        assert client.post(
+            "/keys/revoke", headers=admin, json={"name": "Pat"}
+        ).is_success
+        assert redeem(pending["invitation"], name="Pat").status_code == 403
+        pending = issue()
+        with server.store.connect() as db:
+            db.execute("update invitations set expires=now()")
+        assert redeem(pending["invitation"], name="Pat").status_code == 403

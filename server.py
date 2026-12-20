@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
 import collaboration
+import invitations
 import plugins
 import resources
 import tasks
@@ -106,6 +107,7 @@ class StorageBackend:
    """)
 
             db.execute(acl.SCHEMA)
+            db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)
             db.execute(plugins.SCHEMA)
@@ -199,6 +201,7 @@ def access(authorization, action):
             audit.write(db, row[0], j.name, action)
 
 
+app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))
 app.include_router(collaboration.routes(access, policy, audit))
@@ -267,9 +270,15 @@ def revoke_key(
             ).fetchone()
         ):
             raise HTTPException(403)
-        if not db.execute(
-            "delete from member_keys where room=%s and name=%s", (room, member.name)
-        ).rowcount:
+        pending = db.execute(
+            "delete from invitations where room=%s and name=%s", (room, member.name)
+        ).rowcount
+        if (
+            not pending
+            and not db.execute(
+                "delete from member_keys where room=%s and name=%s", (room, member.name)
+            ).rowcount
+        ):
             raise HTTPException(404)
         audit.write(db, room, actor, "revoked-from " + member.name)
         return {"revoked": True}
@@ -291,6 +300,8 @@ def admin(cmd: Admin):
         if cmd.action == "close":
             db.execute("delete from rooms where id=%s", (room,))
             return {"closed": True}
+        if cmd.action == "rotate":
+            db.execute("delete from invitations where room=%s", (room,))
         invite = token() if cmd.action == "rotate" else cmd.sandbox_id
         expiry = db.execute(
             "update rooms set invite=%s,expires=expires+%s*interval '7 days' where id=%s returning expires",
