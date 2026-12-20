@@ -11,3 +11,4 @@ The header and favicon now share a blue five-node diamond logo.
 - Added revision checks, retry handling and a concurrent claim demo in CI.
 - Added versioned file storage and agent file access tied to live room sessions.
 - Added room memory, fact approval, activity and assignments, a three-step planner and per-name write limits.
+- Connected the workspace panel, member details, file history, notes, approvals and planner to the room UI.

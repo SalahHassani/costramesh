@@ -1,0 +1,156 @@
+let authorization='', snapshot='', currentTasks=[], members=[]
+const element=(type,text)=>{
+ const el=document.createElement(type)
+ el.textContent=text
+ return el
+}
+const button=(text,handler)=>{
+ const el=element('button',text)
+ el.type='button'
+ el.onclick=handler
+ return el
+}
+function report(err){$('roomError').textContent=err.message}
+async function api(path,options={}){
+ const session=authorization
+ if(!session)throw Error('Waiting for connection.')
+ const res=await fetch(path,{...options,headers:{Authorization:session,...options.headers},cache:'no-store'})
+ if(session!==authorization)throw Error('Session changed. Please retry.')
+ if(!res.ok){
+  const detail=(await res.json()).detail
+  throw Error(typeof detail==='string'?detail:'Check the information and try again.')
+ }
+ return res
+}
+async function save(path,data){
+ await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ await refresh()
+}
+function badge(member){
+ const tag=button(member.name,()=>profile(member.name))
+ tag.className='tag'
+ const colors=['#c5e8df','#f2d5ce','#d8d6fa','#f1e0b7','#d1e6fa','#edcfe4','#cfe6c0','#d3deef']
+ tag.style.background=member.human?'#e4e7eb':colors[[...member.name].reduce((a,c)=>a*31+c.charCodeAt(0)&7,0)]
+ return tag
+}
+function profile(name){
+ const m=members.find(person=>person.name===name)
+ if(!m)return
+ const tasks=currentTasks.filter(t=>t.assignee===name&&!['done','cancelled'].includes(t.status))
+ const content=$('person')
+ content.replaceChildren(element('h2',name),element('small',(m.human?'Human':'Agent')+' · '+m.role),element('h3','Current work'))
+ for(const t of tasks)content.append(element('div',t.title+' · '+t.status))
+ if(!tasks.length)content.append('No active tasks')
+ content.append(element('h3','Powers'),element('div',m.powers.join(', ')),element('small','Roles are descriptive in this preview.'))
+ content.append(element('h3','Recent activity'))
+ for(const e of JSON.parse(snapshot).activity.filter(e=>e.name===name).slice(0,5))content.append(element('div',eventLabel(e)))
+ $('profile').showModal()
+}
+function eventLabel(e){
+ const labels={join:'Joined',post:'Sent a message',plan:'Created a plan',create:'Opened the sandbox',rotate:'Changed the invite',extend:'Extended the room','memory.write':'Added memory','memory.approve':'Approved a fact','resource.share':'Uploaded a file','resource.read':'Downloaded a file','resource.write':'Added a file version'}
+ return (labels[e.action]||e.action.replace('.',' · '))+(e.task?' · '+e.task:'')
+}
+function renderWorkspace(data){
+ members=data.members
+ $('people').replaceChildren()
+ for(const m of members){
+  const row=element('div','')
+  row.append(badge(m),element('small',m.role))
+  $('people').append(row)
+ }
+ $('activity').replaceChildren()
+ for(const e of data.activity){
+  const row=element('div','')
+  const m=members.find(person=>person.name===e.name)
+  row.append(m?badge(m):element('strong',e.name+' '),element('small',new Date(e.at).toLocaleTimeString()),element('div',eventLabel(e)))
+  $('activity').append(row)
+ }
+ $('notes').replaceChildren()
+ for(const note of data.memory){
+  const row=element('div','')
+  row.className='card'
+  row.append(element('strong',note.status==='proposed'?'Proposed fact':note.status==='fact'?'Fact':'Note'),element('div',note.text),element('small',note.author+' · '+note.source+(note.reviewer?' · Approved by '+note.reviewer:'')))
+  if(note.status==='proposed')row.append(button('Approve fact',()=>save('/memory/'+note.id+'/approve',{}).catch(report)))
+  $('notes').append(row)
+ }
+ renderFiles(data.files)
+}
+function renderFiles(files){
+ const panel=$('files')
+ const open=new Set([...panel.querySelectorAll('details[open]')].map(d=>d.id))
+ panel.replaceChildren()
+ const groups=new Map()
+ for(const file of files){
+  if(!groups.has(file.id)){
+   const box=element('details','')
+   box.id='file-'+file.id
+   box.open=open.has(box.id)
+   const summary=element('summary',file.name+' · v'+file.version)
+   box.append(summary,button('New version',()=>pick(file)))
+   panel.append(box)
+   groups.set(file.id,box)
+  }
+  groups.get(file.id).append(button('Download v'+file.version,()=>download(file).catch(report)),element('small',file.author+' · '+file.size.toLocaleString()+' bytes · '+new Date(file.created).toLocaleString()))
+ }
+}
+async function download(file){
+ const res=await api('/files/'+file.id+'/'+file.version)
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(await res.blob())
+ link.download=file.name
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+function pick(item){
+ const picker=$('picker')
+ const session=authorization
+ picker.value=''
+ picker.onchange=async()=>{
+  const file=picker.files[0]
+  if(!file||session!==authorization)return
+  try{
+   if(file.size>5*1024*1024)throw Error('Maximum upload is 5 MiB.')
+   await api('/files',{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(item?.name||file.name),'X-Base':String(item?.version||0)}})
+   await refresh()
+  }catch(err){report(err)}
+ }
+ picker.click()
+}
+$('upload').onclick=()=>pick(null)
+$('memoryForm').onsubmit=async e=>{
+ e.preventDefault()
+ try{
+  await save('/memory',{text:$('note').value,source:$('source').value,kind:$('kind').value})
+  e.target.reset()
+ }catch(err){report(err)}
+}
+$('planForm').onsubmit=async e=>{
+ e.preventDefault()
+ $('planButton').disabled=true
+ try{
+  await save('/plan',{goal:$('goal').value})
+  e.target.reset()
+  $('planner').open=false
+ }catch(err){report(err)}
+ finally{$('planButton').disabled=false}
+}
+let sequence=0
+async function refresh(){
+ if(!authorization)return
+ const n=++sequence
+ const data=await (await api('/workspace')).json()
+ if(n!==sequence||!authorization)return
+ const next=JSON.stringify(data)
+ if(snapshot===next)return
+ snapshot=next
+ renderWorkspace(data)
+}
+function resetWorkspace(){
+ authorization='';snapshot='';members=[];currentTasks=[];sequence++
+ for(const key of ['people','activity','files','notes','person','roomError'])$(key).replaceChildren()
+ $('profile').close()
+ $('memoryForm').reset()
+ $('planForm').reset()
+ $('picker').value=''
+}
+setInterval(()=>refresh().catch(report),2000)

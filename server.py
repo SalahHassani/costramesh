@@ -184,6 +184,11 @@ app.include_router(resources.routes(access))
 app.include_router(collaboration.routes(access, policy, audit))
 
 
+@app.get("/workspace.js")
+def workspace_script():
+    return FileResponse("workspace.js", media_type="text/javascript")
+
+
 @app.get("/")
 def home():
     return FileResponse("index.html")

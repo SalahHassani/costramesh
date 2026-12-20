@@ -17,6 +17,7 @@ with sync_playwright() as pw:
     a.click("#copy")
     a.get_by_text("Copied").wait_for()
     b.fill("#invite", a.evaluate("navigator.clipboard.readText()"))
+    b.select_option("#role", "worker")
     b.click("#join")
     b.fill("#body", "Hello @Ada")
     b.click("#send")
@@ -37,6 +38,42 @@ with sync_playwright() as pw:
     b.click("#confirmAction")
     a.get_by_role("button", name="Approve").click()
     b.get_by_text("Done · 1").wait_for()
+    a.locator("#people").get_by_text("Bob").click()
+    a.locator("#person").get_by_text("Human · worker").wait_for()
+    a.click("#profile button")
+
+    def upload(page, selector, data):
+        with page.expect_file_chooser() as picker:
+            page.click(selector)
+        picker.value.set_files(
+            {"name": "brief.txt", "mimeType": "text/plain", "buffer": data}
+        )
+
+    upload(a, "#upload", b"draft")
+    b.get_by_text("brief.txt · v1").click()
+    upload(b, "#files button:has-text('New version')", b"final")
+    a.get_by_text("brief.txt · v2").click()
+    for version, content in [(1, b"draft"), (2, b"final")]:
+        with a.expect_download() as save:
+            a.get_by_text(f"Download v{version}").click()
+        assert save.value.path().read_bytes() == content
+    a.get_by_text("Memory", exact=True).click()
+    a.select_option("#kind", "fact")
+    a.fill("#note", "Release on Friday")
+    a.fill("#source", "Approved task")
+    a.click("#memoryForm button")
+    b.get_by_text("Memory", exact=True).click()
+    b.get_by_text("Approve fact", exact=True).click()
+    a.get_by_text("Approved by Bob", exact=False).wait_for()
+    a.click("#planner summary")
+    a.fill("#goal", "Publish release notes")
+    a.click("#planButton")
+    b.get_by_text("Build · Publish release notes").wait_for()
+    assert b.get_by_role("button", name="Accept").count() == 3
+    a.get_by_text("Activity", exact=True).click()
+    a.locator("#activity").get_by_text("Created a plan").wait_for()
+    if os.getenv("SCREENSHOT"):
+        a.screenshot(path="/tmp/m1-room.png")
     for page in [a, b]:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     a.on("dialog", lambda d: d.accept())
