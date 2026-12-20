@@ -17,3 +17,4 @@ The header and favicon now share a blue five-node diamond logo.
 ### M2 in development
 
 - Added a TypeScript agent client for chat, task boards, memory, planning and versioned files.
+- Added a Python and TypeScript interoperability scenario to the verification workflow.

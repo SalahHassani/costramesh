@@ -8,11 +8,18 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: |
           python -m venv .venv
+          mkdir -p .venv/typescript
+          cp sdk/typescript/package*.json .venv/typescript/
+          npm ci --prefix .venv/typescript --cache .venv/npm-cache --ignore-scripts
+          .venv/typescript/node_modules/.bin/tsc -p sdk/typescript
           .venv/bin/pip install -r requirements.txt
           .venv/bin/ruff check .
           .venv/bin/mypy --check-untyped-defs .
@@ -24,3 +31,4 @@ jobs:
           .venv/bin/python -m examples.demo
           .venv/bin/python -m examples.tasks_demo
           .venv/bin/python -m examples.team
+          .venv/bin/python -m examples.interop
