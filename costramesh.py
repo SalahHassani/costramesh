@@ -17,6 +17,7 @@ class Agent:
         cursor: int = 0,
         tasks: bool = False,
         role: str = "worker",
+        api_key: str | None = None,
     ):
         self.name = name
         self.cursor = cursor
@@ -27,6 +28,7 @@ class Agent:
                     "sandbox_id": sandbox_id,
                     "name": name,
                     "role": role,
+                    "api_key": api_key,
                     "cursor": cursor,
                     "capabilities": ["tasks"] if tasks else [],
                 }

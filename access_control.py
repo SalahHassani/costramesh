@@ -1,0 +1,127 @@
+"""Server-issued credentials for opt-in protected rooms."""
+
+import hashlib
+import secrets
+from typing import Literal
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field
+
+SCHEMA = """
+create table if not exists member_keys(
+ room bigint, name text, digest bytea not null, expires timestamptz not null,
+ primary key(room,name), foreign key(room,name) references assignments(room,name) on delete cascade);
+"""
+Role = Literal["coordinator", "worker", "observer"]
+Name = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+
+
+class Create(BaseModel):
+    security: Literal["open", "key"] = "open"
+    name: str = Field(default="owner", pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+
+
+class Member(BaseModel):
+    name: str = Name
+    role: Role = "worker"
+    human: bool = False
+    hours: int = Field(default=24, ge=1, le=168)
+
+
+class Revoke(BaseModel):
+    name: str = Name
+
+
+READ = {
+    "read",
+    "task.read",
+    "workspace.read",
+    "resource.list",
+    "resource.read",
+    "plugin.list",
+}
+WORK = {
+    "post",
+    "task.claim",
+    "task.accept",
+    "task.decline",
+    "task.submit",
+    "task.block",
+    "task.resume",
+    "task.handoff",
+    "resource.share",
+    "resource.write",
+    "memory.write",
+    "tool.invoke",
+    "tool.share",
+    "github.lookup",
+}
+MANAGE = {
+    "task.create",
+    "task.offer",
+    "task.approve",
+    "task.revise",
+    "task.cancel",
+    "plan",
+    "memory.approve",
+    "plugin.install",
+    "plugin.remove",
+    "hosted.run",
+    "key.issue",
+    "key.revoke",
+}
+ALLOWED = {"observer": READ, "worker": READ | WORK, "coordinator": READ | WORK | MANAGE}
+
+
+def digest(key: str) -> bytes:
+    return hashlib.sha256(key.encode()).digest()
+
+
+def issue(db, room, member):
+    existing = db.execute(
+        "select human,role from assignments where room=%s and name=%s",
+        (room, member.name),
+    ).fetchone()
+    if existing and existing != (member.human, member.role):
+        raise HTTPException(
+            409, "Choose a new name or keep the original role and type."
+        )
+    db.execute(
+        """insert into assignments(room,name,human,role,powers,capabilities)
+ values(%s,%s,%s,%s,%s,'{}') on conflict do nothing""",
+        (room, member.name, member.human, member.role, sorted(ALLOWED[member.role])),
+    )
+    key = "cm_" + secrets.token_urlsafe(32)
+    expires = db.execute(
+        """insert into member_keys(room,name,digest,expires)
+ select id,%s,%s,least(expires,now()+%s*interval '1 hour') from rooms where id=%s
+ on conflict(room,name) do update set digest=excluded.digest,expires=excluded.expires returning expires""",
+        (member.name, digest(key), member.hours, room),
+    ).fetchone()[0]
+    return {"name": member.name, "api_key": key, "expires": expires}
+
+
+class Authenticator:
+    def accept(self, actor):
+        return True
+
+    def valid(self, db, room, security, j):
+        if security == "open":
+            return not j.api_key
+        if security != "key" or not j.api_key:
+            return False
+        row = db.execute(
+            """select k.digest from member_keys k join assignments a using(room,name)
+  where k.room=%s and k.name=%s and a.human=%s and k.expires>now()""",
+            (room, j.name, j.human),
+        ).fetchone()
+        return bool(
+            row and secrets.compare_digest(row[0], digest(j.api_key.get_secret_value()))
+        )
+
+
+class PolicyEngine:
+    def check(self, actor, action, target):
+        if isinstance(actor, tuple) and len(actor) == 4 and actor[3] == "key":
+            return action in actor[1] and action in ALLOWED.get(actor[2], set())
+        return True

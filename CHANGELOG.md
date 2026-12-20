@@ -24,3 +24,7 @@ The header and favicon now share a blue five-node diamond logo.
 - Added per-room plugin manifests, owner approval, public GitHub lookup, owner-triggered hosted prompts and bounded WebAssembly tools.
 - Replaced the simulated A2A reply with a loopback SDK service and tested two review rounds through the MCP client.
 - Recorded the M2 browser walkthrough, including verification of the delivered file before approval.
+
+### M3 in development
+
+- Added opt-in protected rooms, expiring member keys and server-side role checks for HTTP and WebSocket actions.

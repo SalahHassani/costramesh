@@ -12,14 +12,14 @@ export type Workspace = {
   activity: { name: string; action: string; task: string | null; at: string }[]
   memory: { id: number; author: string; text: string; source: string; status: string; reviewer: string | null; created: string }[]
 }
-type Joined = { type: "joined"; authorization: string; version: string; capabilities: string[]; powers: string[] }
+type Joined = { role: Role; security: "key" | "open"; type: "joined"; authorization: string; version: string; capabilities: string[]; powers: string[] }
 export type Packet = Joined
   | { type: "message"; identity: string; text: string; mentions: string[]; cursor: number; sent: string; human: boolean }
   | { type: "tasks"; items: Task[] }
   | { type: "ack"; key: string; id?: string }
   | { type: "error"; key: string; message: string }
 
-type Options = { url?: string; tasks?: boolean; cursor?: number; role?: Role }
+type Options = { url?: string; tasks?: boolean; cursor?: number; role?: Role; apiKey?: string }
 
 export class Agent {
   readonly name: string
@@ -38,7 +38,7 @@ export class Agent {
     this.cursor = options.cursor ?? 0
     this.socket = new WebSocket(url + "/stream")
     this.socket.onopen = () => this.socket.send(JSON.stringify({
-      sandbox_id: room, name, cursor: this.cursor, role: options.role ?? "worker",
+      sandbox_id: room, name, api_key: options.apiKey, cursor: this.cursor, role: options.role ?? "worker",
       capabilities: options.tasks ? ["tasks"] : []
     }))
     this.socket.onmessage = event => {

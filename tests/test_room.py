@@ -376,3 +376,121 @@ def test_plugins(client, monkeypatch):
                 == code
             )
         fake.post.assert_called_once()
+
+
+def key_join(ws, r, name, key, human=False):
+    ws.send_json(
+        {
+            "sandbox_id": r["sandbox_id"],
+            "name": name,
+            "api_key": key,
+            "human": human,
+            "role": "coordinator",
+            "capabilities": ["tasks"],
+        }
+    )
+    joined = ws.receive_json()
+    assert joined["security"] == "key"
+    assert ws.receive_json()["type"] == "tasks"
+    return {"Authorization": joined["authorization"]}, joined["role"]
+
+
+def test_key_rooms(client):
+    r = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    other = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    with client.websocket_connect("/stream") as owner:
+        h, role = key_join(owner, r, "Alex", r["api_key"], True)
+        assert role == "coordinator"
+        admin = {**h, "X-Owner": r["owner"]}
+        member = {"name": "Pat", "role": "observer", "hours": 1}
+        assert client.post("/keys", headers=h, json=member).status_code == 403
+        key = client.post("/keys", headers=admin, json=member).json()["api_key"]
+        for room, name, credential, human in [
+            (r, "Pat", None, False),
+            (r, "Pat", "wrong", False),
+            (r, "Alex", key, True),
+            (r, "Pat", key, True),
+            (other, "Pat", key, False),
+        ]:
+            with (
+                pytest.raises(WebSocketDisconnect),
+                client.websocket_connect("/stream") as w,
+            ):
+                key_join(w, room, name, credential, human)
+        with client.websocket_connect("/stream") as ws:
+            headers, role = key_join(ws, r, "Pat", key)
+            assert role == "observer"
+            assert client.get("/workspace", headers=headers).status_code == 200
+            assert (
+                client.post(
+                    "/memory", headers=headers, json={"text": "test", "source": "test"}
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    "/plan", headers=headers, json={"goal": "hello"}
+                ).status_code
+                == 403
+            )
+            assert (
+                client.post(
+                    "/files", headers={**headers, "X-Filename": "a"}, content=b"x"
+                ).status_code
+                == 403
+            )
+            ws.send_json({"text": "test", "key": "1"})
+            assert ws.receive_json()["type"] == "error"
+            owner.send_json({"action": "create", "value": "demo", "key": "2"})
+            assert owner.receive_json()["type"] == "ack"
+            owner.receive_json()
+            task = ws.receive_json()["items"][0]
+            assert task["actions"] == []
+            ws.send_json(
+                {"action": "claim", "id": task["id"], "revision": 1, "key": "3"}
+            )
+            assert ws.receive_json()["type"] == "error"
+            assert (
+                client.post(
+                    "/keys/revoke", headers=admin, json={"name": "Pat"}
+                ).status_code
+                == 200
+            )
+            assert client.get("/messages", headers=headers).status_code == 401
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("/stream") as w,
+        ):
+            key_join(w, r, "Pat", key)
+        assert (
+            client.post("/keys", headers=admin, json={**member, "hours": 0}).status_code
+            == 422
+        )
+        worker = {"name": "Worker", "role": "worker"}
+        old = client.post("/keys", headers=admin, json=worker).json()["api_key"]
+        fresh = client.post("/keys", headers=admin, json=worker).json()["api_key"]
+        with (
+            pytest.raises(WebSocketDisconnect),
+            client.websocket_connect("/stream") as w,
+        ):
+            key_join(w, r, "Worker", old)
+        with client.websocket_connect("/stream") as w:
+            wh, role = key_join(w, r, "Worker", fresh)
+            assert role == "worker"
+            assert (
+                client.post(
+                    "/memory", headers=wh, json={"text": "test", "source": "test"}
+                ).status_code
+                == 200
+            )
+            assert (
+                client.post(
+                    "/keys", headers={**wh, "X-Owner": r["owner"]}, json=member
+                ).status_code
+                == 403
+            )
+            with server.store.connect() as db:
+                db.execute("update member_keys set expires=now() where name='Worker'")
+            assert client.get("/files", headers=wh).status_code == 401

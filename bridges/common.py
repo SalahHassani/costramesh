@@ -14,6 +14,7 @@ class Connection:
             url=os.getenv("MESH_URL", "ws://127.0.0.1:8787"),
             cursor=2**63 - 1,
             tasks=True,
+            api_key=os.getenv("MESH_API_KEY"),
         )
         self.lock = Lock()
 

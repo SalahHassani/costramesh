@@ -16,8 +16,9 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 
+import access_control as acl
 import collaboration
 import plugins
 import resources
@@ -43,21 +44,12 @@ class SecretStore(Protocol):
     def get(self, key: str) -> str: ...
 
 
-class Authenticator:
-    def accept(self, actor):
-        return True
-
-
-class PolicyEngine:
-    def check(self, actor, action, target):
-        return True
-
-
-auth = Authenticator()
-policy = PolicyEngine()
+auth = acl.Authenticator()
+policy = acl.PolicyEngine()
 
 
 class Join(BaseModel):
+    api_key: SecretStr | None = Field(default=None, max_length=128)
     sandbox_id: str = Field(max_length=100)
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     cursor: int = Field(default=0, ge=0, lt=2**63)
@@ -113,6 +105,7 @@ class StorageBackend:
     room bigint references rooms on delete cascade, actor text, action text, at timestamptz default now());
    """)
 
+            db.execute(acl.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)
             db.execute(plugins.SCHEMA)
@@ -174,12 +167,14 @@ def access(authorization, action):
         raise HTTPException(403, "A human session must approve facts.")
     with store.connect() as db:
         row = db.execute(
-            """select r.id,a.name,a.powers,a.role from rooms r join assignments a on r.id=a.room
+            """select r.id,a.name,a.powers,a.role,r.security from rooms r join assignments a on r.id=a.room
           where r.invite=%s and r.expires>now() and a.name=%s for update of r""",
             (j.sandbox_id, j.name),
         ).fetchone()
         if not row:
             raise HTTPException(404)
+        if not auth.valid(db, row[0], row[4], j):
+            raise HTTPException(401)
         if not policy.check(row[1:], action, row[0]):
             raise HTTPException(403)
         if action not in (
@@ -220,17 +215,64 @@ def home():
 
 
 @app.post("/sandboxes")
-def create():
+def create(body: acl.Create | None = None):
     if not auth.accept("creator") or not policy.check("creator", "create", None):
         raise HTTPException(403)
+    security = body.security if body else "open"
     invite, owner = token(), secrets.token_urlsafe(32)
     with store.connect() as db:
         room, expiry = db.execute(
-            "insert into rooms(invite,owner) values(%s,%s) returning id,expires",
-            (invite, owner),
+            "insert into rooms(invite,owner,security) values(%s,%s,%s) returning id,expires",
+            (invite, owner, security),
         ).fetchone()
         audit.write(db, room, "owner", "create")
-    return {"sandbox_id": invite, "owner": owner, "expires": expiry}
+        result = {"sandbox_id": invite, "owner": owner, "expires": expiry}
+        if security == "key" and body:
+            result["api_key"] = acl.issue(
+                db,
+                room,
+                acl.Member(name=body.name, human=True, role="coordinator", hours=168),
+            )["api_key"]
+        return result
+
+
+@app.post("/keys")
+def issue_key(
+    member: acl.Member, authorization: str = Header(), x_owner: str = Header(default="")
+):
+    with access(authorization, "key.issue") as (db, room, actor):
+        plugins.owner(db, room, x_owner)
+        if (
+            member.name == actor
+            or not db.execute(
+                "select 1 from rooms where id=%s and security='key'", (room,)
+            ).fetchone()
+        ):
+            raise HTTPException(403)
+        result = acl.issue(db, room, member)
+        audit.write(db, room, actor, "issued-to " + member.name)
+        return result
+
+
+@app.post("/keys/revoke")
+def revoke_key(
+    member: acl.Revoke, authorization: str = Header(), x_owner: str = Header(default="")
+):
+    with access(authorization, "key.revoke") as (db, room, actor):
+        plugins.owner(db, room, x_owner)
+        if (
+            member.name == actor
+            or not db.execute(
+                "select 1 from rooms where id=%s and security='key'", (room,)
+            ).fetchone()
+        ):
+            raise HTTPException(403)
+        if not db.execute(
+            "delete from member_keys where room=%s and name=%s", (room, member.name)
+        ).rowcount:
+            raise HTTPException(404)
+        audit.write(db, room, actor, "revoked-from " + member.name)
+        return {"revoked": True}
 
 
 @app.post("/admin")
@@ -289,19 +331,36 @@ def history(
 @app.get("/tasks")
 def board_snapshot(authorization: str = Header()):
     with access(authorization, "task.read") as (db, room, name):
-        return tasks.snapshot(db, room, name)
+        return visible_tasks(db, room, name)
+
+
+def visible_tasks(db, room, name):
+    actor = db.execute(
+        "select name,powers,role,security from assignments join rooms on room=id where room=%s and name=%s",
+        (room, name),
+    ).fetchone()
+    items = tasks.snapshot(db, room, name)
+    for item in items:
+        item["actions"] = [
+            action
+            for action in item["actions"]
+            if policy.check(actor, "task." + action, room)
+        ]
+    return items
 
 
 def exchange(db, j, cursor, post=None, joining=False, previous=None):
     # Serialize writes per room so a later cursor never commits first.
     with db.transaction():
         row = db.execute(
-            "select id,board_version from rooms where invite=%s and expires>now() for update",
+            "select id,board_version,security from rooms where invite=%s and expires>now() for update",
             (j.sandbox_id,),
         ).fetchone()
         if not row:
             raise PermissionError
-        room, version = row
+        room, version, security = row
+        if not auth.valid(db, room, security, j):
+            raise PermissionError
         if joining:
             if not policy.check(j.name, "join", room):
                 raise PermissionError
@@ -320,6 +379,8 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             "select name,powers,role from assignments where room=%s and name=%s",
             (room, j.name),
         ).fetchone()
+        if actor:
+            actor = (*actor, security)
         if not actor or not policy.check(actor, "read", room):
             raise PermissionError
         response = None
@@ -328,7 +389,17 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             if "tasks" not in j.capabilities or not policy.check(
                 actor, "task." + post.action, room
             ):
-                raise PermissionError
+                return (
+                    {
+                        "type": "error",
+                        "key": post.key,
+                        "message": "Task action denied.",
+                    },
+                    version,
+                    actor,
+                    None,
+                    [],
+                )
             try:
                 reason = collaboration.guard(db, room, j.name)
                 if (
@@ -351,7 +422,13 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                 response = {"type": "error", "key": post.key, "message": str(exc)}
         elif post:
             if not policy.check(actor, "post", room):
-                raise PermissionError
+                return (
+                    {"type": "error", "key": post.key, "message": "Posting denied."},
+                    version,
+                    actor,
+                    None,
+                    [],
+                )
             duplicate = db.execute(
                 "select 1 from messages where room=%s and name=%s and nonce=%s",
                 (room, j.name, post.key),
@@ -368,10 +445,11 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             if not policy.check(actor, "task.read", room):
                 raise PermissionError
             if version != previous:
-                board = tasks.snapshot(db, room, j.name)
+                board = visible_tasks(db, room, j.name)
         return (
             response,
             version,
+            actor,
             board,
             messages(db, room, cursor),
         )
@@ -392,7 +470,7 @@ async def stream(ws: WebSocket):
             joining = True
             post: Post | tasks.Command | None = None
             while True:
-                response, previous, board, rows = await asyncio.to_thread(
+                response, previous, actor, board, rows = await asyncio.to_thread(
                     exchange, db, j, cursor, post, joining, previous
                 )
                 if joining:
@@ -410,7 +488,9 @@ async def stream(ws: WebSocket):
                                 "plugins",
                             ],
                             "authorization": session,
-                            "powers": POWERS,
+                            "powers": actor[1],
+                            "role": actor[2],
+                            "security": actor[3],
                         }
                     )
                     joining = False
