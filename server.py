@@ -22,6 +22,7 @@ import access_control as acl
 import collaboration
 import grants
 import invitations
+import mission_log
 import outbound
 import plugins
 import resources
@@ -114,6 +115,7 @@ class StorageBackend:
 
             db.execute(signing.SCHEMA)
             db.execute(acl.SCHEMA)
+            db.execute(mission_log.SCHEMA)
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)

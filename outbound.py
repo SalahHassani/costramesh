@@ -53,7 +53,7 @@ def routes(access, audit, secrets: SecretStore):
     @router.put("/vault/hosted")
     def save(
         authorization: str = Header(),
-        x_owner: str = Header(),
+        x_owner: str = Header(default=""),
         x_provider_key: str = Header(),
     ):
         with access(authorization, "vault.manage") as (db, room, actor):
@@ -69,7 +69,7 @@ def routes(access, audit, secrets: SecretStore):
             return {"saved": True}
 
     @router.delete("/vault/hosted")
-    def forget(authorization: str = Header(), x_owner: str = Header()):
+    def forget(authorization: str = Header(), x_owner: str = Header(default="")):
         with access(authorization, "vault.manage") as (db, room, actor):
             protected(db, room)
             owner(db, room, x_owner)
@@ -147,7 +147,10 @@ def routes(access, audit, secrets: SecretStore):
 
     @router.post("/outbound/{rid}/review")
     def review(
-        rid: str, body: Review, authorization: str = Header(), x_owner: str = Header()
+        rid: str,
+        body: Review,
+        authorization: str = Header(),
+        x_owner: str = Header(default=""),
     ):
         with access(authorization, "outbound.review") as (db, room, actor):
             protected(db, room)
