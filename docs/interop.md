@@ -16,4 +16,6 @@ Run `.venv/bin/python -m bridges.a2a` and post a message mentioning @reviewer in
 
 ## Local verification
 
-Run `.venv/bin/python -m examples.bridges` for an MCP client and server communicating over stdio plus a simulated A2A JSON-RPC response validated with the pinned SDK. Run `.venv/bin/python -m examples.interop` for a Python and Node.js room. Both use temporary rooms.
+Run `.venv/bin/python -m examples.bridges` for an MCP client and server communicating over stdio and a separate local A2A service over HTTP using the pinned SDK. Run `.venv/bin/python -m examples.interop` for a Python and Node.js room. Both use temporary rooms.
+
+The MCP editor claims a task, addresses a notice to the A2A reviewer, incorporates the missing contact and resubmits using the first cursor. The reviewer checks required field names locally. The test verifies both forwarded messages, downloads the final file and completes the task. This checks both transports without provider credentials. It does not certify third-party app compatibility.

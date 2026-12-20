@@ -1,79 +1,118 @@
-"""A real MCP stdio session with a local A2A protocol fixture."""
+"""Connect a stdio MCP client and a standalone A2A HTTP service to a room."""
+
 import asyncio
 import json
 import os
+import subprocess
 import sys
-from unittest.mock import patch
+from base64 import b64encode
 
 import httpx
-from a2a.types import SendMessageRequest, TextPart
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from bridges.a2a import relay
-from bridges.common import Connection
+from examples.reviewer import serve
+
+DRAFT = "Date: Saturday, June 12. Location: Maple Garden."
+FINAL = DRAFT + " Contact: Alex."
+TASK = "Publish the community garden notice"
 
 
-def respond(request):
-    packet = SendMessageRequest.model_validate_json(request.content)
-    part = packet.params.message.parts[0].root
-    assert isinstance(part, TextPart)
-    assert part.text == "@reviewer Check this draft"
-    return httpx.Response(
-        200,
-        json={
-            "jsonrpc": "2.0",
-            "id": packet.id,
-            "result": {
-                "kind": "message",
-                "role": "agent",
-                "messageId": "review",
-                "parts": [{"kind": "text", "text": "Looks good"}],
-            },
+def forward(room, endpoint, cursor):
+    result = subprocess.run(
+        [sys.executable, "-m", "bridges.a2a"],
+        env={
+            "PATH": os.environ["PATH"],
+            "SANDBOX_ID": room,
+            "A2A_URL": endpoint,
+            "CURSOR": str(cursor),
         },
+        check=True,
+        timeout=45,
+        capture_output=True,
+        text=True,
     )
+    return int(result.stdout.strip().split()[-1])
 
 
-async def run(room):
+async def run(room, *, walkthrough=False):
     params = StdioServerParameters(
         command=sys.executable,
         args=["-m", "bridges.mcp_server"],
-        env={"SANDBOX_ID": room},
+        env={"SANDBOX_ID": room, "MESH_NAME": "editor"},
     )
-    async with stdio_client(params) as (read, write), ClientSession(read, write) as mcp:
-        await mcp.initialize()
-        names = {tool.name for tool in (await mcp.list_tools()).tools}
-        assert {
-            "post_message",
-            "change_task",
-            "upload_file",
-            "wait_for_mention",
-        } <= names
-
-        async def call(tool_name, **args):
-            result = await mcp.call_tool(tool_name, args)
-            assert not result.isError, result.content
-            return result
-
-        await call("post_message", text="unaddressed")
-        await call("post_message", text="@reviewer Check this draft")
-        with (
-            patch.dict(os.environ, {"SANDBOX_ID": room}),
-            httpx.Client(transport=httpx.MockTransport(respond)) as http,
+    with serve() as (endpoint, reviewer):
+        async with (
+            stdio_client(params) as (read, write),
+            ClientSession(read, write) as mcp,
         ):
-            link = Connection("reviewer")
-            try:
-                assert relay(link, http, "http://localhost/agent", 0)
-            finally:
-                link.agent.close()
-        assert "Looks good" in str((await call("messages")).content)
-        await call("change_task", action="create", value="Test bridge")
-        assert "Test bridge" in str((await call("tasks")).content)
-        result = await call("upload_file", name="demo.txt", base64_data="YWJj")
-        fid = json.loads(result.content[0].text)["id"]
-        assert fid in str((await call("files")).content)
-        assert "YWJj" in str((await call("read_file", file_id=fid, version=1)).content)
-        print("MCP stdio and A2A fixture passed")
+            await mcp.initialize()
+            names = {tool.name for tool in (await mcp.list_tools()).tools}
+            assert {
+                "post_message",
+                "change_task",
+                "upload_file",
+                "wait_for_mention",
+            } <= names
+
+            async def call(tool_name, **args):
+                result = await mcp.call_tool(tool_name, args)
+                assert not result.isError, result.content
+                return result.content
+
+            await call(
+                "post_message", text="I’m drafting a notice for the garden team."
+            )
+            if not walkthrough:
+                await call("change_task", action="create", value=TASK)
+
+            async def current():
+                rows = await call("tasks")
+                return next(
+                    t
+                    for t in (json.loads(row.text) for row in rows)
+                    if t["title"] == TASK
+                )
+
+            async def change(action, value=""):
+                task = await current()
+                await call(
+                    "change_task",
+                    action=action,
+                    value=value,
+                    task_id=task["id"],
+                    revision=task["revision"],
+                )
+
+            await change("claim")
+            if walkthrough:
+                await asyncio.sleep(1.5)
+            await call("post_message", text="@reviewer " + DRAFT)
+            cursor = await asyncio.to_thread(forward, room, endpoint, 0)
+            assert "Please include contact." in str(
+                await call("messages", after=cursor)
+            )
+            if walkthrough:
+                await asyncio.sleep(1.8)
+            await call("post_message", text="@reviewer " + FINAL)
+            next_cursor = await asyncio.to_thread(forward, room, endpoint, cursor)
+            assert next_cursor > cursor
+            assert "Ready to publish" in str(await call("messages", after=next_cursor))
+            assert reviewer.received == ["@reviewer " + DRAFT, "@reviewer " + FINAL]
+            if walkthrough:
+                await asyncio.sleep(1.8)
+            encoded = b64encode(FINAL.encode()).decode()
+            result = await call("upload_file", name="notice.txt", base64_data=encoded)
+            fid = json.loads(result[0].text)["id"]
+            assert fid in str(await call("files"))
+            assert encoded in str(await call("read_file", file_id=fid, version=1))
+            await call("post_message", text="The reviewed notice is in Files.")
+            await change("submit", "notice.txt")
+            assert (await current())["status"] == "review"
+            if not walkthrough:
+                await change("approve")
+                assert (await current())["status"] == "done"
+            print("MCP stdio and A2A HTTP exchange passed")
 
 
 if __name__ == "__main__":

@@ -22,3 +22,4 @@ The header and favicon now share a blue five-node diamond logo.
 - M1 follow-up adds task snapshots, a recent-edit warning and rejection of conflicting human/agent assignments.
 - Added an MCP stdio server and a one-mention A2A 0.3 relay with a local contract demo.
 - Added per-room plugin manifests, owner approval, public GitHub lookup, owner-triggered hosted prompts and bounded WebAssembly tools.
+- Replaced the simulated A2A reply with a loopback SDK service and tested two review rounds through the MCP client.
