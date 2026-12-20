@@ -2,7 +2,7 @@ import asyncio
 import os
 import re
 import secrets
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
+import resources
 import tasks
 
 POWERS = [
@@ -103,6 +104,7 @@ class StorageBackend:
    """)
 
             db.execute(tasks.SCHEMA)
+            db.execute(resources.SCHEMA)
 
     def expire(self):
         with self.connect() as db:
@@ -146,6 +148,32 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+
+
+sessions: dict[str, Join] = {}
+
+
+@contextmanager
+def access(authorization, action):
+    j = sessions.get(authorization)
+    if not j or not auth.accept(j):
+        raise HTTPException(401)
+    with store.connect() as db:
+        row = db.execute(
+            """select r.id,a.name,a.powers,a.role from rooms r join assignments a on r.id=a.room
+          where r.invite=%s and r.expires>now() and a.name=%s for update of r""",
+            (j.sandbox_id, j.name),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404)
+        if not policy.check(row[1:], action, row[0]):
+            raise HTTPException(403)
+        yield db, row[0], j.name
+        if action != "resource.list":
+            audit.write(db, row[0], j.name, action)
+
+
+app.include_router(resources.routes(access))
 
 
 @app.get("/")
@@ -265,6 +293,7 @@ async def stream(ws: WebSocket):
         if not auth.accept(j):
             raise PermissionError
         cursor = j.cursor
+        session = "Bearer " + secrets.token_urlsafe(32)
         db = await asyncio.to_thread(store.connect)
         try:
             previous = None
@@ -275,11 +304,13 @@ async def stream(ws: WebSocket):
                     exchange, db, j, cursor, post, joining, previous
                 )
                 if joining:
+                    sessions[session] = j
                     await ws.send_json(
                         {
                             "type": "joined",
                             "version": "0.1",
-                            "capabilities": ["basic", "tasks"],
+                            "capabilities": ["basic", "tasks", "files"],
+                            "authorization": session,
                             "powers": POWERS,
                         }
                     )
@@ -315,6 +346,7 @@ async def stream(ws: WebSocket):
                 except TimeoutError:
                     pass
         finally:
+            sessions.pop(session, None)
             db.close()
     except WebSocketDisconnect:
         pass

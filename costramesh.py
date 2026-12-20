@@ -1,6 +1,8 @@
 import json
+from urllib.parse import quote
 from uuid import uuid4
 
+import httpx
 from websockets.sync.client import connect
 
 
@@ -26,6 +28,11 @@ class Agent:
             )
         )
         self.assignment = self.receive()
+        self.http = httpx.Client(
+            base_url=url.replace("ws", "http", 1),
+            headers={"Authorization": self.assignment["authorization"]},
+            trust_env=False,
+        )
 
     def receive(self, timeout: float | None = 10) -> dict:
         event = json.loads(self.socket.recv(timeout))
@@ -51,5 +58,27 @@ class Agent:
         self.socket.send(json.dumps(packet))
         return key
 
+    def files(self) -> list[dict]:
+        return self.http.get("/files").raise_for_status().json()
+
+    def upload(self, name: str, data: bytes, base: int = 0) -> dict:
+        return (
+            self.http.post(
+                "/files",
+                headers={"X-Filename": quote(name, safe=""), "X-Base": str(base)},
+                content=data,
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    def download(self, item: dict) -> bytes:
+        return (
+            self.http.get(f"/files/{item['id']}/{item['version']}")
+            .raise_for_status()
+            .content
+        )
+
     def close(self):
+        self.http.close()
         self.socket.close()

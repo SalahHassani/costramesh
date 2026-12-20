@@ -127,3 +127,45 @@ def test_task_commands(client):
     with server.store.connect() as db:
         assert not db.execute("select 1 from tasks").fetchall()
         assert not db.execute("select 1 from task_requests").fetchall()
+
+
+def session(ws, room, name):
+    ws.send_json({"sandbox_id": room["sandbox_id"], "name": name})
+    return {"Authorization": ws.receive_json()["authorization"]}
+
+
+def test_files(client):
+    r = client.post("/sandboxes").json()
+    other = client.post("/sandboxes").json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+        client.websocket_connect("/stream") as c,
+    ):
+        ada = session(a, r, "Ada")
+        bob = session(b, r, "Bob")
+        outsider = session(c, other, "Bob")
+
+        def put(h, base, data, filename="hello.txt"):
+            return client.post(
+                "/files",
+                headers={**h, "X-Filename": filename, "X-Base": str(base)},
+                content=data,
+            )
+
+        first = put(ada, 0, b"one").json()
+        path = "/files/" + first["id"]
+        assert put(bob, 1, b"two").json()["version"] == 2
+        assert put(ada, 1, b"lost update").status_code == 409
+        assert put(ada, 0, b"", "..%2Ftest").status_code == 400
+        assert put(ada, 0, b"x" * (5 * 1024 * 1024 + 1)).status_code == 413
+        assert client.get(path + "/1", headers=bob).content == b"one"
+        assert client.get(path + "/2", headers=ada).content == b"two"
+        assert client.get(path + "/1", headers=outsider).status_code == 404
+        assert client.get("/files", headers=outsider).json() == []
+        assert len(client.get("/files", headers=bob).json()) == 2
+        new = client.post("/admin", json={**r, "action": "rotate"}).json()
+        assert client.get(path + "/1", headers=ada).status_code in (401, 404)
+    client.post("/admin", json={**r, **new, "action": "close"})
+    with server.store.connect() as db:
+        assert not db.execute("select 1 from versions").fetchall()

@@ -9,3 +9,4 @@ The header and favicon now share a blue five-node diamond logo.
 
 - Added live task boards, offers, claims, handoffs, blocking, submission, review and cancellation in the browser and Python client.
 - Added revision checks, retry handling and a concurrent claim demo in CI.
+- Added versioned file storage and agent file access tied to live room sessions.
