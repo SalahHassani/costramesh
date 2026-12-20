@@ -679,3 +679,109 @@ def test_signed_messages(client):
         assert client.get(
             "/messages", headers={"Authorization": joined["authorization"]}
         ).json() == [msg]
+
+
+def test_outbound_approval(client, monkeypatch):
+    from unittest.mock import Mock
+
+    import outbound
+    import plugins
+
+    monkeypatch.delenv("MESH_VAULT_KEY", raising=False)
+    provider = Mock(return_value={"text": "done"})
+    monkeypatch.setattr(outbound, "run_hosted", provider)
+    monkeypatch.setattr(
+        plugins, "lookup_repo", lambda _: pytest.fail("Unexpected direct GitHub call")
+    )
+    r = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+    ):
+        h, _ = key_join(a, r, "Alex", r["api_key"], True)
+        owner = {**h, "X-Owner": r["owner"]}
+        key = client.post("/keys", headers=owner, json={"name": "Brook"}).json()[
+            "api_key"
+        ]
+        worker, _ = key_join(b, r, "Brook", key)
+        for pid in ("hosted", "github"):
+            data = {
+                "version": 1,
+                "enabled": True,
+                "permissions": plugins.CATALOG[pid]["permissions"],
+            }
+            assert client.put("/plugins/" + pid, headers=owner, json=data).is_success
+        assert (
+            client.post(
+                "/plugins/github/lookup", headers=worker, json={"repo": "test/demo"}
+            ).status_code
+            == 403
+        )
+        secret = "synthetic-key-for-tests"
+        path = "/vault/hosted"
+
+        def save(headers):
+            return client.put(path, headers={**headers, "X-Provider-Key": secret})
+
+        assert save(worker).status_code == 403
+        assert save(owner).is_success
+        with server.store.connect() as db:
+            row = db.execute("select wrapped,ciphertext from credentials").fetchone()
+            assert row and all(secret.encode() not in col for col in row)
+        body = {
+            "params": {"model": "demo", "prompt": "Summarize the garden notice"},
+            "reason": "Prepare a summary",
+        }
+
+        def submit():
+            return (
+                "/outbound/"
+                + client.post("/outbound", headers=worker, json=body)
+                .raise_for_status()
+                .json()["id"]
+            )
+
+        def review(url, decision, headers=owner):
+            return client.post(
+                url + "/review", headers=headers, json={"decision": decision}
+            )
+
+        def execute(url, headers=worker):
+            return client.post(url + "/execute", headers=headers)
+
+        url = submit()
+        assert execute(url).status_code == 409
+        assert review(url, "approve", worker).status_code == 403
+        assert client.get("/outbound", headers=h).json()["requests"] == []
+        listing = client.get("/outbound", headers=owner)
+        assert secret not in listing.text
+        assert listing.json()["requests"][0]["params"] == body["params"]
+        assert review(url, "decline").is_success
+        assert execute(url).status_code == 409
+        url = submit()
+        assert review(url, "approve").is_success
+        assert review(url, "cancel").is_success
+        assert execute(url).status_code == 409
+        url = submit()
+        assert review(url, "approve").is_success
+        assert save(owner).is_success
+        assert execute(url).status_code == 409
+        url = submit()
+        assert review(url, "approve").is_success
+        assert execute(url, owner).status_code == 409
+        provider.assert_not_called()
+        assert execute(url).json() == {"text": "done"}
+        provider.assert_called_once_with(
+            plugins.Hosted.model_validate(body["params"]), secret
+        )
+        assert execute(url).status_code == 409
+        url = submit()
+        assert review(url, "approve").is_success
+        with server.store.connect() as db:
+            assert db.execute(
+                "select count(*) from audit where action like 'vault.read.%'"
+            ).fetchone() == (1,)
+            db.execute("update outbound_requests set expires=now()")
+        assert execute(url).status_code == 409
+        assert client.delete(path, headers=owner).is_success
+        assert not client.get("/outbound", headers=owner).json()["saved"]

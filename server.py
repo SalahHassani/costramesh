@@ -4,7 +4,7 @@ import re
 import secrets
 from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Literal
 
 import psycopg
 from fastapi import (
@@ -22,10 +22,12 @@ import access_control as acl
 import collaboration
 import grants
 import invitations
+import outbound
 import plugins
 import resources
 import signing
 import tasks
+import vault
 
 POWERS = [
     "message",
@@ -43,8 +45,7 @@ POWERS = [
 ]
 
 
-class SecretStore(Protocol):
-    def get(self, key: str) -> str: ...
+secret_store = vault.SecretStore()
 
 
 auth = acl.Authenticator()
@@ -118,6 +119,8 @@ class StorageBackend:
             db.execute(resources.SCHEMA)
             db.execute(grants.SCHEMA)
             db.execute(plugins.SCHEMA)
+            db.execute(vault.SCHEMA)
+            db.execute(outbound.SCHEMA)
             db.execute(collaboration.SCHEMA)
 
     def expire(self):
@@ -172,8 +175,13 @@ def access(authorization, action):
     j = sessions.get(authorization)
     if not j or not auth.accept(j):
         raise HTTPException(401)
-    if action == "memory.approve" and not j.human:
-        raise HTTPException(403, "A human session must approve facts.")
+    if action in ("memory.approve", "outbound.review", "vault.manage") and not j.human:
+        raise HTTPException(
+            403,
+            "A human session must approve facts."
+            if action == "memory.approve"
+            else "A human session is required.",
+        )
     with store.connect() as db:
         row = db.execute(
             """select r.id,a.name,a.powers,a.role,r.security from rooms r join assignments a on r.id=a.room
@@ -193,6 +201,7 @@ def access(authorization, action):
             "read",
             "task.read",
             "plugin.list",
+            "outbound.list",
         ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
@@ -204,6 +213,7 @@ def access(authorization, action):
             "read",
             "task.read",
             "plugin.list",
+            "outbound.list",
         ):
             audit.write(db, row[0], j.name, action)
 
@@ -212,6 +222,7 @@ app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(grants.routes(access))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))
+app.include_router(outbound.routes(access, audit, secret_store))
 app.include_router(collaboration.routes(access, policy, audit))
 
 

@@ -55,11 +55,13 @@ class Tool(BaseModel):
 
 
 class Hosted(BaseModel):
+    model_config = {"extra": "forbid"}
     model: str = Field(pattern=r"^[a-zA-Z0-9_.-]{1,80}$")
     prompt: str = Field(min_length=1, max_length=4000)
 
 
 class Repository(BaseModel):
+    model_config = {"extra": "forbid"}
     repo: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,64}/[a-zA-Z0-9_.-]{1,100}$")
 
 
@@ -187,29 +189,20 @@ def routes(access):
         return {"result": execute(code, value)}
 
     @router.post("/plugins/github/lookup")
-    def lookup(body: Repository, authorization: str = Header()):
+    def lookup(
+        body: Repository,
+        authorization: str = Header(),
+        x_owner: str = Header(default=""),
+    ):
         if body.repo.split("/")[1] in (".", ".."):
             raise HTTPException(400)
         with access(authorization, "github.lookup") as (db, room, _actor):
             installed(db, room, "github")
-        try:
-            with httpx.Client(timeout=10, trust_env=False) as client:
-                data = (
-                    client.get("https://api.github.com/repos/" + body.repo)
-                    .raise_for_status()
-                    .json()
-                )
-            return {
-                k: data.get(k)
-                for k in (
-                    "full_name",
-                    "description",
-                    "default_branch",
-                    "open_issues_count",
-                )
-            }
-        except (httpx.HTTPError, ValueError) as exc:
-            raise HTTPException(502, "Public repository unavailable.") from exc
+            if db.execute(
+                "select 1 from rooms where id=%s and security='key'", (room,)
+            ).fetchone():
+                owner(db, room, x_owner)
+        return lookup_repo(body)
 
     @router.post("/plugins/hosted/run")
     def hosted(
@@ -221,23 +214,61 @@ def routes(access):
         with access(authorization, "hosted.run") as (db, room, _actor):
             owner(db, room, x_owner)
             installed(db, room, "hosted")
-        try:
-            with httpx.Client(timeout=60, trust_env=False) as client:
-                data = (
-                    client.post(
-                        "https://api.openai.com/v1/chat/completions",
-                        headers={"Authorization": "Bearer " + x_provider_key},
-                        json={
-                            "model": body.model,
-                            "messages": [{"role": "user", "content": body.prompt}],
-                            "max_completion_tokens": 512,
-                        },
-                    )
-                    .raise_for_status()
-                    .json()
-                )
-            return {"text": data["choices"][0]["message"]["content"]}
-        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
-            raise HTTPException(502, "Hosted request failed.") from exc
+        return run_hosted(body, x_provider_key)
 
     return router
+
+
+def lookup_repo(body: Repository):
+    if body.repo.split("/")[1] in (".", ".."):
+        raise HTTPException(400)
+    try:
+        with httpx.Client(timeout=10, trust_env=False) as client:
+            data = (
+                client.get("https://api.github.com/repos/" + body.repo)
+                .raise_for_status()
+                .json()
+            )
+        return {
+            k: data.get(k)
+            for k in (
+                "full_name",
+                "description",
+                "default_branch",
+                "open_issues_count",
+            )
+        }
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Public repository unavailable.") from exc
+
+
+def run_hosted(body: Hosted, x_provider_key: str):
+    try:
+        with httpx.Client(timeout=60, trust_env=False) as client:
+            data = (
+                client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": "Bearer " + x_provider_key},
+                    json={
+                        "model": body.model,
+                        "messages": [{"role": "user", "content": body.prompt}],
+                        "max_completion_tokens": 512,
+                    },
+                )
+                .raise_for_status()
+                .json()
+            )
+        return {
+            "text": data["choices"][0]["message"]["content"].replace(
+                x_provider_key, "[redacted]"
+            )
+        }
+    except (
+        httpx.HTTPError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        AttributeError,
+    ) as exc:
+        raise HTTPException(502, "Hosted request failed.") from exc

@@ -14,6 +14,7 @@ services:
     ports: ["127.0.0.1:8787:8787"]
     environment:
       DATABASE_URL: postgresql://postgres:local-demo@db/postgres
+      MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
     depends_on:
       db:
         condition: service_healthy

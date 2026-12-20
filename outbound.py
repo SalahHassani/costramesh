@@ -1,0 +1,190 @@
+"""One approval authorizes exactly one stored request before its deadline."""
+
+from typing import Literal
+from uuid import uuid4
+
+from fastapi import APIRouter, Header, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+from plugins import Hosted, Repository, installed, lookup_repo, owner, run_hosted
+from vault import SecretStore
+
+SCHEMA = """
+create table if not exists outbound_requests(
+ id text primary key, room bigint, plugin text, applicant text, params jsonb, reason text,
+ state text default 'pending', created timestamptz default now(), expires timestamptz default now()+interval '15 minutes',
+ foreign key(room,plugin) references installations on delete cascade,
+ foreign key(room,applicant) references member_keys on delete cascade);
+create index if not exists outbound_room on outbound_requests(room,created desc);
+update assignments a set powers=array_append(a.powers,'outbound.list') from rooms r
+ where a.room=r.id and r.security='key' and not ('outbound.list'=any(a.powers));
+update assignments a set powers=array_append(a.powers,'outbound.request') from rooms r
+ where a.room=r.id and r.security='key' and a.role<>'observer' and not ('outbound.request'=any(a.powers));
+update assignments a set powers=array_append(a.powers,'outbound.execute') from rooms r
+ where a.room=r.id and r.security='key' and a.role<>'observer' and not ('outbound.execute'=any(a.powers));
+update assignments a set powers=array_append(a.powers,'outbound.review') from rooms r
+ where a.room=r.id and r.security='key' and a.role='coordinator' and not ('outbound.review'=any(a.powers));
+update assignments a set powers=array_append(a.powers,'vault.manage') from rooms r
+ where a.room=r.id and r.security='key' and a.role='coordinator' and not ('vault.manage'=any(a.powers));
+"""
+
+
+class Request(BaseModel):
+    model_config = {"extra": "forbid"}
+    params: Hosted | Repository
+    reason: str = Field(max_length=400, pattern=r"\S")
+
+
+class Review(BaseModel):
+    decision: Literal["approve", "decline", "cancel"]
+
+
+def protected(db, room):
+    if not db.execute(
+        "select 1 from rooms where id=%s and security='key'", (room,)
+    ).fetchone():
+        raise HTTPException(403, "Protected rooms only.")
+
+
+def routes(access, audit, secrets: SecretStore):
+    router = APIRouter()
+
+    @router.put("/vault/hosted")
+    def save(
+        authorization: str = Header(),
+        x_owner: str = Header(),
+        x_provider_key: str = Header(),
+    ):
+        with access(authorization, "vault.manage") as (db, room, actor):
+            protected(db, room)
+            owner(db, room, x_owner)
+            installed(db, room, "hosted")
+            secrets.save(db, room, x_provider_key)
+            db.execute(
+                "update outbound_requests set state='cancelled' where room=%s and plugin='hosted' and state in ('pending','approved')",
+                (room,),
+            )
+            audit.write(db, room, actor, "vault.save")
+            return {"saved": True}
+
+    @router.delete("/vault/hosted")
+    def forget(authorization: str = Header(), x_owner: str = Header()):
+        with access(authorization, "vault.manage") as (db, room, actor):
+            protected(db, room)
+            owner(db, room, x_owner)
+            db.execute(
+                "delete from credentials where room=%s and plugin='hosted'", (room,)
+            )
+            db.execute(
+                "update outbound_requests set state='cancelled' where room=%s and plugin='hosted' and state in ('pending','approved')",
+                (room,),
+            )
+            audit.write(db, room, actor, "vault.delete")
+            return {"saved": False}
+
+    @router.get("/outbound")
+    def queue(authorization: str = Header(), x_owner: str = Header(default="")):
+        with access(authorization, "outbound.list") as (db, room, actor):
+            protected(db, room)
+            if x_owner:
+                owner(db, room, x_owner)
+            rows = db.execute(
+                """select q.id,q.plugin,q.applicant,q.params,q.reason,
+     case when q.expires<=now() and q.state in ('pending','approved') then 'expired' else q.state end, q.expires
+     from outbound_requests q where room=%s and (applicant=%s or %s)
+     order by created desc limit 100""",
+                (room, actor, bool(x_owner)),
+            )
+            saved = bool(
+                db.execute(
+                    "select 1 from credentials where room=%s", (room,)
+                ).fetchone()
+            )
+            return {
+                "saved": saved,
+                "requests": [
+                    {
+                        "id": i,
+                        "plugin": p,
+                        "applicant": a,
+                        "params": d,
+                        "reason": r,
+                        "state": s,
+                        "expires": e,
+                    }
+                    for i, p, a, d, r, s, e in rows
+                ],
+            }
+
+    @router.post("/outbound")
+    def submit(body: Request, authorization: str = Header()):
+        plugin = "hosted" if isinstance(body.params, Hosted) else "github"
+        with access(authorization, "outbound.request") as (db, room, actor):
+            protected(db, room)
+            installed(db, room, plugin)
+            if (
+                plugin == "hosted"
+                and not db.execute(
+                    "select 1 from credentials where room=%s", (room,)
+                ).fetchone()
+            ):
+                raise HTTPException(409, "Owner must save a provider key first.")
+            rid = uuid4().hex
+            db.execute(
+                """insert into outbound_requests(id,room,plugin,applicant,params,reason,expires)
+   select %s,room,%s,name,%s,%s,least(expires,now()+interval '15 minutes') from member_keys where room=%s and name=%s""",
+                (
+                    rid,
+                    plugin,
+                    Jsonb(body.params.model_dump()),
+                    body.reason,
+                    room,
+                    actor,
+                ),
+            )
+            return {"id": rid, "state": "pending"}
+
+    @router.post("/outbound/{rid}/review")
+    def review(
+        rid: str, body: Review, authorization: str = Header(), x_owner: str = Header()
+    ):
+        with access(authorization, "outbound.review") as (db, room, actor):
+            protected(db, room)
+            owner(db, room, x_owner)
+            expected = "approved" if body.decision == "cancel" else "pending"
+            state = {
+                "approve": "approved",
+                "decline": "declined",
+                "cancel": "cancelled",
+            }[body.decision]
+            if not db.execute(
+                "update outbound_requests set state=%s where id=%s and room=%s and state=%s and applicant<>%s and expires>now()",
+                (state, rid, room, expected, actor),
+            ).rowcount:
+                raise HTTPException(409, "Request is unavailable or already decided.")
+            audit.write(db, room, actor, "outbound." + state + " " + rid)
+            return {"state": state}
+
+    @router.post("/outbound/{rid}/execute")
+    def execute(rid: str, authorization: str = Header()):
+        with access(authorization, "outbound.execute") as (db, room, actor):
+            protected(db, room)
+            row = db.execute(
+                """update outbound_requests set state='used' where id=%s and room=%s and applicant=%s and expires>now() and state='approved' returning plugin,params""",
+                (rid, room, actor),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, "A current approval is required.")
+            plugin, params = row
+            installed(db, room, plugin)
+            if plugin == "hosted":
+                key = secrets.get(db, room)
+                audit.write(db, room, actor, "vault.read.hosted " + rid)
+            audit.write(db, room, actor, "outbound.used " + rid)
+        # Commit before outbound I/O. A failed call consumes its approval.
+        if plugin == "github":
+            return lookup_repo(Repository.model_validate(params))
+        return run_hosted(Hosted.model_validate(params), key)
+
+    return router

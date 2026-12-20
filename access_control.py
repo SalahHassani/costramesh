@@ -37,6 +37,7 @@ class Revoke(BaseModel):
 
 
 READ = {
+    "outbound.list",
     "grant.request",
     "read",
     "task.read",
@@ -46,6 +47,8 @@ READ = {
     "plugin.list",
 }
 WORK = {
+    "outbound.request",
+    "outbound.execute",
     "post",
     "task.claim",
     "task.accept",
@@ -62,6 +65,8 @@ WORK = {
     "github.lookup",
 }
 MANAGE = {
+    "outbound.review",
+    "vault.manage",
     "grant.review",
     "task.create",
     "task.offer",
@@ -100,6 +105,10 @@ def issue(db, room, member):
     db.execute("delete from invitations where room=%s and name=%s", (room, member.name))
     db.execute(
         "delete from file_requests where room=%s and applicant=%s", (room, member.name)
+    )
+    db.execute(
+        "delete from outbound_requests where room=%s and applicant=%s",
+        (room, member.name),
     )
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
