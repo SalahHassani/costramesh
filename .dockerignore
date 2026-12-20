@@ -9,3 +9,4 @@
 !plugins.py
 !access_control.py
 !invitations.py
+!grants.py

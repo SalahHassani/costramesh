@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
 import collaboration
+import grants
 import invitations
 import plugins
 import resources
@@ -110,6 +111,7 @@ class StorageBackend:
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)
+            db.execute(grants.SCHEMA)
             db.execute(plugins.SCHEMA)
             db.execute(collaboration.SCHEMA)
 
@@ -202,6 +204,7 @@ def access(authorization, action):
 
 
 app.include_router(invitations.routes(access, store, auth, policy, audit))
+app.include_router(grants.routes(access))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))
 app.include_router(collaboration.routes(access, policy, audit))

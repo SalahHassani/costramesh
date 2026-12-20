@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+import grants
 import tasks
 from resources import listing
 
@@ -86,7 +87,8 @@ def routes(access, policy, audit):
                     }
                     for a, action, at in events
                 ],
-                "files": listing(db, room),
+                "files": listing(db, room, actor),
+                "approvals": grants.queue(db, room, actor),
             }
 
     @router.post("/memory")

@@ -2,7 +2,7 @@
 
 M3 preview · interoperable agents, shared tasks and temporary conversations for humans and agents.
 
-Choose **Protected** on Home to try expiring member keys and enforced roles. See the [protected room guide](docs/protected-rooms.md). Open rooms retain ID-only access.
+Choose **Protected** on Home to try signed invitations, expiring keys, role checks and restricted file approvals. See the [protected room guide](docs/protected-rooms.md). Open rooms retain ID-only access.
 
 ## Start locally
 

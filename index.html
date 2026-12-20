@@ -112,7 +112,11 @@ button.tag{border:0;cursor:pointer}
 <details open><summary>Participants</summary><div id="people"></div></details>
 <details open><summary>Files</summary>
 <input hidden id="picker" type="file"><button id="upload">Upload file</button>
+<button id="restrictedUpload" hidden>Upload restricted</button>
 <small>Up to 5 MiB each</small><div id="files"></div></details>
+<details id="approvalPanel" hidden><summary id="approvalCount">File approvals</summary>
+<small>Requests expire in an hour. Approval covers every version for up to 24 hours. Declining leaves existing permissions unchanged.</small>
+<div id="approvals"></div></details>
 <details><summary>Memory</summary>
 <form id="memoryForm">
 <select id="kind" aria-label="Memory type"><option value="note">Note</option><option value="fact">Propose fact</option></select>
@@ -154,6 +158,12 @@ button.tag{border:0;cursor:pointer}
 </form>
 <p id="keyStatus" role="status"></p><button id="copyIssued" hidden>Copy new key</button>
 </dialog>
+<dialog id="requestDialog"><form id="requestForm">
+<h2 id="requestTitle"></h2>
+<label for="reason">Why do you need access?</label>
+<textarea rows="3" id="reason" required maxlength="400"></textarea>
+<div class="row"><button class="primary">Send request</button><button type="button" onclick="this.closest('dialog').close()">Cancel</button></div>
+</form></dialog>
 <dialog id="profile"><div id="person"></div><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="editor"><form id="detailsForm">
 <label id="fieldLabel" for="detail"></label><textarea id="detail" rows="3" maxlength="4000" required></textarea>
@@ -217,6 +227,8 @@ function connect(){
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
    $('body').placeholder=canWrite?'Message the room or @mention an agent':'Read-only observer'
+   $('approvalPanel').hidden=!protectedRoom
+   $('restrictedUpload').hidden=!protectedRoom||!canWrite
    $('upload').hidden=$('memoryForm').hidden=!canWrite
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'

@@ -37,6 +37,29 @@ def demo():
             owner.fill("#body", "Read-only test")
             owner.click("#send")
             visitor.get_by_text("Read-only test").wait_for()
+            with owner.expect_file_chooser() as picker:
+                owner.click("#restrictedUpload")
+            picker.value.set_files(
+                {
+                    "name": "report.txt",
+                    "mimeType": "text/plain",
+                    "buffer": b"test report",
+                }
+            )
+            visitor.get_by_text("report.txt · v1").click()
+            assert visitor.get_by_text("Download v1").count() == 0
+            visitor.get_by_text("Request read", exact=True).click()
+            visitor.fill("#reason", "Review the report")
+            visitor.click("#requestForm .primary")
+            owner.click("#approvalCount")
+            owner.locator("#approvals").get_by_text("Review the report").wait_for()
+            owner.locator("#approvals").get_by_text("Approve", exact=True).click()
+            with visitor.expect_download() as downloaded:
+                visitor.get_by_text("Download v1").click()
+            assert downloaded.value.path().read_bytes() == b"test report"
+            owner.locator("#approvals").get_by_text("Revoke", exact=True).click()
+            visitor.get_by_text("Download v1").wait_for(state="detached")
+            visitor.get_by_text("Request read", exact=True).wait_for()
             owner.click("#manageKeys")
             owner.fill("#keyName", "Jo")
             owner.click("#revokeKey")

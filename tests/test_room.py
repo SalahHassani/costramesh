@@ -558,3 +558,80 @@ def test_invitation(client):
         with server.store.connect() as db:
             db.execute("update invitations set expires=now()")
         assert redeem(pending["invitation"], name="Pat").status_code == 403
+
+
+def test_file_approvals(client):
+    r = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+        client.websocket_connect("/stream") as c,
+    ):
+        admin, _ = key_join(a, r, "Alex", r["api_key"], True)
+
+        def add(ws, name, role):
+            result = client.post(
+                "/keys",
+                headers={**admin, "X-Owner": r["owner"]},
+                json={"name": name, "role": role},
+            ).json()
+            return key_join(ws, r, name, result["api_key"])[0]
+
+        bot = add(b, "Bot", "worker")
+        viewer = add(c, "Viewer", "observer")
+
+        def upload(h, base):
+            return client.post(
+                "/files",
+                headers={
+                    **h,
+                    "X-Filename": "draft.txt",
+                    "X-Base": str(base),
+                    "X-Restricted": str(base == 0),
+                },
+                content=b"draft",
+            )
+
+        fid = upload(admin, 0).json()["id"]
+
+        def read(h, ver=1):
+            return client.get(f"/files/{fid}/{ver}", headers=h)
+
+        def request(h, permission="read"):
+            return client.post(
+                f"/files/{fid}/requests",
+                headers=h,
+                json={"permission": permission, "reason": "Check the draft"},
+            )
+
+        def decide(h, rid, action):
+            return client.post("/approvals/" + rid, headers=h, json={"action": action})
+
+        assert not client.get("/files", headers=bot).json()[0]["readable"]
+        assert read(bot).status_code == 403 and upload(bot, 1).status_code == 403
+        assert request(viewer, "write").status_code == 403
+        rid = request(viewer).json()["id"]
+        assert request(viewer).status_code == 409
+        assert decide(bot, rid, "approve").status_code == 403
+        assert client.get("/workspace", headers=bot).json()["approvals"] == []
+        assert decide(admin, rid, "decline").is_success
+        assert decide(admin, rid, "approve").status_code == 409
+        assert read(viewer).status_code == 403
+        rid = request(bot).json()["id"]
+        assert decide(admin, rid, "approve").is_success
+        assert read(bot).content == b"draft" and upload(bot, 1).status_code == 403
+        assert decide(admin, rid, "revoke").is_success
+        assert read(bot).status_code == 403
+        rid = request(bot, "write").json()["id"]
+        assert decide(admin, rid, "approve").is_success
+        assert upload(bot, 1).json()["version"] == 2
+        assert read(bot, 2).content == b"draft"
+        with server.store.connect() as db:
+            db.execute("update file_requests set expires=now()")
+        assert read(bot, 2).status_code == 403
+        assert upload(bot, 2).status_code == 403
+        assert read(admin, 2).content == b"draft"
+        assert (
+            client.get("/workspace", headers=admin).json()["approvals"][0]["state"]
+            == "expired"
+        )

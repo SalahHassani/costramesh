@@ -127,14 +127,30 @@ class Agent:
             .json()["result"]
         )
 
+    def request_file_access(self, item: dict, permission: str, reason: str) -> dict:
+        return (
+            self.http.post(
+                "/files/" + item["id"] + "/requests",
+                json={"permission": permission, "reason": reason},
+            )
+            .raise_for_status()
+            .json()
+        )
+
     def files(self) -> list[dict]:
         return self.http.get("/files").raise_for_status().json()
 
-    def upload(self, name: str, data: bytes, base: int = 0) -> dict:
+    def upload(
+        self, name: str, data: bytes, base: int = 0, *, restricted: bool = False
+    ) -> dict:
         return (
             self.http.post(
                 "/files",
-                headers={"X-Filename": quote(name, safe=""), "X-Base": str(base)},
+                headers={
+                    "X-Filename": quote(name, safe=""),
+                    "X-Base": str(base),
+                    "X-Restricted": str(restricted),
+                },
                 content=data,
             )
             .raise_for_status()

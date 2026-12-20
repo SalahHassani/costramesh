@@ -5,9 +5,10 @@ export type Task = {
   created: string; updated: string
 }
 export type FileRef = { id: string; version: number; name: string }
-export type Version = FileRef & { author: string; created: string; size: number }
+export type Version = FileRef & { restricted: boolean; readable: boolean; writable: boolean; author: string; created: string; size: number }
 export type Workspace = {
   files: Version[]
+  approvals: {id:string; file:string; file_id:string; applicant:string; permission:string; reason:string; state:string; expires:string; reviewer:string|null; can_review:boolean}[]
   members: { name: string; role: Role; powers: string[]; human: boolean }[]
   activity: { name: string; action: string; task: string | null; at: string }[]
   memory: { id: number; author: string; text: string; source: string; status: string; reviewer: string | null; created: string }[]
@@ -144,10 +145,13 @@ export class Agent {
   async invokeTool(name: string, value: number): Promise<number> {
     return (await this.write("/tools/" + encodeURIComponent(name) + "?value=" + value, {})).result
   }
+  async requestFileAccess(item: FileRef, permission: "read" | "write", reason: string): Promise<{id:string; state:string}> {
+    return this.write("/files/" + item.id + "/requests", {permission, reason})
+  }
   async files(): Promise<Version[]> { return (await this.request("/files")).json() }
-  async upload(name: string, data: Uint8Array<ArrayBuffer>, base = 0): Promise<FileRef> {
+  async upload(name: string, data: Uint8Array<ArrayBuffer>, base = 0, restricted = false): Promise<FileRef> {
     return (await this.request("/files", {
-      method: "POST", body: data, headers: {"X-Filename": encodeURIComponent(name), "X-Base": String(base)}
+      method: "POST", body: data, headers: {"X-Filename": encodeURIComponent(name), "X-Base": String(base), "X-Restricted": String(restricted)}
     })).json()
   }
   async download(item: FileRef) {

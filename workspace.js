@@ -74,6 +74,7 @@ function renderWorkspace(data){
   $('notes').append(row)
  }
  renderFiles(data.files)
+ renderApprovals(data.approvals)
 }
 function renderFiles(files){
  const panel=$('files')
@@ -90,11 +91,16 @@ function renderFiles(files){
    if(file.author!==nameTag && Date.now()-Date.parse(file.created)<15*60*1000){
     box.append(element('small',file.author+' updated this file recently. Check v'+file.version+' before editing.'))
    }
-   if(canWrite)box.append(button('New version',()=>pick(file)))
+   if(file.restricted){
+    box.append(element('small',file.writable?'Restricted · write access':file.readable?'Restricted · read access':'Restricted · approval required'))
+    if(!file.readable)box.append(button('Request read',()=>askAccess(file,'read')))
+    if(canWrite&&!file.writable)box.append(button('Request write',()=>askAccess(file,'write')))
+   }
+   if(canWrite&&file.writable)box.append(button('New version',()=>pick(file)))
    panel.append(box)
    groups.set(file.id,box)
   }
-  groups.get(file.id).append(button('Download v'+file.version,()=>download(file).catch(report)),element('small',file.author+' · '+file.size.toLocaleString()+' bytes · '+new Date(file.created).toLocaleString()))
+  if(file.readable)groups.get(file.id).append(button('Download v'+file.version,()=>download(file).catch(report)),element('small',file.author+' · '+file.size.toLocaleString()+' bytes · '+new Date(file.created).toLocaleString()))
  }
 }
 async function download(file){
@@ -105,7 +111,7 @@ async function download(file){
  link.click()
  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-function pick(item){
+function pick(item,restricted=false){
  const picker=$('picker')
  const session=authorization
  picker.value=''
@@ -114,13 +120,14 @@ function pick(item){
   if(!file||session!==authorization)return
   try{
    if(file.size>5*1024*1024)throw Error('Maximum upload is 5 MiB.')
-   await api('/files',{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(item?.name||file.name),'X-Base':String(item?.version||0)}})
+   await api('/files',{method:'POST',body:file,headers:{'X-Filename':encodeURIComponent(item?.name||file.name),'X-Base':String(item?.version||0),'X-Restricted':String(restricted)}})
    await refresh()
   }catch(err){report(err)}
  }
  picker.click()
 }
 $('upload').onclick=()=>pick(null)
+$('restrictedUpload').onclick=()=>pick(null,true)
 $('memoryForm').onsubmit=async e=>{
  e.preventDefault()
  try{
@@ -154,6 +161,7 @@ function resetWorkspace(){
  authorization='';snapshot='';members=[];currentTasks=[];sequence++
  for(const key of ['people','activity','files','notes','person','roomError'])$(key).replaceChildren()
  $('profile').close()
+ $('requestDialog').close();$('approvals').replaceChildren();$('approvalPanel').open=false
  $('memoryForm').reset()
  $('planForm').reset()
  $('picker').value=''
@@ -276,3 +284,40 @@ async function manageKey(revoke,invite=false){
 }
 $('issueForm').onsubmit=e=>{e.preventDefault();manageKey(false)}
 $('revokeKey').onclick=()=>manageKey(true)
+
+function askAccess(file,permission){
+ $('requestTitle').textContent='Request '+permission+' access to '+file.name
+ $('reason').value=''
+ $('requestForm').onsubmit=async e=>{
+  e.preventDefault()
+  const reason=$('reason').value.trim()
+  if(!reason)return
+  $('requestDialog').close()
+  try{
+   await save('/files/'+file.id+'/requests',{permission,reason})
+   $('approvalPanel').open=true
+   $('approvalPanel').scrollIntoView({block:'nearest'})
+  }catch(err){report(err)}
+ }
+ $('requestDialog').showModal()
+}
+function renderApprovals(items){
+ const panel=$('approvals')
+ panel.replaceChildren()
+ const pending=items.filter(item=>item.state==='pending').length
+ $('approvalCount').textContent='File approvals · '+pending+' pending'
+ if(!items.length)panel.append(element('small','No requests yet.'))
+ for(const item of items){
+  const card=element('div','')
+  card.className='card'
+  card.append(element('strong',item.applicant+' · '+item.permission+' · '+item.file),element('div',item.reason),element('small',item.state+(item.reviewer?' · '+item.reviewer:'')))
+  if(['approved','pending'].includes(item.state)){
+   card.append(element('small','Expires '+new Date(item.expires).toLocaleString()))
+  }
+  if(item.can_review){
+   const actions=item.state==='pending'?['approve','decline']:item.state==='approved'?['revoke']:[]
+   for(const action of actions)card.append(button(action[0].toUpperCase()+action.slice(1),()=>save('/approvals/'+item.id,{action}).catch(report)))
+  }
+  panel.append(card)
+ }
+}
