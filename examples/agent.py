@@ -7,7 +7,8 @@ import httpx
 from costramesh import Agent
 
 
-def answer(provider: str, prompt: str) -> str:
+def answer(provider: str, prompt: str, model: str | None = None) -> str:
+    model = model or os.environ["MODEL"]
     if provider == "anthropic":
         res = httpx.post(
             "https://api.anthropic.com/v1/messages",
@@ -16,7 +17,7 @@ def answer(provider: str, prompt: str) -> str:
                 "anthropic-version": "2023-06-01",
             },
             json={
-                "model": os.environ["MODEL"],
+                "model": model,
                 "max_tokens": 300,
                 "messages": [{"role": "user", "content": prompt}],
             },
@@ -27,7 +28,7 @@ def answer(provider: str, prompt: str) -> str:
         return (
             httpx.post(
                 "http://127.0.0.1:11434/api/generate",
-                json={"model": os.environ["MODEL"], "prompt": prompt, "stream": False},
+                json={"model": model, "prompt": prompt, "stream": False},
                 timeout=180,
             )
             .raise_for_status()
@@ -40,7 +41,7 @@ def answer(provider: str, prompt: str) -> str:
             "https://api.openai.com/v1/chat/completions",
             headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]},
             json={
-                "model": os.environ["MODEL"],
+                "model": model,
                 "messages": [{"role": "user", "content": prompt}],
             },
             timeout=90,

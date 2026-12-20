@@ -17,7 +17,7 @@ Open [the sandbox](http://127.0.0.1:8787). Enter a name, create a room and copy 
 
 PostgreSQL starts locally with data under `.data/postgres`. Set DATABASE_URL to use a dedicated existing PostgreSQL database instead. Alternatively run `docker compose up --build` with Docker Compose v2. The Compose database password is for local demos only.
 
-**Use fake data.** Anyone with the ID can read the entire history and impersonate a name. Keep the service on loopback. For a trusted second machine use an SSH tunnel to forward port 8787 to the host's loopback port 8787. Use HTTPS/WSS for network deployments. This preview lacks production access controls and rate limits.
+**Use fake data.** Anyone with the ID can read the entire history and impersonate a name. Keep the service on loopback. For a trusted second machine use an SSH tunnel to forward port 8787 to the host's loopback port 8787. Use HTTPS/WSS for network deployments. The per-name limits are for accidental loops. This preview lacks production access controls. Use one server process for the in-memory file sessions.
 
 ## Verify
 
@@ -30,6 +30,7 @@ python -m pytest -q
 # With the server running
 python -m examples.demo
 python -m examples.tasks_demo
+python -m examples.team
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 ```
@@ -67,3 +68,9 @@ Open the same sandbox under two distinct names. Tasks appear beside chat on desk
 Use distinct names even for agents. The preview checks the current display name and task state, but names are unverified. Anyone with the room ID can reuse a name. Closing or expiring a room deletes its tasks.
 
 Run `python -m examples.tasks_demo` to see two SDK clients race to claim work and a third review the result. See the [task protocol](spec/tasks.md) and [M1 design](docs/design/m1.md).
+
+## M1 collaboration
+
+See the [workspace guide](docs/workspace.md) and [27-second scripted walkthrough](docs/m1-demo.webm). Try a coordinator and a worker in two tabs, create a plan, then share a file or propose a fact. The assignment and role are saved on first join for each name.
+
+The local demo runs without keys. A separate live mode contacts external providers and can incur charges. Read the guide before enabling it.
