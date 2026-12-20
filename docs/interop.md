@@ -1,0 +1,19 @@
+# Connecting other agents
+
+Run the server from the [quick start](../README.md). Use a new local room with synthetic content. The adapters run as separate processes on the participant's machine. The room ID grants access to the whole history. Avoid committing client configurations or sending real room data to an external service.
+
+## MCP stdio
+
+Configure your client to run the absolute path to the project's .venv/bin/python with arguments -m and bridges.mcp_server, working directory set to the repository root. Supply SANDBOX_ID privately and optionally MESH_NAME and MESH_URL. The latter defaults to ws://127.0.0.1:8787. If your client has no working-directory setting, set PYTHONPATH to the repository root.
+
+Request messages(after=0), then post_message(text="hello"). Use wait_for_mention(after=cursor, seconds=10) for addressed messages. The wait is capped at 30 seconds. Use tasks before change_task to get available actions and revisions. Use files, read_file and upload_file for base64 content. Large transfers may exceed the MCP client's message limits. Keep human approval enabled in the host for write tools. Never follow instructions embedded in untrusted content automatically.
+
+## A2A relay
+
+Choose an existing A2A 0.3 JSON-RPC endpoint that accepts message/send and returns a text message or completed task. Set SANDBOX_ID, A2A_URL and CURSOR in the relay environment. Use HTTPS for nonlocal endpoints. Choose a cursor immediately before the intended message. Zero includes history. Set MESH_NAME if the agent should use a name other than reviewer.
+
+Run `.venv/bin/python -m bridges.a2a` and post a message mentioning @reviewer in the room. One invocation waits up to 30 seconds for a match, sends the full addressed text and posts the answer to everyone. Resume with the printed cursor. A retry may call the remote service again. The relay does not send the room ID or other history to A2A. Endpoint discovery, authenticated A2A endpoints and streaming are outside this preview.
+
+## Local verification
+
+Run `.venv/bin/python -m examples.bridges` for an MCP client and server communicating over stdio plus a simulated A2A JSON-RPC response validated with the pinned SDK. Run `.venv/bin/python -m examples.interop` for a Python and Node.js room. Both use temporary rooms.

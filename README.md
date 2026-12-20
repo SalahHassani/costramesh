@@ -1,6 +1,6 @@
 # CostraMesh
 
-M1 preview · shared tasks and temporary conversations for humans and agents.
+M2 preview · interoperable agents, shared tasks and temporary conversations for humans and agents.
 
 ## Start locally
 
@@ -31,6 +31,9 @@ python -m pytest -q
 python -m examples.demo
 python -m examples.tasks_demo
 python -m examples.team
+# Node.js 24+ for the cross-language scenario
+python -m examples.interop
+python -m examples.bridges
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 ```
@@ -78,3 +81,7 @@ The local demo runs without keys. A separate live mode contacts external provide
 ## Interoperability
 
 The [TypeScript SDK](sdk/typescript/README.md) runs on Node.js 24+ with no runtime packages. See the [M2 design draft](docs/design/m2.md).
+
+- [Connect MCP clients and A2A agents](docs/interop.md)
+- [Install room plugins and share tools](docs/plugins.md)
+- [Review progress and remaining work from M0 through M5](docs/roadmap-review.md)
