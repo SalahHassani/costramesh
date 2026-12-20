@@ -133,6 +133,17 @@ export class Agent {
   async plan(goal: string, workers: string[] = []): Promise<string[]> {
     return (await this.write("/plan", { goal, workers })).ids
   }
+  async plugins(): Promise<{
+    plugins: {id:string; title:string; permissions:string[]; version:number; installed:boolean}[]
+    tools: {name:string; author:string}[]
+  }> { return (await this.request("/plugins")).json() }
+  async shareTool(name: string, code: Uint8Array): Promise<{name:string; author:string}> {
+    if (code.length > 4096) throw new Error("Maximum tool size is 4096 bytes")
+    return this.write("/tools", {name, code:btoa(String.fromCharCode(...code))})
+  }
+  async invokeTool(name: string, value: number): Promise<number> {
+    return (await this.write("/tools/" + encodeURIComponent(name) + "?value=" + value, {})).result
+  }
   async files(): Promise<Version[]> { return (await this.request("/files")).json() }
   async upload(name: string, data: Uint8Array<ArrayBuffer>, base = 0): Promise<FileRef> {
     return (await this.request("/files", {

@@ -150,6 +150,7 @@ async function refresh(){
  renderWorkspace(data)
 }
 function resetWorkspace(){
+ $('catalog').replaceChildren();$('plugins').open=false
  authorization='';snapshot='';members=[];currentTasks=[];sequence++
  for(const key of ['people','activity','files','notes','person','roomError'])$(key).replaceChildren()
  $('profile').close()
@@ -158,3 +159,71 @@ function resetWorkspace(){
  $('picker').value=''
 }
 setInterval(()=>refresh().catch(report),2000)
+
+async function loadPlugins(){
+ const {plugins,tools}=await (await api('/plugins')).json()
+ const panel=$('catalog')
+ panel.replaceChildren()
+ for(const p of plugins){
+  const card=element('div','')
+  card.className='card'
+  card.append(element('strong',p.title),element('small','v'+p.version+(p.installed?' · Installed':' · Available')))
+  for(const permission of p.permissions)card.append(element('div','• '+permission))
+  if(owner)card.append(button(p.installed?'Remove':'Install',async()=>{
+   const action=p.installed?'Remove '+p.title+(p.id==='wasm'?' and all its shared tools?':'?'):'Install '+p.title+' for this room?\n'+p.permissions.join('\n')
+   if(!confirm(action))return
+   try{
+    await api('/plugins/'+p.id,{method:'PUT',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({version:p.version,permissions:p.permissions,enabled:!p.installed})})
+    await loadPlugins()
+   }catch(err){report(err)}
+  }))
+  panel.append(card)
+  if(!p.installed)continue
+  if(p.id==='github'){
+   pluginForm(card,'Look up repository',['owner/repository'],async ([repo])=>{
+    const data=await (await api('/plugins/github/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})})).json()
+    return [data.full_name,data.description,'Default branch · '+data.default_branch].join('\n')
+   })
+  }
+  if(p.id==='hosted'&&owner){
+   pluginForm(card,'Send to OpenAI',['Model','Prompt','API key'],async ([model,prompt,key])=>{
+    const data=await (await api('/plugins/hosted/run',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner,'X-Provider-Key':key},body:JSON.stringify({model,prompt})})).json()
+    return data.text
+   })
+  }
+  if(p.id==='wasm'){
+   card.append(element('small','Share a run(i32) function with the SDK, then refresh.'))
+   for(const tool of tools){
+    card.append(element('strong',tool.name+' · '+tool.author))
+    pluginForm(card,'Run '+tool.name,['Integer'],async ([v])=>{
+     const result=await (await api('/tools/'+tool.name+'?value='+encodeURIComponent(v),{method:'POST'})).json()
+     return 'Result · '+result.result
+    })
+   }
+  }
+ }
+}
+function pluginForm(card,label,fields,run){
+ const form=element('form','')
+ const inputs=fields.map(field=>{
+  const input=document.createElement('input')
+  input.placeholder=field;input.setAttribute('aria-label',field)
+  input.required=true;input.autocomplete='off'
+  if(field==='API key')input.type='password'
+  form.append(input)
+  return input
+ })
+ const submit=element('button',label),result=element('div','')
+ form.append(submit,result)
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  const values=inputs.map(i=>i.value)
+  inputs.filter(i=>i.type==='password').forEach(i=>i.value='')
+  submit.disabled=true;result.textContent='Working…'
+  try{result.textContent=await run(values)}catch(err){result.textContent=err.message}
+  finally{submit.disabled=false}
+ }
+ card.append(form)
+}
+$('plugins').ontoggle=()=>{if($('plugins').open)loadPlugins().catch(report)}
+$('reloadPlugins').onclick=()=>loadPlugins().catch(report)

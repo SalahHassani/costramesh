@@ -273,3 +273,106 @@ def test_snapshot_boundaries(client, monkeypatch):
         )
         assert client.get("/tasks", headers=h).status_code == 403
     assert client.get("/messages", headers=h).status_code == 401
+
+
+def test_plugins(client, monkeypatch):
+    from base64 import b64encode
+    from unittest.mock import MagicMock
+
+    import wasmtime
+
+    import plugins
+
+    r = client.post("/sandboxes").json()
+    t = client.post("/sandboxes").json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+        client.websocket_connect("/stream") as c,
+    ):
+        ada = session(a, r, "Ada")
+        bob = session(b, r, "Bob")
+        other = session(c, t, "Bob")
+        owner = {**ada, "X-Owner": r["owner"]}
+        catalog = client.get("/plugins", headers=ada).json()["plugins"]
+        for p in catalog:
+            url = "/plugins/" + p["id"]
+            data = {
+                "version": p["version"],
+                "enabled": True,
+                "permissions": p["permissions"],
+            }
+            assert client.put(url, headers=bob, json=data).status_code == 403
+            assert (
+                client.put(
+                    url, headers=owner, json={**data, "permissions": []}
+                ).status_code
+                == 409
+            )
+            assert client.put(url, headers=owner, json=data).json()["installed"]
+
+        def share(code):
+            return client.post(
+                "/tools",
+                headers=ada,
+                json={
+                    "name": "double",
+                    "code": b64encode(wasmtime.wat2wasm(code)).decode(),
+                },
+            )
+
+        assert share('(module (import "host" "foo" (func)))').status_code == 400
+        assert (
+            share(
+                '(module (func (export "run") (param i32) (result i32) (loop br 0) i32.const 0))'
+            ).status_code
+            == 400
+        )
+        double = '(module (func (export "run") (param i32) (result i32) local.get 0 i32.const 2 i32.mul))'
+        assert share(double).status_code == 200
+        assert share(double).status_code == 409
+        assert client.post("/tools/double?value=21", headers=bob).json()["result"] == 42
+        assert client.post("/tools/double?value=21", headers=other).status_code == 403
+        assert not client.get("/plugins", headers=other).json()["tools"]
+        assert (
+            client.put(
+                "/plugins/wasm",
+                headers=owner,
+                json={
+                    "version": 1,
+                    "enabled": False,
+                    "permissions": plugins.CATALOG["wasm"]["permissions"],
+                },
+            ).status_code
+            == 200
+        )
+        assert not client.get("/plugins", headers=bob).json()["tools"]
+        fake = MagicMock()
+        fake.get.return_value.raise_for_status.return_value.json.return_value = {
+            "full_name": "sample/project"
+        }
+        fake.post.return_value.raise_for_status.return_value.json.return_value = {
+            "choices": [{"message": {"content": "demo"}}]
+        }
+        monkeypatch.setattr(
+            plugins.httpx,
+            "Client",
+            lambda **kwargs: MagicMock(__enter__=lambda self: fake),
+        )
+        assert (
+            client.post(
+                "/plugins/github/lookup", headers=bob, json={"repo": "sample/project"}
+            ).json()["full_name"]
+            == "sample/project"
+        )
+        body = {"model": "demo", "prompt": "test"}
+        for h, code in [(bob, 403), (owner, 200)]:
+            assert (
+                client.post(
+                    "/plugins/hosted/run",
+                    headers={**h, "X-Provider-Key": "fake"},
+                    json=body,
+                ).status_code
+                == code
+            )
+        fake.post.assert_called_once()

@@ -11,6 +11,8 @@ try {
   assert.equal((await agent.waitForMention()).cursor, greeting.cursor)
   assert.equal(await agent.waitForMention(greeting.cursor, 0), null)
   assert.deepEqual(await agent.tasks(), [])
+  assert.equal((await agent.plugins()).tools[0].author, "Python")
+  assert.equal(await agent.invokeTool("double", 21), 42)
   const [file] = await agent.files()
   assert.equal(new TextDecoder().decode(await agent.download(file)), "draft")
   await agent.upload(file.name, new TextEncoder().encode("reviewed"), file.version)

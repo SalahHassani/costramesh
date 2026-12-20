@@ -5,6 +5,7 @@ import subprocess
 from contextlib import closing
 
 import httpx
+import wasmtime
 
 from costramesh import Agent
 
@@ -14,6 +15,23 @@ def demo():
         room = client.post("/sandboxes").raise_for_status().json()
         try:
             with closing(Agent(room["sandbox_id"], "Python")) as agent:
+                manifest = next(
+                    p for p in agent.plugins()["plugins"] if p["id"] == "wasm"
+                )
+                assert manifest["version"] == 1 and not manifest["installed"]
+                agent.http.put(
+                    "/plugins/wasm",
+                    headers={"X-Owner": room["owner"]},
+                    json={
+                        "enabled": True,
+                        "version": 1,
+                        "permissions": manifest["permissions"],
+                    },
+                ).raise_for_status()
+                code = wasmtime.wat2wasm(
+                    '(module (func (export "run") (param i32) (result i32) local.get 0 i32.const 2 i32.mul))'
+                )
+                agent.share_tool("double", bytes(code))
                 agent.upload("résumé.txt", b"draft")
                 agent.post("Hello @TypeScript")
                 assert agent.receive()["type"] == "ack"

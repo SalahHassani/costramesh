@@ -1,4 +1,5 @@
 import json
+from base64 import b64encode
 from time import monotonic, sleep
 from urllib.parse import quote
 from uuid import uuid4
@@ -103,6 +104,25 @@ class Agent:
             self.http.post("/plan", json={"goal": goal, "workers": workers or []})
             .raise_for_status()
             .json()["ids"]
+        )
+
+    def plugins(self) -> dict:
+        return self.http.get("/plugins").raise_for_status().json()
+
+    def share_tool(self, name: str, code: bytes) -> dict:
+        return (
+            self.http.post(
+                "/tools", json={"name": name, "code": b64encode(code).decode()}
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    def invoke_tool(self, name: str, value: int) -> int:
+        return (
+            self.http.post("/tools/" + quote(name, safe=""), params={"value": value})
+            .raise_for_status()
+            .json()["result"]
         )
 
     def files(self) -> list[dict]:

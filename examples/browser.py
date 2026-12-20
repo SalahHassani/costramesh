@@ -72,11 +72,22 @@ with sync_playwright() as pw:
     assert b.get_by_role("button", name="Accept").count() == 3
     a.get_by_text("Activity", exact=True).click()
     a.locator("#activity").get_by_text("Created a plan").wait_for()
+    a.on("dialog", lambda d: d.accept())
+    a.click("#plugins summary")
+    card = a.locator("#catalog .card").filter(has_text="WebAssembly tools")
+    card.get_by_text("Install", exact=True).click()
+    card.get_by_text("Remove", exact=True).wait_for()
+    b.click("#plugins summary")
+    b.locator("#catalog .card").filter(has_text="WebAssembly tools").get_by_text(
+        "v1 · Installed"
+    ).wait_for()
+    assert b.locator("#catalog").get_by_text("Remove", exact=True).count() == 0
+    card.get_by_text("Remove", exact=True).click()
+    card.get_by_text("Install", exact=True).wait_for()
     if os.getenv("SCREENSHOT"):
         a.screenshot(path="/tmp/m1-room.png")
     for page in [a, b]:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    a.on("dialog", lambda d: d.accept())
     a.click('[data-action="close"]')
     b.wait_for_selector("#home")
     browser.close()

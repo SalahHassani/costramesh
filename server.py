@@ -19,6 +19,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
 import collaboration
+import plugins
 import resources
 import tasks
 
@@ -114,6 +115,7 @@ class StorageBackend:
 
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)
+            db.execute(plugins.SCHEMA)
             db.execute(collaboration.SCHEMA)
 
     def expire(self):
@@ -203,6 +205,7 @@ def access(authorization, action):
 
 
 app.include_router(resources.routes(access))
+app.include_router(plugins.routes(access))
 app.include_router(collaboration.routes(access, policy, audit))
 
 
@@ -404,6 +407,7 @@ async def stream(ws: WebSocket):
                                 "files",
                                 "memory",
                                 "plan",
+                                "plugins",
                             ],
                             "authorization": session,
                             "powers": POWERS,
