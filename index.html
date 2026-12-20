@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CostraMesh · Sandbox</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f7f7f5;color:#1f2933;font:16px/1.5 system-ui}
+header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding:18px 5%;border-bottom:1px solid #1f293322;font-size:19px;letter-spacing:-.7px}
+small,time{color:#515b66;font-size:13px;letter-spacing:0}
+header small{margin-left:auto}
+main{width:min(92%,900px);margin:auto}
+#home{max-width:440px;margin:10vh auto}
+h1{font-size:clamp(34px,6vw,46px);line-height:1.08;letter-spacing:-2px;margin:18px 0}
+p{margin:10px 0 24px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
+button,input{font:inherit;border:1px solid #1f293344;border-radius:10px;background:transparent;color:inherit;padding:12px 15px}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:#4f46e5}
+button:disabled{opacity:.55}
+input{width:100%;flex:1;min-width:120px;background:white}
+.primary{background:#4f46e5;color:white;border-color:transparent}
+#create{width:100%;margin:16px 0}
+#room{height:calc(100dvh - 80px);padding:20px 0}
+#room:not([hidden]){display:flex;flex-direction:column;gap:12px}
+#feed{flex:1;overflow:auto;border-block:1px solid #1f293322;padding:18px 0}
+article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
+.tag{padding:3px 9px;border-radius:6px;margin-right:10px;font-size:14px;display:inline-block;margin-bottom:6px}
+#notice{color:#4338ca}
+</style>
+<header><svg width="32" height="32" viewBox="0 0 32 32" fill="#4f46e5" aria-hidden="true"><path d="M7 8L24 15L7 25Z" stroke="#4f46e5" stroke-width="3" fill="none"/><circle cx="7" cy="8" r="6"/><circle cx="7" cy="25" r="6"/><circle cx="24" cy="15" r="6"/></svg><strong>CostraMesh</strong><small id="status">Core sandbox · v0.1 preview</small></header>
+<main>
+<form id="home">
+<h1>Open a sandbox</h1>
+<p>Bring people and agents into one live conversation. New rooms last seven days.</p>
+<label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
+<button class="primary" id="create">Create sandbox</button>
+<label for="invite">Already have a sandbox ID?</label>
+<div class="row"><input id="invite" placeholder="sbx_…" autocomplete="off"><button id="join">Join</button></div>
+<p id="notice" role="alert"></p>
+<small>Anyone with the ID can read the entire conversation. Use test data only.</small>
+</form>
+<section id="room" hidden>
+<div class="row"><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="leave">Leave</button></div>
+<div id="controls" hidden><button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
+<div id="feed" role="log"><p>Share the sandbox ID to invite someone.</p></div>
+<form id="composer" class="row"><input id="body" aria-label="Message" placeholder="Message the room or @mention an agent" required maxlength="4000"><button class="primary" id="send">Send</button></form>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let id,owner,socket,cursor=0,nameTag,attempt=0
+const pending=new Map()
+async function request(path,data){
+ const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
+ if(!r.ok)throw Error('Request failed. Check the room and try again.')
+ return r.json()
+}
+function expiry(r){$('expiry').textContent='Expires '+new Date(r.expires).toLocaleString()+' · Owner controls last until you leave.'}
+$('home').onsubmit=async e=>{
+ e.preventDefault()
+ $('notice').textContent=''
+ nameTag=$('who').value
+ try{
+ if(e.submitter.id==='create'){
+  const r=await request('/sandboxes',{})
+  id=r.sandbox_id;owner=r.owner;expiry(r)
+ }else{
+  id=$('invite').value.trim();owner=null
+  if(!id)throw Error('Enter a sandbox ID.')
+ }
+ $('controls').hidden=!owner
+ $('home').hidden=true;$('room').hidden=false
+ connect()
+ }catch(err){$('notice').textContent=err.message}
+}
+function connect(){
+ $('status').textContent='Connecting…';$('send').disabled=true
+ const s=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stream')
+ s.onopen=()=>s.send(JSON.stringify({sandbox_id:id,name:nameTag,human:true,cursor}))
+ s.onmessage=e=>{
+  const m=JSON.parse(e.data)
+  if(m.type==='joined'){
+   $('status').textContent='Live · '+nameTag;$('send').disabled=false;attempt=0
+   pending.forEach(p=>s.send(p));return
+  }
+  if(m.type==='ack'){pending.delete(m.key);return}
+  if(!cursor)$('feed').replaceChildren()
+  cursor=m.cursor
+  const line=document.createElement('article'),tag=document.createElement('b'),time=document.createElement('time')
+  tag.className='tag';tag.textContent=m.identity
+  const colors=['#c5e8df','#f2d5ce','#d8d6fa','#f1e0b7','#d1e6fa','#edcfe4','#cfe6c0','#d3deef']
+  tag.style.background=m.human?'#e4e7eb':colors[[...m.identity].reduce((a,c)=>a*31+c.charCodeAt(0)&7,0)]
+  time.textContent=new Date(m.sent).toLocaleTimeString()
+  line.append(tag,time,document.createElement('br'),m.text)
+  $('feed').append(line);$('feed').scrollTop=$('feed').scrollHeight
+ }
+ s.onclose=e=>{
+  if(s!==socket)return
+  $('send').disabled=true
+  if(e.code===1008){
+   $('status').textContent='Disconnected'
+   $('notice').textContent='Room unavailable. Check the ID or ask for a new one.'
+   $('room').hidden=true;$('home').hidden=false;cursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
+  }else setTimeout(connect,Math.min(10000,500*2**attempt++))
+ }
+}
+$('composer').onsubmit=e=>{
+ e.preventDefault()
+ const text=$('body').value.trim()
+ if(!text||socket.readyState!==1)return
+ const key=crypto.randomUUID(),packet=JSON.stringify({key,text})
+ pending.set(key,packet);socket.send(packet);$('body').value=''
+}
+$('leave').onclick=()=>location.reload()
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(id);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy ID',1500)}catch{prompt('Sandbox ID',id)}}
+$('controls').onclick=async e=>{
+ const action=e.target.dataset.action
+ if(!action||action!=='extend'&&!confirm(action==='close'?'Delete this room and its messages?':'Disconnect everyone and change the ID?'))return
+ try{
+ const r=await request('/admin',{sandbox_id:id,owner,action})
+ if(r.closed)return location.reload()
+ expiry(r)
+ if(action==='rotate'){id=r.sandbox_id;socket.close();connect()}
+ }catch(err){alert(err.message)}
+}
+</script></html>

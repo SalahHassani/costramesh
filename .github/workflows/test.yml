@@ -1,0 +1,23 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m venv .venv
+          .venv/bin/pip install -r requirements.txt
+          .venv/bin/ruff check .
+          .venv/bin/mypy --check-untyped-defs .
+          .venv/bin/python -m pytest -q
+      - run: |
+          docker compose up --build -d
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/ >/dev/null
+          .venv/bin/python -m examples.demo

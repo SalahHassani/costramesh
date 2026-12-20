@@ -1,0 +1,281 @@
+import asyncio
+import os
+import re
+import secrets
+from contextlib import asynccontextmanager, suppress
+from pathlib import Path
+from typing import Literal, Protocol
+
+import psycopg
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, ValidationError
+
+POWERS = [
+    "message",
+    "task.claim",
+    "task.create",
+    "task.assign",
+    "task.review",
+    "resource.read",
+    "resource.write",
+    "resource.share",
+    "tool.invoke",
+    "memory.write",
+    "agent.invite",
+    "sandbox.admin",
+]
+
+
+class SecretStore(Protocol):
+    def get(self, key: str) -> str: ...
+
+
+class Authenticator:
+    def accept(self, actor):
+        return True
+
+
+class PolicyEngine:
+    def check(self, actor, action, target):
+        return True
+
+
+auth = Authenticator()
+policy = PolicyEngine()
+
+
+class Join(BaseModel):
+    sandbox_id: str = Field(max_length=100)
+    name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    cursor: int = Field(default=0, ge=0, lt=2**63)
+    capabilities: list[str] = []
+    human: bool = False
+
+
+class Post(BaseModel):
+    text: str = Field(min_length=1, max_length=4000, pattern=r"\S")
+    key: str = Field(min_length=1, max_length=100)
+
+
+class Admin(BaseModel):
+    sandbox_id: str
+    owner: str
+    action: Literal["rotate", "close", "extend"]
+
+
+class AuditLog:
+    def write(self, db, room, name, action):
+        db.execute(
+            "insert into audit(room,actor,action) values(%s,%s,%s)",
+            (room, name, action),
+        )
+
+
+audit = AuditLog()
+
+
+def token():
+    return "sbx_" + secrets.token_urlsafe(24)
+
+
+class StorageBackend:
+    def connect(self):
+        return psycopg.connect(self.url)
+
+    def setup(self, url):
+        self.url = url
+        with self.connect() as db:
+            db.execute("""
+   create table if not exists rooms(
+    id bigserial primary key, invite text unique, owner text, security text default 'open',
+    expires timestamptz default now()+interval '7 days');
+   create table if not exists assignments(
+    room bigint references rooms on delete cascade, name text, powers text[], capabilities text[],
+    human boolean, role text default 'coordinator', primary key(room,name));
+   create table if not exists messages(
+    id bigserial primary key, room bigint references rooms on delete cascade,
+    name text, body text, nonce text, sent timestamptz default now(), unique(room,name,nonce));
+   create table if not exists audit(
+    room bigint references rooms on delete cascade, actor text, action text, at timestamptz default now());
+   """)
+
+    def expire(self):
+        with self.connect() as db:
+            if policy.check("system", "expire", None):
+                db.execute("delete from rooms where expires<=now()")
+
+
+store = StorageBackend()
+
+
+async def sweep():
+    while True:
+        await asyncio.sleep(10)
+        try:
+            await asyncio.to_thread(store.expire)
+        except psycopg.OperationalError:
+            continue
+
+
+@asynccontextmanager
+async def lifespan(app):
+    url = os.getenv("DATABASE_URL")
+    if not url:
+        import pgserver
+
+        data = Path(os.getenv("PG_LOCAL_DIR", ".data/postgres")).resolve()
+        data.parent.mkdir(parents=True, exist_ok=True)
+        local = pgserver.get_server(data)
+        url = local.get_uri()
+    store.setup(url)
+    store.expire()
+    task = asyncio.create_task(sweep())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+        if not os.getenv("DATABASE_URL"):
+            local.cleanup()
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/")
+def home():
+    return FileResponse("index.html")
+
+
+@app.post("/sandboxes")
+def create():
+    if not auth.accept("creator") or not policy.check("creator", "create", None):
+        raise HTTPException(403)
+    invite, owner = token(), secrets.token_urlsafe(32)
+    with store.connect() as db:
+        room, expiry = db.execute(
+            "insert into rooms(invite,owner) values(%s,%s) returning id,expires",
+            (invite, owner),
+        ).fetchone()
+        audit.write(db, room, "owner", "create")
+    return {"sandbox_id": invite, "owner": owner, "expires": expiry}
+
+
+@app.post("/admin")
+def admin(cmd: Admin):
+    with store.connect() as db:
+        row = db.execute(
+            "select id from rooms where invite=%s and owner=%s and expires>now() for update",
+            (cmd.sandbox_id, cmd.owner),
+        ).fetchone()
+        if not row or not auth.accept("owner"):
+            raise HTTPException(404)
+        room = row[0]
+        if not policy.check("owner", cmd.action, room):
+            raise HTTPException(403)
+        audit.write(db, room, "owner", cmd.action)
+        if cmd.action == "close":
+            db.execute("delete from rooms where id=%s", (room,))
+            return {"closed": True}
+        invite = token() if cmd.action == "rotate" else cmd.sandbox_id
+        expiry = db.execute(
+            "update rooms set invite=%s,expires=expires+%s*interval '7 days' where id=%s returning expires",
+            (invite, int(cmd.action == "extend"), room),
+        ).fetchone()[0]
+        return {"sandbox_id": invite, "expires": expiry}
+
+
+def exchange(db, j, cursor, post=None, joining=False):
+    # Serialize writes per room so a later cursor never commits first.
+    with db.transaction():
+        row = db.execute(
+            "select id from rooms where invite=%s and expires>now() for update",
+            (j.sandbox_id,),
+        ).fetchone()
+        if not row:
+            raise PermissionError
+        room = row[0]
+        if joining:
+            if not policy.check(j.name, "join", room):
+                raise PermissionError
+            db.execute(
+                "insert into assignments(room,name,powers,capabilities,human) values (%s,%s,%s,%s,%s) on conflict do nothing",
+                (room, j.name, POWERS, j.capabilities, j.human),
+            )
+            audit.write(db, room, j.name, "join")
+        actor = db.execute(
+            "select name,powers,role from assignments where room=%s and name=%s",
+            (room, j.name),
+        ).fetchone()
+        if not actor or not policy.check(actor, "read", room):
+            raise PermissionError
+        if post:
+            if not policy.check(actor, "post", room):
+                raise PermissionError
+            if db.execute(
+                "insert into messages(room,name,body,nonce) values(%s,%s,%s,%s) on conflict do nothing",
+                (room, j.name, post.text, post.key),
+            ).rowcount:
+                audit.write(db, room, j.name, "post")
+        return db.execute(
+            "select id,m.name,body,sent,human,nonce from messages m join assignments using(room,name) where room=%s and id>%s order by id limit 100",
+            (room, cursor),
+        ).fetchall()
+
+
+@app.websocket("/stream")
+async def stream(ws: WebSocket):
+    await ws.accept()
+    try:
+        j = Join.model_validate(await asyncio.wait_for(ws.receive_json(), 10))
+        if not auth.accept(j):
+            raise PermissionError
+        cursor = j.cursor
+        db = await asyncio.to_thread(store.connect)
+        try:
+            joining = True
+            post = None
+            while True:
+                rows = await asyncio.to_thread(exchange, db, j, cursor, post, joining)
+                if joining:
+                    await ws.send_json(
+                        {
+                            "type": "joined",
+                            "version": "0.1",
+                            "capabilities": ["basic"],
+                            "powers": POWERS,
+                        }
+                    )
+                    joining = False
+                if post:
+                    await ws.send_json({"type": "ack", "key": post.key})
+                for cursor, name, body, sent, human, key in rows:
+                    await ws.send_json(
+                        {
+                            "type": "message",
+                            "cursor": cursor,
+                            "identity": name,
+                            "human": human,
+                            "text": body,
+                            "sent": sent.isoformat(),
+                            "signature": None,
+                            "mentions": re.findall(r"@([\w-]+)", body),
+                        }
+                    )
+                post = None
+                if len(rows) == 100:
+                    continue
+                try:
+                    post = Post.model_validate(
+                        await asyncio.wait_for(ws.receive_json(), 0.3)
+                    )
+                except TimeoutError:
+                    pass
+        finally:
+            db.close()
+    except WebSocketDisconnect:
+        pass
+    except (PermissionError, ValidationError, ValueError, TimeoutError, KeyError):
+        await ws.close(1008)
