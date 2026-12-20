@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CostraMesh · Sandbox</title>
+<link id="mark" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22%233b82f6%22%3E%3Cpath%20d%3D%22M20%206%2036%2020%2020%2034%204%2020Z%20M4%2020H36%20M20%206V34%22%20fill%3D%22none%22%20stroke%3D%22%233b82f6%22%20stroke-width%3D%222.3%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%226%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2236%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2234%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%223%22/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f7f7f5;color:#1f2933;font:16px/1.5 system-ui}
@@ -27,7 +28,7 @@ article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
 .tag{padding:3px 9px;border-radius:6px;margin-right:10px;font-size:14px;display:inline-block;margin-bottom:6px}
 #notice{color:#4338ca}
 </style>
-<header><svg width="32" height="32" viewBox="0 0 32 32" fill="#4f46e5" aria-hidden="true"><path d="M7 8L24 15L7 25Z" stroke="#4f46e5" stroke-width="3" fill="none"/><circle cx="7" cy="8" r="6"/><circle cx="7" cy="25" r="6"/><circle cx="24" cy="15" r="6"/></svg><strong>CostraMesh</strong><small id="status">Core sandbox · v0.1 preview</small></header>
+<header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status">Core sandbox · v0.1 preview</small></header>
 <main>
 <form id="home">
 <h1>Open a sandbox</h1>
@@ -48,6 +49,7 @@ article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
 </main>
 <script>
 const $=id=>document.getElementById(id)
+$('brand').src=$('mark').href
 let id,owner,socket,cursor=0,nameTag,attempt=0
 const pending=new Map()
 async function request(path,data){
