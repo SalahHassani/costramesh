@@ -14,6 +14,7 @@ class Agent:
         url: str = "ws://127.0.0.1:8787",
         cursor: int = 0,
         tasks: bool = False,
+        role: str = "worker",
     ):
         self.cursor = cursor
         self.socket = connect(url + "/stream", proxy=None)
@@ -22,6 +23,7 @@ class Agent:
                 {
                     "sandbox_id": sandbox_id,
                     "name": name,
+                    "role": role,
                     "cursor": cursor,
                     "capabilities": ["tasks"] if tasks else [],
                 }
@@ -57,6 +59,25 @@ class Agent:
             packet.update(id=item["id"], revision=item["revision"])
         self.socket.send(json.dumps(packet))
         return key
+
+    def workspace(self) -> dict:
+        return self.http.get("/workspace").raise_for_status().json()
+
+    def remember(self, text: str, source: str, kind: str = "note") -> dict:
+        return (
+            self.http.post(
+                "/memory", json={"text": text, "source": source, "kind": kind}
+            )
+            .raise_for_status()
+            .json()
+        )
+
+    def plan(self, goal: str, workers: list[str] | None = None) -> list[str]:
+        return (
+            self.http.post("/plan", json={"goal": goal, "workers": workers or []})
+            .raise_for_status()
+            .json()["ids"]
+        )
 
     def files(self) -> list[dict]:
         return self.http.get("/files").raise_for_status().json()

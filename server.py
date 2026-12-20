@@ -11,6 +11,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
+import collaboration
 import resources
 import tasks
 
@@ -54,6 +55,7 @@ class Join(BaseModel):
     cursor: int = Field(default=0, ge=0, lt=2**63)
     capabilities: list[str] = []
     human: bool = False
+    role: Literal["coordinator", "worker", "observer"] = "worker"
 
 
 class Post(BaseModel):
@@ -105,6 +107,7 @@ class StorageBackend:
 
             db.execute(tasks.SCHEMA)
             db.execute(resources.SCHEMA)
+            db.execute(collaboration.SCHEMA)
 
     def expire(self):
         with self.connect() as db:
@@ -168,12 +171,17 @@ def access(authorization, action):
             raise HTTPException(404)
         if not policy.check(row[1:], action, row[0]):
             raise HTTPException(403)
+        if action not in ("resource.read", "resource.list", "workspace.read"):
+            reason = collaboration.guard(db, row[0], j.name)
+            if reason:
+                raise HTTPException(429, reason)
         yield db, row[0], j.name
-        if action != "resource.list":
+        if action not in ("resource.list", "workspace.read"):
             audit.write(db, row[0], j.name, action)
 
 
 app.include_router(resources.routes(access))
+app.include_router(collaboration.routes(access, policy, audit))
 
 
 @app.get("/")
@@ -233,8 +241,8 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             if not policy.check(j.name, "join", room):
                 raise PermissionError
             db.execute(
-                "insert into assignments(room,name,powers,capabilities,human) values (%s,%s,%s,%s,%s) on conflict do nothing",
-                (room, j.name, POWERS, j.capabilities, j.human),
+                "insert into assignments(room,name,powers,capabilities,human,role) values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
+                (room, j.name, POWERS, j.capabilities, j.human, j.role),
             )
             audit.write(db, room, j.name, "join")
         actor = db.execute(
@@ -251,6 +259,15 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
             ):
                 raise PermissionError
             try:
+                reason = collaboration.guard(db, room, j.name)
+                if (
+                    reason
+                    and not db.execute(
+                        "select 1 from task_requests where room=%s and actor=%s and nonce=%s",
+                        (room, j.name, post.key),
+                    ).fetchone()
+                ):
+                    raise ValueError(reason)
                 tid, changed = tasks.apply(db, room, j.name, post)
                 if changed:
                     version += 1
@@ -264,7 +281,14 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
         elif post:
             if not policy.check(actor, "post", room):
                 raise PermissionError
-            if db.execute(
+            duplicate = db.execute(
+                "select 1 from messages where room=%s and name=%s and nonce=%s",
+                (room, j.name, post.key),
+            ).fetchone()
+            reason = collaboration.guard(db, room, j.name, post.text)
+            if reason and not duplicate:
+                response = {"type": "error", "message": reason, "key": post.key}
+            elif db.execute(
                 "insert into messages(room,name,body,nonce) values(%s,%s,%s,%s) on conflict do nothing",
                 (room, j.name, post.text, post.key),
             ).rowcount:
@@ -309,7 +333,13 @@ async def stream(ws: WebSocket):
                         {
                             "type": "joined",
                             "version": "0.1",
-                            "capabilities": ["basic", "tasks", "files"],
+                            "capabilities": [
+                                "basic",
+                                "tasks",
+                                "files",
+                                "memory",
+                                "plan",
+                            ],
                             "authorization": session,
                             "powers": POWERS,
                         }

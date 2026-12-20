@@ -169,3 +169,82 @@ def test_files(client):
     client.post("/admin", json={**r, **new, "action": "close"})
     with server.store.connect() as db:
         assert not db.execute("select 1 from versions").fetchall()
+
+
+def test_workspace(client):
+    r = client.post("/sandboxes").json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+    ):
+        a.send_json(
+            {
+                "sandbox_id": r["sandbox_id"],
+                "name": "ada",
+                "role": "coordinator",
+                "human": True,
+                "capabilities": ["tasks"],
+            }
+        )
+        h = {"Authorization": a.receive_json()["authorization"]}
+        assert a.receive_json()["items"] == []
+        worker = session(b, r, "bot")
+        assert (
+            client.post(
+                "/plan", headers=h, json={"goal": "demo", "workers": ["bot", "missing"]}
+            ).status_code
+            == 400
+        )
+        assert (
+            len(client.post("/plan", headers=h, json={"goal": "demo"}).json()["ids"])
+            == 3
+        )
+        items = a.receive_json()["items"]
+        assert len(items) == 3 and all(i["assignee"] == "bot" for i in items)
+        fact = client.post(
+            "/memory",
+            headers=worker,
+            json={"kind": "fact", "text": "Use blue", "source": "Design brief"},
+        ).json()
+        approve = f"/memory/{fact['id']}/approve"
+        assert client.post(approve, headers=worker).status_code == 403
+        assert client.post(approve, headers=h).json()["status"] == "fact"
+        assert client.post(approve, headers=h).status_code == 409
+        data = client.get("/workspace", headers=worker).json()
+        assert data["memory"][0]["reviewer"] == "ada"
+        assert [m["role"] for m in data["members"]] == ["coordinator", "worker"]
+        assert any(e["action"] == "task.offer" for e in data["activity"])
+
+
+def test_limits(client):
+    r = client.post("/sandboxes").json()
+    with client.websocket_connect("/stream") as a:
+        h = session(a, r, "bot")
+        for i in range(2):
+            a.send_json({"text": "hello", "key": str(i)})
+            assert a.receive_json()["type"] == "ack"
+            a.receive_json()
+        a.send_json({"text": " HELLO ", "key": "third"})
+        assert a.receive_json()["type"] == "error"
+        a.send_json({"text": "hello", "key": "1"})
+        assert a.receive_json()["type"] == "ack"
+        with server.store.connect() as db:
+            db.execute(
+                "insert into audit(room,actor,action) select id,'bot','post' from rooms cross join generate_series(1,28)"
+            )
+        assert (
+            client.post(
+                "/memory", headers=h, json={"text": "test", "source": "test"}
+            ).status_code
+            == 429
+        )
+        a.send_json({"text": "different", "key": "4"})
+        assert a.receive_json()["type"] == "error"
+        with client.websocket_connect("/stream") as b:
+            other = session(b, r, "other")
+            assert (
+                client.post(
+                    "/memory", headers=other, json={"text": "test", "source": "test"}
+                ).status_code
+                == 200
+            )
