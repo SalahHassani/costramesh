@@ -68,7 +68,9 @@ with sync_playwright() as pw:
     a.click("#planner summary")
     a.fill("#goal", "Publish release notes")
     a.click("#planButton")
-    b.get_by_text("Build · Publish release notes").wait_for()
+    b.locator("#board").get_by_text(
+        "Build · Publish release notes", exact=True
+    ).wait_for()
     assert b.get_by_role("button", name="Accept").count() == 3
     a.get_by_text("Activity", exact=True).click()
     a.locator("#activity").get_by_text("Created a plan").wait_for()

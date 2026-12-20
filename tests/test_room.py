@@ -446,6 +446,16 @@ def test_key_rooms(client):
             owner.receive_json()
             task = ws.receive_json()["items"][0]
             assert task["actions"] == []
+            owner.send_json(
+                {
+                    "action": "offer",
+                    "id": task["id"],
+                    "revision": 1,
+                    "value": "Pat",
+                    "key": "offer",
+                }
+            )
+            assert owner.receive_json()["type"] == "error"
             ws.send_json(
                 {"action": "claim", "id": task["id"], "revision": 1, "key": "3"}
             )

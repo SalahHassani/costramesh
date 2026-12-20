@@ -88,10 +88,10 @@ def apply(db, room, name, cmd):
             if (
                 value == name
                 or not db.execute(
-                    "select 1 from assignments where room=%s and name=%s", (room, value)
+                    "select 1 from task_recipients where room=%s and name=%s", (room, value)
                 ).fetchone()
             ):
-                raise ValueError("Choose another participant who has joined this room.")
+                raise ValueError("Choose another participant with active access to work on tasks.")
             t["assignee"] = value
         elif action == "claim":
             t["assignee"] = name

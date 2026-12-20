@@ -41,7 +41,7 @@ function profile(name){
  content.replaceChildren(element('h2',name),element('small',(m.human?'Human':'Agent')+' · '+m.role),element('h3','Current work'))
  for(const t of tasks)content.append(element('div',t.title+' · '+t.status))
  if(!tasks.length)content.append('No active tasks')
- content.append(element('h3','Powers'),element('div',m.powers.join(', ')),element('small','Roles are descriptive in this preview.'))
+ content.append(element('h3','Powers'),element('div',m.powers.join(', ')),element('small',protectedRoom?'Assigned powers are enforced in this room.':'Roles are descriptive in this room.'))
  content.append(element('h3','Recent activity'))
  for(const e of JSON.parse(snapshot).activity.filter(e=>e.name===name).slice(0,5))content.append(element('div',eventLabel(e)))
  $('profile').showModal()
@@ -70,7 +70,7 @@ function renderWorkspace(data){
   const row=element('div','')
   row.className='card'
   row.append(element('strong',note.status==='proposed'?'Proposed fact':note.status==='fact'?'Fact':'Note'),element('div',note.text),element('small',note.author+' · '+note.source+(note.reviewer?' · Approved by '+note.reviewer:'')))
-  if(note.status==='proposed')row.append(button('Approve fact',()=>save('/memory/'+note.id+'/approve',{}).catch(report)))
+  if(note.status==='proposed'&&(!protectedRoom||!$('planner').hidden))row.append(button('Approve fact',()=>save('/memory/'+note.id+'/approve',{}).catch(report)))
   $('notes').append(row)
  }
  renderFiles(data.files)
@@ -90,7 +90,7 @@ function renderFiles(files){
    if(file.author!==nameTag && Date.now()-Date.parse(file.created)<15*60*1000){
     box.append(element('small',file.author+' updated this file recently. Check v'+file.version+' before editing.'))
    }
-   box.append(button('New version',()=>pick(file)))
+   if(canWrite)box.append(button('New version',()=>pick(file)))
    panel.append(box)
    groups.set(file.id,box)
   }
@@ -178,7 +178,7 @@ async function loadPlugins(){
    }catch(err){report(err)}
   }))
   panel.append(card)
-  if(!p.installed)continue
+  if(!p.installed||!canWrite)continue
   if(p.id==='github'){
    pluginForm(card,'Look up repository',['owner/repository'],async ([repo])=>{
     const data=await (await api('/plugins/github/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})})).json()
@@ -227,3 +227,45 @@ function pluginForm(card,label,fields,run){
 }
 $('plugins').ontoggle=()=>{if($('plugins').open)loadPlugins().catch(report)}
 $('reloadPlugins').onclick=()=>loadPlugins().catch(report)
+
+$('security').onchange=()=>{
+ const locked=$('security').value==='key'
+ $('keyHint').hidden=$('keyFields').hidden=!locked
+ $('roleField').hidden=locked
+}
+$('manageKeys').onclick=()=>$('keys').showModal()
+$('exitKeys').onclick=()=>$('keys').close()
+$('keys').onclose=()=>{
+ issuedKey=undefined
+ $('copyIssued').hidden=true
+ $('keyStatus').textContent=''
+ $('issueForm').reset()
+}
+async function copySecret(value,label){
+ try{
+  await navigator.clipboard.writeText(value)
+  $('keyStatus').textContent=label+' copied. Store it privately.'
+ }catch{
+  $('keyStatus').textContent='Clipboard unavailable. Allow clipboard access and retry.'
+ }
+}
+$('copyMine').onclick=()=>copySecret(memberKey,'Your member key')
+$('copyOwner').onclick=()=>copySecret(owner,'Owner token')
+$('copyIssued').onclick=()=>copySecret(issuedKey,'New key')
+async function manageKey(revoke){
+ const name=$('keyName').value
+ if(!$('keyName').reportValidity())return
+ if(name===nameTag){$('keyStatus').textContent='Choose another participant.';return}
+ if(revoke&&!confirm('Revoke access for '+name+'?'))return
+ if(!revoke&&members.some(m=>m.name===name)&&!confirm('Replace the existing key for '+name+'?'))return
+ $('copyIssued').hidden=true;issuedKey=undefined
+ try{
+  const data=await (await api(revoke?'/keys/revoke':'/keys',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({name,role:$('keyRole').value,human:$('keyKind').value==='human',hours:Number($('hours').value)})})).json()
+  if(revoke){$('keyStatus').textContent='Revoked access for '+name;return}
+  issuedKey=data.api_key
+  $('copyIssued').hidden=false
+  $('keyStatus').textContent='Key for '+name+' expires '+new Date(data.expires).toLocaleString()+'. Copy it before closing.'
+ }catch(err){$('keyStatus').textContent=err.message}
+}
+$('issueForm').onsubmit=e=>{e.preventDefault();manageKey(false)}
+$('revokeKey').onclick=()=>manageKey(true)

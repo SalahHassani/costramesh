@@ -28,3 +28,4 @@ The header and favicon now share a blue five-node diamond logo.
 ### M3 in development
 
 - Added opt-in protected rooms, expiring member keys and server-side role checks for HTTP and WebSocket actions.
+- Added browser key management, read-only observer controls and checks for eligible task recipients.

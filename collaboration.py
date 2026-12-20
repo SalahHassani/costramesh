@@ -120,7 +120,7 @@ def routes(access, policy, audit):
             workers = goal.workers or [
                 n
                 for (n,) in db.execute(
-                    "select name from assignments where room=%s and name<>%s and role='worker' order by name limit 3",
+                    "select name from task_recipients where room=%s and name<>%s and role='worker' order by name limit 3",
                     (room, actor),
                 )
             ]

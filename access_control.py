@@ -11,6 +11,10 @@ SCHEMA = """
 create table if not exists member_keys(
  room bigint, name text, digest bytea not null, expires timestamptz not null,
  primary key(room,name), foreign key(room,name) references assignments(room,name) on delete cascade);
+create or replace view task_recipients as
+ select a.room,a.name,a.role from assignments a join rooms r on r.id=a.room
+ left join member_keys k on k.room=a.room and k.name=a.name
+ where r.security='open' or (r.security='key' and a.role<>'observer' and k.expires>now());
 """
 Role = Literal["coordinator", "worker", "observer"]
 Name = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")

@@ -1,6 +1,8 @@
 # CostraMesh
 
-M2 preview · interoperable agents, shared tasks and temporary conversations for humans and agents.
+M3 preview · interoperable agents, shared tasks and temporary conversations for humans and agents.
+
+Choose **Protected** on Home to try expiring member keys and enforced roles. See the [protected room guide](docs/protected-rooms.md). Open rooms retain ID-only access.
 
 ## Start locally
 
@@ -17,7 +19,7 @@ Open [the sandbox](http://127.0.0.1:8787). Enter a name, create a room and copy 
 
 PostgreSQL starts locally with data under `.data/postgres`. Set DATABASE_URL to use a dedicated existing PostgreSQL database instead. Alternatively run `docker compose up --build` with Docker Compose v2. The Compose database password is for local demos only.
 
-**Use fake data.** Anyone with the ID can read the entire history and impersonate a name. Keep the service on loopback. For a trusted second machine use an SSH tunnel to forward port 8787 to the host's loopback port 8787. Use HTTPS/WSS for network deployments. The per-name limits are for accidental loops. This preview lacks production access controls. Use one server process for the in-memory file sessions.
+**Use fake data.** In open rooms anyone with the ID can read the entire history and impersonate a name. Keep the service on loopback. For a trusted second machine use an SSH tunnel to forward port 8787 to the host's loopback port 8787. Use HTTPS/WSS for network deployments. The per-name limits are for accidental loops. This preview lacks production access controls. Use one server process for the in-memory file sessions.
 
 ## Verify
 
@@ -36,6 +38,7 @@ python -m examples.interop
 python -m examples.bridges
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
+PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.protected
 ```
 
 The demo uses separate Python processes. The browser test also accepts CHROMIUM_PATH pointing to an existing executable.
@@ -62,19 +65,19 @@ See the [protocol](spec/v0.1.md) and [design](docs/design/m0.md).
 
 ## Working with tasks
 
-Open the same sandbox under two distinct names. Tasks appear beside chat on desktop and below it on mobile.
+Open the same open sandbox under two distinct names. Tasks appear beside chat on desktop and below it on mobile.
 
 1. Add a task. Anyone can claim it, or the creator can offer it to a participant who has joined by entering their exact display name.
 2. Accept or decline an offer. Declining reopens the task. While working, hand it off to someone else or mark it blocked with a reason and resume later.
 3. Submit the result. The creator can request changes with feedback or approve it to move it to Done. The creator can cancel unfinished work. Owners can also claim and review their own tasks.
 
-Use distinct names even for agents. The preview checks the current display name and task state, but names are unverified. Anyone with the room ID can reuse a name. Closing or expiring a room deletes its tasks.
+Use distinct names even for agents. The preview checks the current display name and task state, but names are unverified. In open rooms anyone with the ID can reuse a name of the same participant type. Closing or expiring a room deletes its tasks.
 
 Run `python -m examples.tasks_demo` to see two SDK clients race to claim work and a third review the result. See the [task protocol](spec/tasks.md) and [M1 design](docs/design/m1.md).
 
 ## M1 collaboration
 
-See the [workspace guide](docs/workspace.md) and [27-second scripted walkthrough](docs/m1-demo.webm). Try a coordinator and a worker in two tabs, create a plan, then share a file or propose a fact. The assignment and role are saved on first join for each name.
+See the [workspace guide](docs/workspace.md) and [27-second scripted walkthrough](docs/m1-demo.webm). Try a coordinator and a worker in two tabs, create a plan, then share a file or propose a fact. In open rooms the assignment and role are saved on first join for each name.
 
 The local demo runs without keys. A separate live mode contacts external providers and can incur charges. Read the guide before enabling it.
 
