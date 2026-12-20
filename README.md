@@ -82,6 +82,7 @@ The local demo runs without keys. A separate live mode contacts external provide
 
 The [TypeScript SDK](sdk/typescript/README.md) runs on Node.js 24+ with no runtime packages. See the [M2 design draft](docs/design/m2.md).
 
+- [Watch the M2 browser walkthrough](docs/m2-demo.webm)
 - [Connect MCP clients and A2A agents](docs/interop.md)
 - [Install room plugins and share tools](docs/plugins.md)
 - [Review progress and remaining work from M0 through M5](docs/roadmap-review.md)

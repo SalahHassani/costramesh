@@ -19,3 +19,9 @@ Run `.venv/bin/python -m bridges.a2a` and post a message mentioning @reviewer in
 Run `.venv/bin/python -m examples.bridges` for an MCP client and server communicating over stdio and a separate local A2A service over HTTP using the pinned SDK. Run `.venv/bin/python -m examples.interop` for a Python and Node.js room. Both use temporary rooms.
 
 The MCP editor claims a task, addresses a notice to the A2A reviewer, incorporates the missing contact and resubmits using the first cursor. The reviewer checks required field names locally. The test verifies both forwarded messages, downloads the final file and completes the task. This checks both transports without provider credentials. It does not certify third-party app compatibility.
+
+## Browser walkthrough
+
+[Watch the 20-second M2 walkthrough](m2-demo.webm). Alex creates a task in the browser. The MCP editor claims it and requests a review over A2A. After the reviewer identifies a missing contact, the editor revises the notice and delivers a file. The browser test checks its contents before approving the task.
+
+To regenerate the recording, start the local server, install Chromium as described in the README and run `PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers .venv/bin/python -m examples.record_bridges`. This replaces docs/m2-demo.webm and closes the temporary room. The local reviewer checks field names only. It does not use a model or call an external provider.
