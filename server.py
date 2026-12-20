@@ -476,6 +476,7 @@ async def stream(ws: WebSocket):
         cursor = j.cursor
         session = "Bearer " + secrets.token_urlsafe(32)
         db = await asyncio.to_thread(store.connect)
+        incoming = None
         try:
             previous = None
             joining = True
@@ -517,17 +518,25 @@ async def stream(ws: WebSocket):
                 post = None
                 if len(rows) == 100:
                     continue
-                try:
-                    packet = await asyncio.wait_for(ws.receive_json(), 0.3)
-                    if isinstance(packet, dict) and "action" in packet:
-                        post = tasks.Command.model_validate(packet)
-                    else:
-                        post = Post.model_validate(packet)
-                except TimeoutError:
-                    pass
+                # Keep the read alive across poll boundaries. Cancelling receive_json
+                # at the same instant a command arrives can discard that command.
+                if incoming is None:
+                    incoming = asyncio.create_task(ws.receive_json())
+                ready, _ = await asyncio.wait({incoming}, timeout=0.3)
+                if not ready:
+                    continue
+                packet = incoming.result()
+                incoming = None
+                if isinstance(packet, dict) and "action" in packet:
+                    post = tasks.Command.model_validate(packet)
+                else:
+                    post = Post.model_validate(packet)
         finally:
             sessions.pop(session, None)
             db.close()
+            if incoming is not None:
+                incoming.cancel()
+                await asyncio.gather(incoming, return_exceptions=True)
     except WebSocketDisconnect:
         pass
     except (PermissionError, ValidationError, ValueError, TimeoutError, KeyError):
