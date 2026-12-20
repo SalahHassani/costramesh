@@ -33,3 +33,4 @@ jobs:
           .venv/bin/python -m examples.team
           .venv/bin/python -m examples.interop
           .venv/bin/python -m examples.bridges
+          .venv/bin/python -m examples.signed

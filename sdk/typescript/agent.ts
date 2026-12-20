@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 export type Role = "coordinator" | "worker" | "observer"
 export type Task = {
   id: string; revision: number; title: string; owner: string; assignee: string | null
@@ -13,9 +14,9 @@ export type Workspace = {
   activity: { name: string; action: string; task: string | null; at: string }[]
   memory: { id: number; author: string; text: string; source: string; status: string; reviewer: string | null; created: string }[]
 }
-type Joined = { role: Role; security: "key" | "open"; type: "joined"; authorization: string; version: string; capabilities: string[]; powers: string[] }
+type Joined = { signing_scope: string; role: Role; security: "key" | "open"; type: "joined"; authorization: string; version: string; capabilities: string[]; powers: string[] }
 export type Packet = Joined
-  | { type: "message"; identity: string; text: string; mentions: string[]; cursor: number; sent: string; human: boolean }
+  | { type: "message"; signature: string|null; signer: string|null; nonce: string|null; identity: string; text: string; mentions: string[]; cursor: number; sent: string; human: boolean }
   | { type: "tasks"; items: Task[] }
   | { type: "ack"; key: string; id?: string }
   | { type: "error"; key: string; message: string }
@@ -24,6 +25,7 @@ type Options = { url?: string; tasks?: boolean; cursor?: number; role?: Role; ap
 
 export class Agent {
   readonly name: string
+  private signingKey?: KeyObject
   private socket: WebSocket
   private base: string
   private queue: Packet[] = []
@@ -37,9 +39,13 @@ export class Agent {
     const url = options.url ?? "ws://127.0.0.1:8787"
     this.base = url.replace(/^ws/, "http")
     this.cursor = options.cursor ?? 0
+    const keys = options.apiKey ? generateKeyPairSync("ed25519") : undefined
+    this.signingKey = keys?.privateKey
+    const raw = keys?.publicKey.export({format:"jwk"}).x
+    const signer = raw ? Buffer.from(raw,"base64url").toString("base64") : undefined
     this.socket = new WebSocket(url + "/stream")
     this.socket.onopen = () => this.socket.send(JSON.stringify({
-      sandbox_id: room, name, api_key: options.apiKey, cursor: this.cursor, role: options.role ?? "worker",
+      sandbox_id: room, name, signer, api_key: options.apiKey, cursor: this.cursor, role: options.role ?? "worker",
       capabilities: options.tasks ? ["tasks"] : []
     }))
     this.socket.onmessage = event => {
@@ -90,7 +96,9 @@ export class Agent {
     return packet.key
   }
   post(text: string, key: string = crypto.randomUUID()) {
-    return this.send({text, key})
+    const data = JSON.stringify(["CostraMesh/chat/1",this.assignment.signing_scope,this.name,false,key,text])
+    const signature = this.signingKey ? sign(null,Buffer.from(data),this.signingKey).toString("base64") : undefined
+    return this.send({text, key, signature})
   }
   task(action: string, value = "", item?: Task, key: string = crypto.randomUUID()) {
     return this.send({action, value, key, id: item?.id, revision: item?.revision})

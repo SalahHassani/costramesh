@@ -37,6 +37,7 @@ def demo():
             owner.fill("#body", "Read-only test")
             owner.click("#send")
             visitor.get_by_text("Read-only test").wait_for()
+            visitor.locator("#feed time").filter(has_text="Signed").wait_for()
             with owner.expect_file_chooser() as picker:
                 owner.click("#restrictedUpload")
             picker.value.set_files(

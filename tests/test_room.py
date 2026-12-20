@@ -635,3 +635,47 @@ def test_file_approvals(client):
             client.get("/workspace", headers=admin).json()["approvals"][0]["state"]
             == "expired"
         )
+
+
+def test_signed_messages(client):
+    from base64 import b64encode
+
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    import signing
+
+    room = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    private = Ed25519PrivateKey.generate()
+    public = b64encode(private.public_key().public_bytes_raw()).decode()
+    with client.websocket_connect("/stream") as ws:
+        ws.send_json(
+            {
+                "sandbox_id": room["sandbox_id"],
+                "name": "Alex",
+                "human": True,
+                "api_key": room["api_key"],
+                "signer": public,
+            }
+        )
+        joined = ws.receive_json()
+        scope = joined["signing_scope"]
+        text = "Hello 🌱"
+        packet = {"text": text, "key": "one"}
+        sig = b64encode(
+            private.sign(signing.payload(scope, "Alex", True, "one", text))
+        ).decode()
+        for invalid in [
+            packet,
+            {**packet, "text": "edited", "signature": sig},
+            {**packet, "key": "other", "signature": sig},
+        ]:
+            ws.send_json(invalid)
+            assert ws.receive_json()["type"] == "error"
+        ws.send_json({**packet, "signature": sig})
+        assert ws.receive_json()["type"] == "ack"
+        msg = ws.receive_json()
+        assert signing.verify_event(msg, scope)
+        assert not signing.verify_event(msg, "different-room")
+        assert client.get(
+            "/messages", headers={"Authorization": joined["authorization"]}
+        ).json() == [msg]

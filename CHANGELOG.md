@@ -32,3 +32,4 @@ The header and favicon now share a blue five-node diamond logo.
 - Added signed single-use invitations with expiry, fixed assignments, replacement and cancellation in protected rooms.
 - Added restricted file uploads, read and write requests, time-limited grants and coordinator review in protected rooms. Metadata remains visible.
 - Fixed a WebSocket polling race that could drop a command during refresh.
+- Added Ed25519 signatures to protected chat in the browser and both SDKs, with server verification and replayable signature metadata.

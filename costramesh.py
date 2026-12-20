@@ -5,7 +5,10 @@ from urllib.parse import quote
 from uuid import uuid4
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from websockets.sync.client import connect
+
+import signing
 
 
 class Agent:
@@ -19,6 +22,7 @@ class Agent:
         role: str = "worker",
         api_key: str | None = None,
     ):
+        self._signer = Ed25519PrivateKey.generate() if api_key else None
         self.name = name
         self.cursor = cursor
         self.socket = connect(url + "/stream", proxy=None)
@@ -29,6 +33,11 @@ class Agent:
                     "name": name,
                     "role": role,
                     "api_key": api_key,
+                    "signer": b64encode(
+                        self._signer.public_key().public_bytes_raw()
+                    ).decode()
+                    if self._signer
+                    else None,
                     "cursor": cursor,
                     "capabilities": ["tasks"] if tasks else [],
                 }
@@ -48,7 +57,13 @@ class Agent:
 
     def post(self, text: str, key: str | None = None) -> str:
         key = key or uuid4().hex
-        self.socket.send(json.dumps({"text": text, "key": key}))
+        packet = {"text": text, "key": key}
+        if self._signer:
+            data = signing.payload(
+                self.assignment["signing_scope"], self.name, False, key, text
+            )
+            packet["signature"] = b64encode(self._signer.sign(data)).decode()
+        self.socket.send(json.dumps(packet))
         return key
 
     def task(

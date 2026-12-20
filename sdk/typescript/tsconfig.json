@@ -3,6 +3,7 @@
     "target": "ES2022",
     "module": "NodeNext",
     "strict": true,
+    "typeRoots": ["../../.venv/typescript/node_modules/@types"],
     "noEmit": true,
     "erasableSyntaxOnly": true
   },

@@ -174,7 +174,7 @@ button.tag{border:0;cursor:pointer}
 <script>
 const $=id=>document.getElementById(id)
 $('brand').src=$('mark').href
-let memberKey,issuedKey,protectedRoom=false,canWrite=true
+let signingKeys,signingScope,memberKey,issuedKey,protectedRoom=false,canWrite=true
 let id,owner,socket,cursor=0,nameTag,attempt=0
 const pending=new Map()
 async function request(path,data){
@@ -211,14 +211,22 @@ $('home').onsubmit=async e=>{
  connect()
  }catch(err){$('notice').textContent=err.message}
 }
+function base64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes)))}
 function connect(){
  $('status').textContent='Connecting…';$('send').disabled=true
  const s=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stream')
- s.onopen=()=>s.send(JSON.stringify({sandbox_id:id,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,capabilities:["tasks"]}))
+ s.onopen=async()=>{
+  try{
+   if(memberKey&&!signingKeys)signingKeys=await crypto.subtle.generateKey("Ed25519",false,["sign","verify"])
+   const signer=memberKey?base64(await crypto.subtle.exportKey("raw",signingKeys.publicKey)):undefined
+   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,capabilities:["tasks"]}))
+  }catch{ s.close(4001) }
+ }
  s.onmessage=e=>{
   if(s!==socket)return
   const m=JSON.parse(e.data)
   if(m.type==='joined'){
+   signingScope=m.signing_scope
    protectedRoom=m.security==='key'
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
@@ -242,7 +250,7 @@ function connect(){
   if(!cursor)$('feed').replaceChildren()
   cursor=m.cursor
   const line=document.createElement('article'),tag=badge({name:m.identity,human:m.human}),time=document.createElement('time')
-  time.textContent=new Date(m.sent).toLocaleTimeString()
+  time.textContent=new Date(m.sent).toLocaleTimeString()+(m.signature?' · Signed':'')
   line.append(tag,time,document.createElement('br'),m.text)
   $('feed').append(line);$('feed').scrollTop=$('feed').scrollHeight
  }
@@ -250,21 +258,30 @@ function connect(){
   if(s!==socket)return
   $('send').disabled=true
   authorization=''
-  if(e.code===1008){
+  if(e.code===1008||e.code===4001){
+   signingKeys=undefined
    $('keys').close();memberKey=owner=issuedKey=undefined
    resetWorkspace()
    $('status').textContent='Disconnected'
-   $('notice').textContent='Access unavailable. Check the room ID, name and key or contact the owner.'
+   $('notice').textContent=e.code===4001?'Use a browser supporting Ed25519 on localhost or HTTPS.':'Access unavailable. Check the room ID, name and key or contact the owner.'
    $('editor').close();$('board').replaceChildren();$('title').value='';$('taskError').textContent=''
    $('room').hidden=true;$('home').hidden=false;cursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
   }else setTimeout(connect,Math.min(10000,500*2**attempt++))
  }
 }
-$('composer').onsubmit=e=>{
+$('composer').onsubmit=async e=>{
  e.preventDefault()
  const text=$('body').value.trim()
  if(!text||socket.readyState!==1)return
- const key=crypto.randomUUID(),packet=JSON.stringify({key,text})
+ const key=crypto.randomUUID(),connection=socket
+ let signature
+ if(protectedRoom){
+  const payload=new TextEncoder().encode(JSON.stringify(['CostraMesh/chat/1',signingScope,nameTag,true,key,text]))
+  try{signature=base64(await crypto.subtle.sign('Ed25519',signingKeys.privateKey,payload))}
+  catch{report(Error('Message signing failed.'));return}
+ }
+ if(connection!==socket||connection.readyState!==1)return
+ const packet=JSON.stringify({key,text,signature})
  pending.set(key,packet);socket.send(packet);$('body').value=''
 }
 $('leave').onclick=()=>location.reload()

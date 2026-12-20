@@ -24,6 +24,7 @@ import grants
 import invitations
 import plugins
 import resources
+import signing
 import tasks
 
 POWERS = [
@@ -51,6 +52,8 @@ policy = acl.PolicyEngine()
 
 
 class Join(BaseModel):
+    signer: str | None = Field(default=None, max_length=64)
+    signing_scope: str = ""
     api_key: SecretStr | None = Field(default=None, max_length=128)
     sandbox_id: str = Field(max_length=100)
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
@@ -61,6 +64,7 @@ class Join(BaseModel):
 
 
 class Post(BaseModel):
+    signature: str | None = Field(default=None, max_length=128)
     text: str = Field(min_length=1, max_length=4000, pattern=r"\S")
     key: str = Field(min_length=1, max_length=100)
 
@@ -107,6 +111,7 @@ class StorageBackend:
     room bigint references rooms on delete cascade, actor text, action text, at timestamptz default now());
    """)
 
+            db.execute(signing.SCHEMA)
             db.execute(acl.SCHEMA)
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
@@ -315,7 +320,7 @@ def admin(cmd: Admin):
 
 def messages(db, room, cursor):
     rows = db.execute(
-        """select id,m.name,body,sent,human from messages m join assignments using(room,name)
+        """select id,m.name,body,sent,human,nonce,signer,signature from messages m join assignments using(room,name)
     where room=%s and id>%s order by id limit 100""",
         (room, cursor),
     )
@@ -327,10 +332,12 @@ def messages(db, room, cursor):
             "human": human,
             "text": body,
             "sent": sent.isoformat(),
-            "signature": None,
+            "signature": signature,
+            "signer": signer,
+            "nonce": nonce if signature else None,
             "mentions": re.findall(r"@([\w-]+)", body),
         }
-        for i, name, body, sent, human in rows
+        for i, name, body, sent, human, nonce, signer, signature in rows
     ]
 
 
@@ -367,12 +374,12 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
     # Serialize writes per room so a later cursor never commits first.
     with db.transaction():
         row = db.execute(
-            "select id,board_version,security from rooms where invite=%s and expires>now() for update",
+            "select id,board_version,security,signing_scope::text from rooms where invite=%s and expires>now() for update",
             (j.sandbox_id,),
         ).fetchone()
         if not row:
             raise PermissionError
-        room, version, security = row
+        room, version, security, j.signing_scope = row
         if not auth.valid(db, room, security, j):
             raise PermissionError
         if joining:
@@ -443,16 +450,36 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                     None,
                     [],
                 )
+            protected = security == "key"
+            if protected and not signing.valid(
+                j.signer,
+                post.signature,
+                signing.payload(j.signing_scope, j.name, j.human, post.key, post.text),
+            ):
+                response = {
+                    "type": "error",
+                    "key": post.key,
+                    "message": "A valid session signature is required.",
+                }
             duplicate = db.execute(
                 "select 1 from messages where room=%s and name=%s and nonce=%s",
                 (room, j.name, post.key),
             ).fetchone()
             reason = collaboration.guard(db, room, j.name, post.text)
-            if reason and not duplicate:
+            if response is not None:
+                pass
+            elif reason and not duplicate:
                 response = {"type": "error", "message": reason, "key": post.key}
             elif db.execute(
-                "insert into messages(room,name,body,nonce) values(%s,%s,%s,%s) on conflict do nothing",
-                (room, j.name, post.text, post.key),
+                "insert into messages(room,name,body,nonce,signer,signature) values(%s,%s,%s,%s,%s,%s) on conflict do nothing",
+                (
+                    room,
+                    j.name,
+                    post.text,
+                    post.key,
+                    j.signer if protected else None,
+                    post.signature if protected else None,
+                ),
             ).rowcount:
                 audit.write(db, room, j.name, "post")
         if "tasks" in j.capabilities:
@@ -501,8 +528,10 @@ async def stream(ws: WebSocket):
                                 "memory",
                                 "plan",
                                 "plugins",
+                                "signing",
                             ],
                             "authorization": session,
+                            "signing_scope": j.signing_scope,
                             "powers": actor[1],
                             "role": actor[2],
                             "security": actor[3],

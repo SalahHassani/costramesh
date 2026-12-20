@@ -10,3 +10,4 @@
 !access_control.py
 !invitations.py
 !grants.py
+!signing.py
