@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="510" viewBox="0 0 1200 510" role="img"><title>Mission graph   /   garden notice</title>
+<rect x="0" y="0" width="1200" height="510" rx="20" fill="#eff3fa"/>
+<path d="M51 21 L69 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M69 39 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L51 21" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 21 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L51 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 39 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L69 39" stroke="#2461cd" stroke-width="3"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="51" cy="39" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<text x="85" y="46" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">CostraMesh</text>
+<text x="266" y="46" font-family="DejaVu Sans" font-size="21" font-weight="400" fill="#455872">/   Mission graph   /   garden notice</text>
+<path d="M206 254 L233 172" stroke="#2461cd" stroke-width="3"/>
+<path d="M233 172 L265 172" stroke="#2461cd" stroke-width="3"/>
+<text x="251" y="179" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<path d="M483 172 L514 254" stroke="#2461cd" stroke-width="3"/>
+<path d="M206 254 L233 336" stroke="#2461cd" stroke-width="3"/>
+<path d="M233 336 L265 336" stroke="#2461cd" stroke-width="3"/>
+<text x="251" y="343" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<path d="M483 336 L514 254" stroke="#2461cd" stroke-width="3"/>
+<path d="M514 254 L545 254" stroke="#2461cd" stroke-width="3"/>
+<text x="531" y="261" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<path d="M746 254 L772 254" stroke="#2461cd" stroke-width="3"/>
+<text x="758" y="261" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<path d="M950 254 L978 254" stroke="#2461cd" stroke-width="3"/>
+<text x="964" y="261" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<rect x="28" y="206" width="178" height="96" rx="14" fill="white"/>
+<text x="46" y="243" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">01   Plan</text>
+<text x="46" y="276" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">Freeze inputs</text>
+<rect x="265" y="124" width="218" height="96" rx="14" fill="white"/>
+<text x="283" y="161" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#087564">A   Calendar</text>
+<text x="283" y="194" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">09:00  ·  file v1</text>
+<rect x="265" y="288" width="218" height="96" rx="14" fill="white"/>
+<text x="283" y="325" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#087564">B   Booking</text>
+<text x="283" y="358" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">10:00  ·  file v3</text>
+<rect x="545" y="206" width="201" height="96" rx="14" fill="white"/>
+<text x="563" y="243" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#975111">C   Resolve</text>
+<text x="563" y="276" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">Owner decision</text>
+<rect x="772" y="206" width="178" height="96" rx="14" fill="white"/>
+<text x="790" y="243" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">D   Draft</text>
+<text x="790" y="276" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">One writer</text>
+<rect x="978" y="206" width="194" height="96" rx="14" fill="white"/>
+<text x="996" y="243" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">E   Verify</text>
+<text x="996" y="276" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">Six gates</text>
+<text x="562" y="154" font-family="DejaVu Sans" font-size="16" font-weight="700" fill="#975111">PAUSE ON CONFLICT</text>
+<path d="M642 166 L642 206" stroke="#975111" stroke-width="3"/>
+<path d="M1070 302 L1070 368" stroke="#2461cd" stroke-width="3"/>
+<path d="M1070 368 L855 368" stroke="#2461cd" stroke-width="3"/>
+<path d="M855 368 L855 302" stroke="#2461cd" stroke-width="3"/>
+<text x="844" y="315" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▲</text>
+<text x="880" y="354" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#2461cd">Repair D only</text>
+<rect x="28" y="418" width="1144" height="64" rx="14" fill="#15253d"/>
+<text x="52" y="458" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="white">Accept a private draft only when E passes. No publishing capability is issued.</text>
+</svg>

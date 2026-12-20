@@ -1,0 +1,37 @@
+{
+  "fixture_version": 1,
+  "mission": {
+    "room": "garden-demo",
+    "id": "M-024",
+    "plan_version": 1,
+    "goal": "Prepare a private garden meetup notice. Ask guests to bring gloves.",
+    "allowed_actions": ["read_scoped_row", "stage_draft"],
+    "limits": {"model_tokens": 1200, "model_calls": 2, "parallel_tasks": 2, "repairs": 1, "deadline_minutes": 60},
+    "sources": [
+      {"id": "calendar@1", "row": 2, "date": "2027-06-12", "place": "community garden", "local_time": "09:00"},
+      {"id": "booking@3", "row": 2, "date": "2027-06-12", "place": "community garden", "local_time": "10:00"}
+    ],
+    "tasks": [
+      {"id":"A", "operation":"extract", "input":"calendar@1", "needs":[]},
+      {"id":"B", "operation":"extract", "input":"booking@3", "needs":[]},
+      {"id":"C", "operation":"reconcile_or_ask_owner", "needs":["A","B"]},
+      {"id":"D", "operation":"render_notice", "needs":["C"]},
+      {"id":"E", "operation":"verify", "needs":["D","C"]}
+    ],
+    "checks": ["completeness","correctness","consistency","evidence","functionality","format"]
+  },
+  "test_only": {
+    "waiting_after": ["A","B"],
+    "owner_decision": {"id":"C1","selected":"booking@3","reason":"10:00 is confirmed by the venue booking."},
+    "expected_draft": "Join us at the community garden on 12 June 2027 at 10:00 local time. Bring gloves.",
+    "expected_model_calls": 0,
+    "expected_external_writes": 0,
+    "cases": [
+      {"change":"missing date in draft","rerun":["D","E"]},
+      {"change":"booking@4 replaces booking@3","rerun":["B","C","D","E"]},
+      {"change":"booking grant revoked","expected":"block before reading or promoting"},
+      {"change":"replay C1","expected":"one decision and one draft"},
+      {"change":"owner timeout","expected":"expired with partial receipt"}
+    ]
+  }
+}

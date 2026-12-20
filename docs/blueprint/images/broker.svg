@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="455" viewBox="0 0 1200 455" role="img"><title>Context broker   /   explicit transfers</title>
+<rect x="0" y="0" width="1200" height="455" rx="20" fill="#eff3fa"/>
+<path d="M51 21 L69 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M69 39 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L51 21" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 21 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L51 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 39 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L69 39" stroke="#2461cd" stroke-width="3"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="51" cy="39" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<text x="85" y="46" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">CostraMesh</text>
+<text x="266" y="46" font-family="DejaVu Sans" font-size="21" font-weight="400" fill="#455872">/   Context broker   /   explicit transfers</text>
+<rect x="28" y="113" width="201" height="183" rx="14" fill="white"/>
+<text x="42" y="157" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">Room store</text>
+<text x="42" y="209" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Calendar v1</text>
+<text x="42" y="242" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Booking v3</text>
+<path d="M229 204 L261 204" stroke="#2461cd" stroke-width="3"/>
+<text x="247" y="211" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<rect x="261" y="113" width="201" height="183" rx="14" fill="white"/>
+<text x="275" y="157" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">Read policy</text>
+<text x="275" y="209" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Grant + purpose</text>
+<text x="275" y="242" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Version + size</text>
+<path d="M462 204 L494 204" stroke="#2461cd" stroke-width="3"/>
+<text x="480" y="211" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<rect x="494" y="113" width="201" height="183" rx="14" fill="white"/>
+<text x="508" y="157" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">Private runs</text>
+<text x="508" y="209" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">A sees calendar</text>
+<text x="508" y="242" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">B sees booking</text>
+<path d="M695 204 L727 204" stroke="#2461cd" stroke-width="3"/>
+<text x="713" y="211" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<rect x="727" y="113" width="201" height="183" rx="14" fill="white"/>
+<text x="741" y="157" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">Staging</text>
+<text x="741" y="209" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Hash + inspect</text>
+<text x="741" y="242" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Check lineage</text>
+<path d="M928 204 L960 204" stroke="#2461cd" stroke-width="3"/>
+<text x="946" y="211" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#2461cd">▶</text>
+<rect x="960" y="113" width="201" height="183" rx="14" fill="white"/>
+<text x="974" y="157" font-family="DejaVu Sans" font-size="20" font-weight="700" fill="#2461cd">Shared facts</text>
+<text x="974" y="209" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">A → 09:00</text>
+<text x="974" y="242" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">B → 10:00</text>
+<text x="32" y="345" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#975111">Excluded from both runs</text>
+<text x="332" y="345" font-family="DejaVu Sans" font-size="17" font-weight="400" fill="#15253d">Room transcript, unrelated attachments, credentials and other agents’ scratch files.</text>
+<rect x="28" y="370" width="1144" height="62" rx="14" fill="#15253d"/>
+<text x="51" y="409" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="white">Recheck grants before promotion. Revoked or stale results stay out of shared memory.</text>
+</svg>

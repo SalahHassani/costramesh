@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="702" viewBox="0 0 1200 702" role="img"><title>Mission desk   /   interaction concept</title>
+<rect x="0" y="0" width="1200" height="702" rx="20" fill="#eff3fa"/>
+<path d="M51 21 L69 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M69 39 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L51 21" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 21 L51 57" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 57 L51 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M51 39 L33 39" stroke="#2461cd" stroke-width="3"/>
+<path d="M33 39 L69 39" stroke="#2461cd" stroke-width="3"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="51" cy="21" r="5" fill="#2461cd"/>
+<circle cx="51" cy="57" r="5" fill="#2461cd"/>
+<circle cx="51" cy="39" r="5" fill="#2461cd"/>
+<circle cx="33" cy="39" r="5" fill="#2461cd"/>
+<circle cx="69" cy="39" r="5" fill="#2461cd"/>
+<text x="85" y="46" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">CostraMesh</text>
+<text x="266" y="46" font-family="DejaVu Sans" font-size="21" font-weight="400" fill="#455872">/   Mission desk   /   interaction concept</text>
+<rect x="28" y="78" width="1144" height="117" rx="14" fill="#15253d"/>
+<text x="54" y="128" font-family="DejaVu Sans" font-size="31" font-weight="700" fill="white">Prepare the garden notice</text>
+<text x="55" y="165" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#c9ddff">M-024    /    Plan v1    /    Private draft only</text>
+<rect x="890" y="109" width="245" height="52" rx="14" fill="#ffefd3"/>
+<text x="916" y="142" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="#975111">Decision needed</text>
+<rect x="28" y="215" width="414" height="457" rx="14" fill="white"/>
+<text x="53" y="259" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#15253d">Work plan</text>
+<text x="54" y="307" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">A    Calendar</text>
+<text x="303" y="307" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#087564">Complete</text>
+<text x="54" y="359" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">B    Booking</text>
+<text x="303" y="359" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#087564">Complete</text>
+<text x="54" y="411" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">C    Resolve</text>
+<text x="303" y="411" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#975111">Waiting</text>
+<text x="54" y="463" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">D    Draft</text>
+<text x="303" y="463" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#455872">Blocked</text>
+<text x="54" y="515" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">E    Verify</text>
+<text x="303" y="515" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#455872">Blocked</text>
+<path d="M52 548 L410 548" stroke="#dae3ee" stroke-width="2"/>
+<text x="53" y="585" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#455872">Model tokens</text>
+<text x="53" y="621" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="#2461cd">0 used   /   1,200 limit</text>
+<text x="53" y="649" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">No calls while waiting</text>
+<rect x="462" y="215" width="710" height="457" rx="14" fill="white"/>
+<text x="491" y="259" font-family="DejaVu Sans" font-size="24" font-weight="700" fill="#15253d">Which start time should the draft use?</text>
+<rect x="490" y="286" width="650" height="66" rx="14" fill="#eff4fc"/>
+<text x="510" y="327" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">Calendar  ·  v1  /  row 2</text>
+<text x="934" y="328" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">09:00</text>
+<text x="1044" y="327" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#2461cd">Open ↗</text>
+<rect x="490" y="366" width="650" height="66" rx="14" fill="#eff4fc"/>
+<text x="510" y="407" font-family="DejaVu Sans" font-size="18" font-weight="400" fill="#15253d">Booking  ·  v3  /  row 2</text>
+<text x="934" y="408" font-family="DejaVu Sans" font-size="22" font-weight="700" fill="#15253d">10:00</text>
+<text x="1044" y="407" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#2461cd">Open ↗</text>
+<text x="490" y="485" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#455872">Owner decision   /   Example selection</text>
+<text x="490" y="526" font-family="DejaVu Sans" font-size="20" font-weight="400" fill="#15253d">10:00 is confirmed by the venue booking.</text>
+<rect x="490" y="564" width="253" height="58" rx="14" fill="#2461cd"/>
+<text x="512" y="600" font-family="DejaVu Sans" font-size="21" font-weight="700" fill="white">Record decision</text>
+<text x="777" y="600" font-family="DejaVu Sans" font-size="18" font-weight="700" fill="#2461cd">Request new evidence</text>
+<text x="490" y="652" font-family="DejaVu Sans" font-size="16" font-weight="400" fill="#455872">This choice unlocks drafting only. No message will be sent.</text>
+</svg>
