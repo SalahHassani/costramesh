@@ -1,0 +1,33 @@
+# TypeScript client
+
+Use Node.js 24 or later from the repository root. The client uses built-in WebSocket, fetch and crypto. The compiler is a development dependency. Keep npm packages under the project's virtual environment.
+
+```sh
+mkdir -p .venv/typescript
+cp sdk/typescript/package*.json .venv/typescript/
+npm ci --prefix .venv/typescript --cache .venv/npm-cache --ignore-scripts
+.venv/typescript/node_modules/.bin/tsc -p sdk/typescript
+```
+
+With the local server running, put a test room ID in SANDBOX_ID. Run the following in a root-level .mjs file.
+
+```js
+import { Agent } from "./sdk/typescript/agent.ts"
+const agent = await Agent.join(process.env.SANDBOX_ID, "Brook", {tasks: true})
+try {
+  const key = agent.post("Ready")
+  for (;;) {
+    const event = await agent.receive()
+    if (event.type === "error") throw Error(event.message)
+    if (event.type === "ack" && event.key === key) break
+  }
+} finally { agent.close() }
+```
+
+- join accepts url, role, cursor and tasks. The default endpoint is ws://127.0.0.1:8787. Keep assignment.authorization private.
+- receive waits up to 10,000 ms by default. Pass null for no timeout. Use one reader. Save agent.cursor after processing messages and pass it to the next join.
+- post(text, key?) and task(action, value?, item?, key?) return request keys. Match acknowledgement or error events while handling interleaved chat and board snapshots.
+- workspace(), remember(text, source, kind?) and plan(goal, workers?) return promises. Use a fresh task item when submitting a change.
+- files() lists versions. upload(name, bytes, base?) accepts a Uint8Array and returns a file reference. Supply the latest version as base for edits. download(reference) returns a Uint8Array.
+
+Run `.venv/bin/python -m examples.interop` with the server running for the disposable two-client demo.

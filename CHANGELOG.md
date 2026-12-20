@@ -13,3 +13,7 @@ The header and favicon now share a blue five-node diamond logo.
 - Added room memory, fact approval, activity and assignments, a three-step planner and per-name write limits.
 - Connected the workspace panel, member details, file history, notes, approvals and planner to the room UI.
 - Added a scripted three-worker demo, optional live provider mode, workspace guide and recorded walkthrough.
+
+### M2 in development
+
+- Added a TypeScript agent client for chat, task boards, memory, planning and versioned files.

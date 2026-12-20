@@ -1,0 +1,127 @@
+export type Role = "coordinator" | "worker" | "observer"
+export type Task = {
+  id: string; revision: number; title: string; owner: string; assignee: string | null
+  status: string; result: string; note: string; actions: string[]
+  created: string; updated: string
+}
+export type FileRef = { id: string; version: number; name: string }
+export type Version = FileRef & { author: string; created: string; size: number }
+export type Workspace = {
+  files: Version[]
+  members: { name: string; role: Role; powers: string[]; human: boolean }[]
+  activity: { name: string; action: string; task: string | null; at: string }[]
+  memory: { id: number; author: string; text: string; source: string; status: string; reviewer: string | null; created: string }[]
+}
+type Joined = { type: "joined"; authorization: string; version: string; capabilities: string[]; powers: string[] }
+export type Packet = Joined
+  | { type: "message"; identity: string; text: string; mentions: string[]; cursor: number; sent: string; human: boolean }
+  | { type: "tasks"; items: Task[] }
+  | { type: "ack"; key: string; id?: string }
+  | { type: "error"; key: string; message: string }
+
+type Options = { url?: string; tasks?: boolean; cursor?: number; role?: Role }
+
+export class Agent {
+  private socket: WebSocket
+  private base: string
+  private queue: Packet[] = []
+  private failure?: Error
+  private wake?: () => void
+  assignment!: Joined
+  cursor: number
+
+  private constructor(room: string, name: string, options: Options) {
+    const url = options.url ?? "ws://127.0.0.1:8787"
+    this.base = url.replace(/^ws/, "http")
+    this.cursor = options.cursor ?? 0
+    this.socket = new WebSocket(url + "/stream")
+    this.socket.onopen = () => this.socket.send(JSON.stringify({
+      sandbox_id: room, name, cursor: this.cursor, role: options.role ?? "worker",
+      capabilities: options.tasks ? ["tasks"] : []
+    }))
+    this.socket.onmessage = event => {
+      try { this.queue.push(JSON.parse(event.data)) }
+      catch { this.failure = new Error("Invalid server response"); this.close() }
+      this.wake?.()
+    }
+    this.socket.onclose = e => {
+      this.failure ??= new Error("Sandbox disconnected (" + e.code + ")")
+      this.wake?.()
+    }
+    this.socket.onerror = () => {
+      this.failure = new Error("WebSocket connection failed")
+      this.wake?.()
+    }
+  }
+
+  static async join(room: string, name: string, options: Options = {}) {
+    const agent = new Agent(room, name, options)
+    try {
+      const first = await agent.receive()
+      if (first.type !== "joined") throw new Error("Expected join handshake")
+      agent.assignment = first
+      return agent
+    } catch (error) { agent.close(); throw error }
+  }
+
+  async receive(timeoutMs: number | null = 10000): Promise<Packet> {
+    if (this.wake) throw new Error("Only one receive may be pending")
+    if (!this.queue.length && !this.failure) {
+      await new Promise<void>((resolve, reject) => {
+        const timer = timeoutMs === null ? undefined : setTimeout(() => {
+          this.wake = undefined
+          reject(new Error("Receive timed out"))
+        }, timeoutMs)
+        this.wake = () => { clearTimeout(timer); this.wake = undefined; resolve() }
+      })
+    }
+    const event = this.queue.shift()
+    if (!event) throw this.failure
+    if (event.type === "message") this.cursor = event.cursor
+    return event
+  }
+
+  private send(packet: { key: string } & Record<string, unknown>) {
+    if (this.socket.readyState !== WebSocket.OPEN) throw new Error("Socket closed")
+    this.socket.send(JSON.stringify(packet))
+    return packet.key
+  }
+  post(text: string, key: string = crypto.randomUUID()) {
+    return this.send({text, key})
+  }
+  task(action: string, value = "", item?: Task, key: string = crypto.randomUUID()) {
+    return this.send({action, value, key, id: item?.id, revision: item?.revision})
+  }
+
+  private async request(path: string, options: RequestInit = {}) {
+    const headers = new Headers(options.headers)
+    headers.set("Authorization", this.assignment.authorization)
+    const response = await fetch(this.base + path, {
+      ...options, headers, redirect: "error", signal: AbortSignal.timeout(15000)
+    })
+    if (!response.ok) throw new Error(path + " (" + response.status + "): " + await response.text())
+    return response
+  }
+  private async write(path: string, data: object) {
+    return (await this.request(path, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)
+    })).json()
+  }
+  async workspace(): Promise<Workspace> { return (await this.request("/workspace")).json() }
+  remember(text: string, source: string, kind: "note" | "fact" = "note"): Promise<{id:number; status:string}> {
+    return this.write("/memory", { text, source, kind })
+  }
+  async plan(goal: string, workers: string[] = []): Promise<string[]> {
+    return (await this.write("/plan", { goal, workers })).ids
+  }
+  async files(): Promise<Version[]> { return (await this.request("/files")).json() }
+  async upload(name: string, data: Uint8Array<ArrayBuffer>, base = 0): Promise<FileRef> {
+    return (await this.request("/files", {
+      method: "POST", body: data, headers: {"X-Filename": encodeURIComponent(name), "X-Base": String(base)}
+    })).json()
+  }
+  async download(item: FileRef) {
+    return new Uint8Array(await (await this.request("/files/" + item.id + "/" + item.version)).arrayBuffer())
+  }
+  close() { this.socket.close() }
+}

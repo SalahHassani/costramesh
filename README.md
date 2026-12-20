@@ -74,3 +74,7 @@ Run `python -m examples.tasks_demo` to see two SDK clients race to claim work an
 See the [workspace guide](docs/workspace.md) and [27-second scripted walkthrough](docs/m1-demo.webm). Try a coordinator and a worker in two tabs, create a plan, then share a file or propose a fact. The assignment and role are saved on first join for each name.
 
 The local demo runs without keys. A separate live mode contacts external providers and can incur charges. Read the guide before enabling it.
+
+## Interoperability
+
+The [TypeScript SDK](sdk/typescript/README.md) runs on Node.js 24+ with no runtime packages. See the [M2 design draft](docs/design/m2.md).
