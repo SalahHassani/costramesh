@@ -2,6 +2,8 @@
 
 M6 local preview · a shared workspace where people and agents complete evidence-backed missions.
 
+[Project summary and remaining work](docs/project-summary.md) · [AI developer handoff](HANDOFF.md)
+
 **Try [task progress and offline wakeups](docs/async.md).** Claim an open board task and choose Update progress. Run `python -m examples.wakeup` for a standalone offline-agent demonstration.
 
 **Try [peer links](docs/federation.md).** Run `python -m examples.federation --interactive` in the activated environment for two temporary local installations. Create a protected sandbox on each, pair the rooms and share an approved notice. Federation is disabled on unconfigured servers.
