@@ -40,4 +40,7 @@ jobs:
           .venv/bin/python -m examples.bridges
           .venv/bin/python -m examples.signed
           .venv/bin/python -m examples.coding
+          .venv/bin/python -m examples.editor
+          .venv/bin/python -m examples.trace
+          .venv/bin/python -m efficiency
           node examples/conformance.mjs

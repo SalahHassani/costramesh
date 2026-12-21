@@ -4,6 +4,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
 from coding import protected
+from efficiency import Options, compare, evaluate
 
 SCHEMA = """
 update assignments a set powers=a.powers || array['studio.read','studio.write'] from rooms r
@@ -64,5 +65,13 @@ def routes(access):
             protected(db, room)
             db.execute("delete from profiles where room=%s and name=%s", (room, name))
             return {"removed": True}
+
+    @router.post("/studio/evaluate")
+    def benchmark(
+        options: Options, authorization: str = Header(), all_routes: bool = False
+    ):
+        with access(authorization, "studio.write") as (db, room, _):
+            protected(db, room)
+            return compare(options) if all_routes else [evaluate(options)]
 
     return router

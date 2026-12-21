@@ -188,8 +188,39 @@
    await topics()
   }))
  }
+ function benchmark(){
+  const ticket=start('Routing lab')
+  const route=field('Route','select'),budget=field('Work unit limit'),output=element('div','')
+  for(const name of ['direct','single','team','adaptive'])route.add(new Option(name,name))
+  budget.type='number'
+  budget.min='0'
+  budget.max='100'
+  budget.value='40'
+  panel.append(element('p','Eight inventory queries · No model calls. Unit costs are simulated. Direct lookup costs 1, single-store sums cost 2 and a two-store team costs 4.'),route,element('label','Work units per run'),budget)
+  function option(title){
+   const label=element('label',' '+title),box=element('input','')
+   box.type='checkbox'
+   label.prepend(box)
+   panel.append(label)
+   return box
+  }
+  const cache=option('Reuse identical answers within each run'),escalate=option('Allow more expensive retries within budget')
+  async function run(compare){
+   const rows=await request('evaluate?all_routes='+compare,'POST',{route:route.value,budget:budget.valueAsNumber,cache:cache.checked,escalate:escalate.checked})
+   if(ticket!==generation)return
+   output.replaceChildren()
+   for(const r of rows){
+    const row=element('article',''),detail=element('details','')
+    detail.append(element('summary','Inspect decisions'))
+    for(const c of r.cases)detail.append(element('div',c.query+' · '+(c.attempts.join(' → ')||(c.ok?'cached':'skipped'))+' · '+c.status+' · '+c.cost+' units'))
+    row.append(element('strong',r.route+' · '+r.accepted+'/'+r.cases.length+' accepted'),element('div',r.units+' units · '+(r.per_accepted?.toFixed(2)??'—')+' per accepted result'),element('small',r.failures+' failed · '+r.retries+' retries · '+r.hits+' cache hits · '+r.microseconds.toFixed(1)+' µs'),detail)
+    output.append(row)
+   }
+  }
+  panel.append(action('Run selected',()=>run(false)),action('Compare all',()=>run(true)),output)
+ }
  const nav=$('studioNav')
- nav.append(action('Directory',directory),action('Timeline',traces),action('Private topics',topics))
+ nav.append(action('Directory',directory),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
  $('openStudio').onclick=()=>{desk.showModal();nav.firstChild.click()}
  $('exitStudio').onclick=()=>desk.close()
  desk.onclose=()=>{secrets.clear();generation++;panel.replaceChildren();error.textContent=''}
