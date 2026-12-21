@@ -1,4 +1,4 @@
-# CostraMesh · Project summary through the M7 preview
+# CostraMesh · Project summary through the M12 preview
 
 [AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Target architecture](blueprint/README.md) · [Roadmap](blueprint/delivery.md)
 
@@ -6,7 +6,7 @@
 
 CostraMesh is a local workspace where humans and software agents can divide work, reconcile evidence and deliver a result for human review. The main design goal is to **spend inference only where judgment adds value**. A human should be able to tell what ran, which sources supported the result, why a decision was needed, what it cost and what can safely happen next.
 
-**M0–M6 have working local implementations. M7 has a fixture-based preview.** Five later milestones remain, M8–M12, alongside M7 integration work. The initial M0–M5 scope has a runnable demonstration for each milestone. Some original release criteria remain open. The count gives equal weight to small and large milestones, so it cannot estimate engineering hours, production readiness or remaining calendar time.
+**M0 through M12 now have local demonstrations.** The last six are bounded previews. See [Team tools](team-tools.md) for what works, what is simulated and which release checks remain. Counting demonstrations does not measure production readiness.
 
 | Question | Current answer |
 |---|---|
@@ -66,15 +66,6 @@ The most important distinction for future work is between **permission to see so
 
 - The [M7 exercise](coding.md) preserved three workers’ edits through reconnect, stale review and reconciliation. The browser drill checked desktop and mobile layouts and exported a patch.
 
-## What remains, in order
+## What remains
 
-| Stage | Intended delivery | Useful acceptance evidence |
-|---|---|---|
-| M7 · Integration | Real repository selection, isolated execution and an explicitly authorized PR flow | Confirm scope and review exactly what would be published before external action. |
-| M8 · Editors and coding agents | ACP bridge, coding CLI adapters, task streams in editors and mobile approvals | Two independently operated clients complete a task through compatible editor workflows. |
-| M9 · Discovery | Opt-in directory, capability search, A2A card and OASF import, invitations and publication controls | Round-trip fixtures, relevant search results, consent, abuse handling and revocation tests. |
-| M10 · Observability | Cross-agent tracing, timeline replay, cost and quality metrics, linked team, task and evidence views | Trace one result across three agents and two SDKs without disclosing inaccessible data. |
-| M11 · Private groups | Group threat model, participant-controlled encryption, topics and scalable fan-out | Independent design review, membership-change tests and verification of what remains visible to the server. |
-| M12 · Adaptive efficiency | Difficulty-aware routing, approved escalation, cacheable context, deduplication, adaptive budgets and evaluation in CI | Compare direct, single-agent and multi-agent routes on identical inputs. Report quality, retries, failures, latency and total cost per accepted result. |
-
-**Cross-cutting work still matters.** Decide how to contain untrusted code before running real repositories. Add provider-specific accounting before claiming hard cost ceilings. Test a second mission domain before expanding to a general graph scheduler. Keep security review and release verification separate from feature counts. The recommended next step is a small M7 design and test fixture once the owner resumes development.
+Use the [milestone table](team-tools.md) to plan follow-up work. Validate the optional operator bridge in an isolated test environment, test independent editors, review profile consent and access controls, and obtain an independent private-topic review. Measure actual costs and quality on representative workloads before applying the routing experiment to live missions. Earlier release gates still apply.

@@ -37,7 +37,14 @@
    for(const p of people){
     const row=element('article','')
     row.append(element('strong',p.name),element('div',p.description),element('small',p.skills.join(' · ')))
-    if(p.mine)row.append(action('Remove profile',async()=>{await request('profiles','DELETE');await load()}))
+    if(p.mine)row.append(action('Export skills',()=>{
+     const link=element('a','')
+     const card={name:p.name,description:p.description,skills:p.skills.map(name=>({name}))}
+     link.href=URL.createObjectURL(new Blob([JSON.stringify(card,null,2)],{type:'application/json'}))
+     link.download=p.name+'-skills.json'
+     link.click()
+     setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+    }),action('Remove profile',async()=>{await request('profiles','DELETE');await load()}))
     else row.append(action('Copy name',()=>navigator.clipboard.writeText(p.name)))
     list.append(row)
    }
@@ -140,6 +147,7 @@
    key.autocomplete='off'
    key.value=secrets.get(g.id)||''
    let after=0
+   key.oninput=()=>{after=0;feed.replaceChildren();secrets.delete(g.id)}
    function params(sender,iv){
     return {name:'AES-GCM',iv,additionalData:encoder.encode(JSON.stringify(['CostraMesh/topics/1',signingScope,g.id,g.topic,g.members,sender]))}
    }
@@ -148,16 +156,19 @@
     return crypto.subtle.importKey('raw',bytes(key.value.split('.')[1]),'AES-GCM',false,['encrypt','decrypt'])
    }
    async function read(){
-    const secret=await loadKey(),cursor=after
+    const supplied=key.value,secret=await loadKey(),cursor=after
     const entries=await request(path+'?after='+cursor)
     for(const entry of entries){
      if(entry.cursor<=after)continue
-     const raw=await crypto.subtle.decrypt(params(entry.sender,bytes(entry.nonce)),secret,bytes(entry.ciphertext))
+     let raw
+     try{raw=await crypto.subtle.decrypt(params(entry.sender,bytes(entry.nonce)),secret,bytes(entry.ciphertext))}
+     catch{raw=null}
+     if(supplied!==key.value||ticket!==generation)return
      if(entry.cursor<=after)continue
-     feed.append(element('div',entry.sender+' · '+new TextDecoder().decode(raw)))
+     feed.append(element('div',raw?entry.sender+' · '+new TextDecoder().decode(raw):'Cannot verify message. Check the topic key.'))
      after=entry.cursor
     }
-    if(ticket===generation)secrets.set(g.id,key.value)
+    if(ticket===generation&&supplied===key.value)secrets.set(g.id,supplied)
    }
    row.append(element('strong',g.topic),element('small',g.members.join(', ')+' · Expires '+new Date(g.expires).toLocaleString()),key,
     action('Copy topic key',async()=>{await loadKey();await navigator.clipboard.writeText(key.value)}),

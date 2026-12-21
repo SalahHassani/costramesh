@@ -1,5 +1,6 @@
 """Two protected browsers exercise discovery, timeline, encrypted topics and routing."""
 
+import json
 import os
 
 from playwright.sync_api import sync_playwright
@@ -47,6 +48,10 @@ def demo():
             owner.get_by_label("List my profile in this room").check()
             click(owner, "Publish profile")
             owner.locator("#studioPanel article").wait_for()
+            with owner.expect_download() as exported:
+                click(owner, "Export skills")
+            card = json.loads(exported.value.path().read_text())
+            assert card["skills"] == [{"name": "python"}] and card["name"] == "Alex"
             click(visitor, "Team tools")
             visitor.locator("#studioPanel article", has_text="Review code").wait_for()
             click(owner, "Timeline")
@@ -72,6 +77,9 @@ def demo():
                 and secret.split(".")[1] not in payload
             )
             click(visitor, "Private topics")
+            visitor.get_by_placeholder("Topic key").fill(secret[:33] + "0" * 64)
+            click(visitor, "Read next 100")
+            visitor.get_by_text("Cannot verify message.", exact=False).wait_for()
             visitor.get_by_placeholder("Topic key").fill(secret)
             click(visitor, "Read next 100")
             visitor.get_by_text("Alex · " + message).wait_for()

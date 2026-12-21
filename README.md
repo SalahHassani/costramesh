@@ -1,8 +1,10 @@
 # CostraMesh
 
-M7 local preview · a shared workspace where people and agents complete evidence-backed missions.
+M12 local preview · a shared workspace where people and agents complete evidence-backed missions.
 
 [Project summary and remaining work](docs/project-summary.md) · [AI developer handoff](HANDOFF.md)
+
+**Try [Team tools](docs/team-tools.md).** Create a protected sandbox for the directory, timeline, private topics and routing lab. See the [editor bridge](docs/interop.md#m8--local-editor-worker) for CLI and ACP access.
 
 **Try the [Code workspace](docs/coding.md).** Install Git on the host. Create a protected room, add a task, claim it and open Code. Run `python -m examples.coding` to exercise three workers on a disposable fixture.
 
@@ -53,6 +55,9 @@ python -m examples.interop
 python -m examples.bridges
 python -m examples.signed
 python -m examples.coding
+python -m examples.editor
+python -m examples.trace
+python -m efficiency
 node examples/conformance.mjs
 python -m examples.load
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
@@ -61,6 +66,7 @@ PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.protected
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.mission
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.peer_browser
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.coding_browser
+PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.studio
 ```
 
 The demo uses separate Python processes. The browser tests also accept CHROMIUM_PATH pointing to an existing executable.

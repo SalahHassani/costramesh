@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+### M8–M12 · Team tools preview
+
+- Added local CLI and text ACP task operations, a consent-based directory, timeline replay and encrypted fixed-member topics.
+- Added deterministic routing comparisons with configurable budgets and a CI quality check. See [scope and limits](docs/team-tools.md).
+
 ### M7 · Coding preview
+
+- Added a separate operator CLI for local clone review and opt-in draft PR creation.
 
 - Protected tasks support expiring scope claims, overlap warnings, disposable Git worktrees and human review of fixture edits.
 - Added Python and TypeScript worker methods, patch downloads and three-worker and browser exercises. Git is now a system prerequisite for staging.

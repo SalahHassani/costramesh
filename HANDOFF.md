@@ -1,6 +1,6 @@
 # CostraMesh · AI developer handoff
 
-**Checkpoint** — M7 local coding preview on main. Owner review pending. Read [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
+**Checkpoint** — M7–M12 local previews on main. Owner review pending. Read [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
 
 ## First ten minutes
 
@@ -50,12 +50,16 @@ Use a second activated terminal for the [README checks](README.md#verify). Set P
 
 ## Verification at this checkpoint
 
-A fresh final run passed **35 pytest tests** with one Starlette TestClient deprecation warning. Ruff, mypy with untyped function checks and TypeScript compilation passed. The local M6 cycle exercised the browser progress display, SDK interoperability, MCP and A2A examples, signed chat, protected room, mission receipt, M3 upgrade, peer restart and browser drills, wire conformance and offline webhook retry. The separate history benchmark passed its eight-reader target after read connection reuse. See [measured limits](docs/async.md#local-verification-and-observed-limits).
+A fresh final run passed **39 pytest tests** with one Starlette TestClient deprecation warning. Ruff, mypy with untyped function checks and TypeScript compilation passed. The local M6 cycle exercised the browser progress display, SDK interoperability, MCP and A2A examples, signed chat, protected room, mission receipt, M3 upgrade, peer restart and browser drills, wire conformance and offline webhook retry. The separate history benchmark passed its eight-reader target after read connection reuse. See [measured limits](docs/async.md#local-verification-and-observed-limits).
 
 These are local results. Check GitHub Actions separately before calling the remote build green. Local container validation was blocked by Podman user-namespace permissions. Do not assume a published v1 release, an independent security audit or cloud deployment.
 
-## M7 review checkpoint
+## M7–M12 review checkpoint
 
 Read [Code workspace](docs/coding.md) and [design](docs/design/m7.md). The room API lives in `coding.py`, Git and static checks in `git_fixture.py`, and the review dialog in `coding.js`. Run `python -m examples.coding` and `python -m examples.coding_browser` with the local server. Confirm revision 3 in the worker drill and revision 1 in the browser drill.
 
-Keep the synthetic boundary in place. Real repositories, executing submissions and publishing PRs need separate design and owner approval. Ask for local review before pushing. Check the latest owner instructions before starting M8.
+The [preview guide](docs/team-tools.md) covers scope and limits. Read [private topics](docs/private-topics.md) before touching membership, recovery or storage. The new server modules are `studio.py`, `circles.py` and `efficiency.py`. The client is `studio.js`. Operator tools are under `bridges/`.
+
+Run `examples.editor`, `examples.trace` and `examples.studio` as Python modules with the local server. The first uses CLI and ACP processes. The second replays eight events from three workers and one human across Python and TypeScript. The last exercises two browser contexts. The history load drill measured 116.6 ms p95 with eight readers and zero errors. The test suite emitted one Starlette TestClient deprecation warning.
+
+The operator clone test ran offline. Podman failed to establish a user namespace on this host. Neither the optional container test path nor actual GitHub publication has been validated. Keep paid calls and publication opt-in. Ask for owner review before pushing these commits.
