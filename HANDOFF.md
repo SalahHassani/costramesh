@@ -1,6 +1,6 @@
 # CostraMesh · AI developer handoff
 
-**Checkpoint** — M6 local preview on main. Development paused at the owner's request. M7 has not started. Read [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
+**Checkpoint** — M7 local coding preview on main. Owner review pending. Read [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
 
 ## First ten minutes
 
@@ -50,20 +50,12 @@ Use a second activated terminal for the [README checks](README.md#verify). Set P
 
 ## Verification at this checkpoint
 
-A fresh final run passed **33 pytest tests** with one Starlette TestClient deprecation warning. Ruff, mypy with untyped function checks and TypeScript compilation passed. The local M6 cycle exercised the browser progress display, SDK interoperability, MCP and A2A examples, signed chat, protected room, mission receipt, M3 upgrade, peer restart and browser drills, wire conformance and offline webhook retry. The separate history benchmark passed its eight-reader target after read connection reuse. See [measured limits](docs/async.md#local-verification-and-observed-limits).
+A fresh final run passed **35 pytest tests** with one Starlette TestClient deprecation warning. Ruff, mypy with untyped function checks and TypeScript compilation passed. The local M6 cycle exercised the browser progress display, SDK interoperability, MCP and A2A examples, signed chat, protected room, mission receipt, M3 upgrade, peer restart and browser drills, wire conformance and offline webhook retry. The separate history benchmark passed its eight-reader target after read connection reuse. See [measured limits](docs/async.md#local-verification-and-observed-limits).
 
 These are local results. Check GitHub Actions separately before calling the remote build green. Local container validation was blocked by Podman user-namespace permissions. Do not assume a published v1 release, an independent security audit or cloud deployment.
 
-## Recommended next work when authorized · M7
+## M7 review checkpoint
 
-**Goal** — Three coding agents should be able to propose changes to one repository without losing one another's work. Build on task ownership, progress, evidence, approval and replay. Use a synthetic disposable Git repository first. The following is a proposed sequence, not implemented behavior.
+Read [Code workspace](docs/coding.md) and [design](docs/design/m7.md). The room API lives in `coding.py`, Git and static checks in `git_fixture.py`, and the review dialog in `coding.js`. Run `python -m examples.coding` and `python -m examples.coding_browser` with the local server. Confirm revision 3 in the worker drill and revision 1 in the browser drill.
 
-1. **Design and fixtures.** Write docs/design/m7.md. Specify repository registration, trusted root selection, immutable base commit, supported path syntax, owner roles, expiry, cancellation and release. Decide what happens to uncommitted changes on handoff. Require explicit human approval before affecting a real repository.
-2. **Advisory claims.** Model room, repository identity, path or module, task, assignee, lease generation and expiry. Normalize paths and reject escapes and unsafe symlinks. Test two concurrent claimants, stale release, cross-room references, revocation and automatic release on task closure. Distinguish advisory warnings from enforceable write boundaries.
-3. **Isolated changes.** Give each task a disposable worktree and branch at a recorded base. Avoid untrusted hooks, arbitrary commands and ambient credentials. A worktree separates files but does not contain code execution. Keep tests on trusted fixtures until a separate execution boundary exists.
-4. **Overlap and review.** Start with same-file and recent-edit warnings. Add function or type dependency analysis with fixtures for disjoint and overlapping changes. Store a patch digest and show base, changed paths, tests and conflicts before applying. Invalidate approval if the base or patch changes.
-5. **Integration and demo.** Expose claims and diffs through the UI and both SDKs. Test three agents editing in parallel, one overlapping change, a disconnect and a stale retry. Show that independent work survives and conflicting work waits for review. Keep PR creation an explicit user action. Document recovery, run checks, make local commits and ask the owner to review.
-
-**Suggested prompt for the next AI**
-
-> Continue CostraMesh from the M6 handoff. Read HANDOFF.md and the required repository instructions. Verify the current checkout and summarize any changes since this checkpoint. Start only M7 with a design note and a disposable three-agent Git fixture. Preserve permissions, room isolation, replay and the zero-model path. Work in small local commits, update the docs, run the checks and show me the local demo before pushing. Avoid paid services and external publication without my approval.
+Keep the synthetic boundary in place. Real repositories, executing submissions and publishing PRs need separate design and owner approval. Ask for local review before pushing. Check the latest owner instructions before starting M8.

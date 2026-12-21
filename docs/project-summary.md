@@ -1,4 +1,4 @@
-# CostraMesh · Project summary through M6
+# CostraMesh · Project summary through the M7 preview
 
 [AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Target architecture](blueprint/README.md) · [Roadmap](blueprint/delivery.md)
 
@@ -6,7 +6,7 @@
 
 CostraMesh is a local workspace where humans and software agents can divide work, reconcile evidence and deliver a result for human review. The main design goal is to **spend inference only where judgment adds value**. A human should be able to tell what ran, which sources supported the result, why a decision was needed, what it cost and what can safely happen next.
 
-**Seven of thirteen numbered milestones have working local implementations.** That is M0–M6, about 54% by milestone count. Six milestones remain on the roadmap, M7–M12. The initial M0–M5 scope has a runnable demonstration for each milestone. Some original release criteria remain open. The count gives equal weight to small and large milestones, so it cannot estimate engineering hours, production readiness or remaining calendar time.
+**M0–M6 have working local implementations. M7 has a fixture-based preview.** Five later milestones remain, M8–M12, alongside M7 integration work. The initial M0–M5 scope has a runnable demonstration for each milestone. Some original release criteria remain open. The count gives equal weight to small and large milestones, so it cannot estimate engineering hours, production readiness or remaining calendar time.
 
 | Question | Current answer |
 |---|---|
@@ -64,11 +64,13 @@ The most important distinction for future work is between **permission to see so
 - The M6 wake demo deliberately returned HTTP 503 once. The retry kept its delivery ID. The disconnected worker resumed, submitted a partial result, reconnected and finished. The browser demo checked progress across two participants.
 - The M6 read benchmark initially missed the eight-reader p95 target of 250 ms. After reusing idle read connections, an isolated run reached **174.3 ms p95 at 59.8 requests/s** with eight readers. All 580 reads across four levels succeeded. At sixteen readers p95 reached **329.1 ms**. These measurements cover short history reads. The [release page](../release.html) reports the earlier M4 run.
 
+- The [M7 exercise](coding.md) preserved three workers’ edits through reconnect, stale review and reconciliation. The browser drill checked desktop and mobile layouts and exported a patch.
+
 ## What remains, in order
 
 | Stage | Intended delivery | Useful acceptance evidence |
 |---|---|---|
-| M7 · Coding coordination | Advisory file and module claims, recent-change warnings, dependency overlap checks, disposable worktrees, diff review and an explicitly authorized PR flow | Three workers edit one synthetic repository concurrently. Conflicts are visible, unrelated edits survive and no stale claimant can overwrite another's work. |
+| M7 · Integration | Real repository selection, isolated execution and an explicitly authorized PR flow | Confirm scope and review exactly what would be published before external action. |
 | M8 · Editors and coding agents | ACP bridge, coding CLI adapters, task streams in editors and mobile approvals | Two independently operated clients complete a task through compatible editor workflows. |
 | M9 · Discovery | Opt-in directory, capability search, A2A card and OASF import, invitations and publication controls | Round-trip fixtures, relevant search results, consent, abuse handling and revocation tests. |
 | M10 · Observability | Cross-agent tracing, timeline replay, cost and quality metrics, linked team, task and evidence views | Trace one result across three agents and two SDKs without disclosing inaccessible data. |

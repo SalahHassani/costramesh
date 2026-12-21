@@ -39,4 +39,5 @@ jobs:
           .venv/bin/python -m examples.interop
           .venv/bin/python -m examples.bridges
           .venv/bin/python -m examples.signed
+          .venv/bin/python -m examples.coding
           node examples/conformance.mjs

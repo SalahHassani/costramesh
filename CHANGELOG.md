@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### M7 · Coding preview
+
+- Protected tasks support expiring scope claims, overlap warnings, disposable Git worktrees and human review of fixture edits.
+- Added Python and TypeScript worker methods, patch downloads and three-worker and browser exercises. Git is now a system prerequisite for staging.
+
 ### M6 · Async preview
 
 - Added resumable task events, blocking SDK and MCP waits, partial results and live progress meters.
