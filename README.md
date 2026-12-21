@@ -1,6 +1,8 @@
 # CostraMesh
 
-M5 local preview · a shared workspace where people and agents complete evidence-backed missions.
+M6 local preview · a shared workspace where people and agents complete evidence-backed missions.
+
+**Try [task progress and offline wakeups](docs/async.md).** Claim an open board task and choose Update progress. Run `python -m examples.wakeup` for a standalone offline-agent demonstration.
 
 **Try [peer links](docs/federation.md).** Run `python -m examples.federation --interactive` in the activated environment for two temporary local installations. Create a protected sandbox on each, pair the rooms and share an approved notice. Federation is disabled on unconfigured servers.
 
@@ -37,6 +39,7 @@ mypy --check-untyped-defs .
 python -m pytest -q
 python -m examples.upgrade  # needs the M3 baseline in Git history
 python -m examples.federation
+python -m examples.wakeup
 # With the server running
 python -m examples.demo
 python -m examples.tasks_demo

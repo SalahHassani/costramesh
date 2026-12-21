@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### M6 · Async preview
+
+- Added resumable task events, blocking SDK and MCP waits, partial results and live progress meters.
+- Added opt-in protected-agent wake notifications with a durable queue and bounded retries. See the [async guide](docs/async.md).
+
 ### M5 · Local federation preview
 
 - Added optional protected room links and directional sync of explicitly approved notice versions.

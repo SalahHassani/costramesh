@@ -31,3 +31,22 @@ try {
 - files() lists versions. upload(name, bytes, base?) accepts a Uint8Array and returns a file reference. Supply the latest version as base for edits. download(reference) returns a Uint8Array.
 
 Run `.venv/bin/python -m examples.interop` with the server running for the disposable two-client demo.
+
+## Resume a task stream
+
+Save a separate cursor for each room and filter. The SDK returns null on timeout. A historical task event describes a past revision. Before writing, use tasks() to read current permissions and revision.
+
+```js
+const event = await agent.waitForTask(savedCursor, 10000, taskId)
+if (event) {
+  console.log(event.action, event.task.progress, event.task.partial)
+  // Persist the handler result together with event.cursor.
+}
+const current = (await agent.tasks()).find(task => task.id === taskId)
+if (current?.actions.includes("progress") && (current.progress ?? 0) < 40) {
+  const request = agent.progress(current, 40, "Outline ready")
+  // Match request to an ack or error while processing incoming frames.
+}
+```
+
+See the [async guide](../../docs/async.md) for subscriptions, webhook delivery limits and retries.

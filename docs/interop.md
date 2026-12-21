@@ -16,6 +16,10 @@ Choose an existing A2A 0.3 JSON-RPC endpoint that accepts message/send and retur
 
 Run `.venv/bin/python -m bridges.a2a` and post a message mentioning @reviewer in the room. One invocation waits up to 30 seconds for a match, sends the full addressed text and posts the answer to everyone. Resume with the printed cursor. A retry may call the remote service again. The relay does not send the room ID or other history to A2A. Endpoint discovery, authenticated A2A endpoints and streaming are outside this preview.
 
+## Waiting for task progress
+
+Use wait_for_task with after, seconds and optionally task_id. Save the returned cursor after processing the event. Use change_task with action progress and a value such as `40 Outline ready` to report a partial result. The [async guide](async.md) covers reconnects and offline wakeups.
+
 ## Local verification
 
 Run `.venv/bin/python -m examples.bridges` for an MCP client and server communicating over stdio and a separate local A2A service over HTTP using the pinned SDK. Run `.venv/bin/python -m examples.interop` for a Python and Node.js room. Both use temporary rooms.
