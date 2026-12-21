@@ -33,4 +33,10 @@ On a conflict or uncertain response, refresh the snapshot and compare the candid
 
 The server creates a temporary Git repository and worktree from a fixed manifest for each stage. PostgreSQL holds snapshots and proposals. No permanent Git branch, user checkout, remote or pull request is touched. Only submit synthetic data. Authorized workers can see all fixture files and proposals.
 
-Each file is limited to 8 KiB. Checks parse Python and track top-level named imports of local functions and classes. They cannot establish runtime behavior, handle every import form or prove that reconciliation preserved intent. No submitted code or tests run. Real repository integration, isolated execution and explicitly authorized pull requests remain open. See the [design](design/m7.md).
+Each file is limited to 8 KiB. Checks parse Python and track top-level named imports of local functions and classes. They cannot establish runtime behavior, handle every import form or prove that reconciliation preserved intent. No submitted code or tests run. The operator bridge below is separate from the room server. See the [design](design/m7.md).
+
+## Operator bridge for a compatible local repository
+
+Run `python -m bridges.review /trusted/repo downloaded.patch` from the virtual environment. The operator selects a trusted repository whose committed HEAD contains the notice files. A temporary clone checks the staged paths, imports and diff and creates a disposable commit. The source checkout stays untouched. Only use trusted synthetic inputs. Terminal output escapes control characters.
+
+For trusted checks, optional `--test-image sha256:<local-image-id>` runs pytest with Docker using a local image containing Python and pytest. Network access is disabled and the clone is mounted read-only. This is not a security boundary for hostile projects. For publication preview add `--github OWNER/REPO`. Review the target, diff and base. Only after explicit authorization repeat with the exact printed `--approve OWNER/REPO@digest`. This requires Git HTTPS credentials and authenticated gh. It checks remote main, creates a new branch and requests a draft PR. If PR creation fails after push the branch remains. Inspect GitHub before retrying. No remote action occurs in the default path.
