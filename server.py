@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
+import coding
 import collaboration
 import federation
 import grants
@@ -158,6 +159,7 @@ class StorageBackend:
             db.execute(mission_log.SCHEMA)
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
+            db.execute(coding.SCHEMA)
             db.execute(task_stream.SCHEMA)
             db.execute(wake.SCHEMA)
             db.execute(resources.SCHEMA)
@@ -231,6 +233,7 @@ def access(authorization, action):
     if (
         action
         in (
+            "code.review",
             "memory.approve",
             "outbound.review",
             "vault.manage",
@@ -272,6 +275,7 @@ def access(authorization, action):
             "mission.read",
             "mission.inbox",
             "peer.read",
+            "code.read",
         ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
@@ -287,6 +291,7 @@ def access(authorization, action):
             "mission.read",
             "mission.inbox",
             "peer.read",
+            "code.read",
         ):
             audit.write(db, row[0], j.name, action)
     if action == "plan":
@@ -295,6 +300,7 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(coding.routes(access))
 app.include_router(wake.routes(access))
 app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(federation.routes(access, store, policy))

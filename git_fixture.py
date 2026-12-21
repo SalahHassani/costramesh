@@ -26,7 +26,7 @@ def overlaps(a, b):
 def analyze(files):
     """Report direct named imports inside this fixture. Do not import submitted code."""
     definitions = {}
-    imports = []
+    imports: list[tuple[str, str, str]] = []
     for path, text in files.items():
         if len(text.encode()) > 8192 or "\x00" in text:
             raise ValueError("Use UTF-8 source up to 8 KiB per file.")

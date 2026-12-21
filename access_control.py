@@ -48,6 +48,7 @@ READ = {
     "plugin.list",
 }
 WORK = {
+    "code.read", "code.write",
     "wake.manage",
     "mission.inbox",
     "mission.work",
@@ -70,6 +71,7 @@ WORK = {
     "github.lookup",
 }
 MANAGE = {
+    "code.review",
     "peer.read",
     "peer.manage",
     "mission.manage",
@@ -128,6 +130,7 @@ def issue(db, room, member):
     )
     db.execute("delete from peer_links where room=%s and actor=%s", (room, member.name))
     db.execute("delete from wake_subscriptions where room=%s and name=%s",(room,member.name))
+    db.execute("delete from code_leases where room=%s and actor=%s",(room,member.name))
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)

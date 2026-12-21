@@ -22,3 +22,5 @@
 !peers.js
 !task_stream.py
 !wake.py
+!coding.py
+!git_fixture.py

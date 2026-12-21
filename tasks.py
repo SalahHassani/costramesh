@@ -146,6 +146,8 @@ def apply(db, room, name, cmd):
     db.execute(
         "insert into task_requests values(%s,%s,%s,%s)", (room, name, cmd.key, tid)
     )
+    if action in ("cancel", "approve", "handoff", "decline", "revise"):
+        db.execute("delete from code_leases where room=%s and task=%s", (room, tid))
     event = db.execute(
         "insert into task_events(room,task_id,actor,action,body) values(%s,%s,%s,%s,%s) returning cursor",
         (room, tid, name, action, Jsonb(t)),

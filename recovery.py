@@ -123,6 +123,9 @@ def restore(directory, target):
             if actual != manifest["inventory"]:
                 raise ValueError("Restored data differs from snapshot")
             # A request used after the snapshot must never be executable again.
+            code_table = db.execute("select to_regclass('code_leases')").fetchone()
+            if code_table and code_table[0]:
+                db.execute("delete from code_leases")
             wake_table = db.execute(
                 "select to_regclass('wake_subscriptions')"
             ).fetchone()

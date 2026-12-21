@@ -1,7 +1,8 @@
 FROM python:3.12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends git && apt-get clean
 WORKDIR /app
 COPY requirements.txt .
 RUN python -m venv .venv && .venv/bin/pip install --no-cache-dir -r requirements.txt
-COPY server.py wake.py task_stream.py federation.py schema.py missions.py mission_log.py vault.py outbound.py signing.py grants.py invitations.py access_control.py tasks.py resources.py plugins.py collaboration.py peers.js missions.js workspace.js release.html index.html ./
+COPY server.py coding.py git_fixture.py wake.py task_stream.py federation.py schema.py missions.py mission_log.py vault.py outbound.py signing.py grants.py invitations.py access_control.py tasks.py resources.py plugins.py collaboration.py peers.js missions.js workspace.js release.html index.html ./
 USER 10001
 CMD [".venv/bin/uvicorn","server:app","--host","0.0.0.0","--port","8787"]
