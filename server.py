@@ -27,6 +27,7 @@ import missions
 import outbound
 import plugins
 import resources
+import schema
 import signing
 import tasks
 import vault
@@ -100,6 +101,7 @@ class StorageBackend:
     def setup(self, url):
         self.url = url
         with self.connect() as db:
+            previous = schema.begin(db)
             db.execute("""
    create table if not exists rooms(
     id bigserial primary key, invite text unique, owner text, security text default 'open',
@@ -125,6 +127,7 @@ class StorageBackend:
             db.execute(vault.SCHEMA)
             db.execute(outbound.SCHEMA)
             db.execute(collaboration.SCHEMA)
+            schema.migrate(db, previous)
 
     def expire(self):
         with self.connect() as db:
@@ -154,15 +157,17 @@ async def lifespan(app):
         data.parent.mkdir(parents=True, exist_ok=True)
         local = pgserver.get_server(data)
         url = local.get_uri()
-    store.setup(url)
-    store.expire()
-    task = asyncio.create_task(sweep())
     try:
-        yield
+        store.setup(url)
+        store.expire()
+        task = asyncio.create_task(sweep())
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
         if not os.getenv("DATABASE_URL"):
             local.cleanup()
 
@@ -236,6 +241,19 @@ app.include_router(plugins.routes(access))
 app.include_router(outbound.routes(access, audit, secret_store))
 app.include_router(missions.routes(access, policy))
 app.include_router(collaboration.routes(access, policy, audit))
+
+
+@app.get("/ready")
+def readiness():
+    try:
+        with store.connect() as db:
+            if db.execute("select revision from mesh_schema").fetchone() == (
+                schema.VERSION,
+            ):
+                return {"ready": True, "schema": schema.VERSION}
+    except psycopg.Error:
+        pass
+    raise HTTPException(503, "Storage unavailable")
 
 
 @app.get("/missions.js")

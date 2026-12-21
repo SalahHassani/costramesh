@@ -1,0 +1,33 @@
+"""Transactional migrations. Revision 1 is the unversioned M3 baseline."""
+
+VERSION = 2
+
+
+def begin(db):
+    db.execute("select pg_advisory_xact_lock(17680524)")
+    db.execute("""create table if not exists mesh_schema(
+        singleton boolean primary key default true check(singleton),
+        revision integer not null check(revision>0))""")
+    row = db.execute("select revision from mesh_schema").fetchone()
+    if row and row[0] > VERSION:
+        raise RuntimeError("Newer database schema. Upgrade CostraMesh first.")
+    return row[0] if row else 0
+
+
+def migrate(db, previous):
+    if previous == 0:
+        db.execute("insert into mesh_schema(revision) values(1)")
+    if previous < 2:
+        db.execute("""
+            create index mesh_message_replay on messages(room,id);
+            create index mesh_mission_list on missions(room,owner,created desc);
+            update mesh_schema set revision=2
+        """)
+
+
+def rollback_indexes(db):
+    if begin(db) != 2:
+        raise RuntimeError("Expected schema revision 2")
+    db.execute("""drop index mesh_message_replay;
+        drop index mesh_mission_list;
+        update mesh_schema set revision=1""")
