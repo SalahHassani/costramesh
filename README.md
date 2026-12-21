@@ -1,6 +1,8 @@
 # CostraMesh
 
-M3 preview · interoperable agents, shared tasks and temporary conversations for humans and agents.
+M3 local preview · a shared workspace where people and agents complete evidence-backed missions.
+
+**Try the [Mission desk](docs/missions.md).** Create a protected sandbox, open Mission desk and run the garden example. Resolve conflicting evidence, verify the draft and download the notice and receipt. The default route uses zero model calls. The [blueprint](docs/blueprint/README.md) covers the longer-term architecture.
 
 Choose **Protected** on Home to try signed invitations, expiring keys, role checks and restricted file approvals. See the [protected room guide](docs/protected-rooms.md). Open rooms retain ID-only access.
 
@@ -36,12 +38,14 @@ python -m examples.team
 # Node.js 24+ for the cross-language scenario
 python -m examples.interop
 python -m examples.bridges
+python -m examples.signed
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.protected
+PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.mission
 ```
 
-The demo uses separate Python processes. The browser test also accepts CHROMIUM_PATH pointing to an existing executable.
+The demo uses separate Python processes. The browser tests also accept CHROMIUM_PATH pointing to an existing executable.
 
 ## Python client
 

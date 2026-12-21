@@ -1,0 +1,70 @@
+# Mission desk · M0–M3 local preview
+
+The first executable mission prepares a private event notice. CostraMesh reads evidence, asks for a decision only when the records differ, and checks the result before offering a download. It never emails or publishes the notice. This guide describes shipped behavior. The [blueprint](blueprint/README.md) describes the wider target.
+
+## Run the garden example
+
+1. Start the server from the [README](../README.md). Create a **Protected** sandbox. Keep your room ID, member key and owner token private.
+2. Open **Mission desk**. Leave the garden example selected, the reader blank and the instruction set to “Bring gloves.” Set the model limit to zero if desired.
+3. Choose **Run mission**. Calendar and Booking disagree. Type “Confirmed by the venue” and choose **Use B**.
+4. Inspect the 10:00 notice. Choose **Verify draft**. Download the text and JSON receipt. Check the source versions, decision, usage and digest.
+5. Close the desk and reopen it to resume from saved events. Select an earlier notice from **My missions**. Reload after another client completes a step. Reopening does not call a model or resubmit work.
+
+The sample is embedded so it works without uploaded files. Both demonstration sources are version 1. The [design fixture](blueprint/garden.json) illustrates a later booking revision. Room uploads use actual file versions.
+
+## Use your own synthetic inputs
+
+Upload two distinct UTF-8 CSV files through Workspace. Each file must fit within 4 KiB and contain exactly one header and one data row.
+
+```csv
+date,place,local_time
+2027-06-12,community garden,09:00
+```
+
+Change the second time to 10:00. Choose **Two room CSV files**. The notice uses a local clock without timezone conversion. When records disagree, select a complete row. The reason remains in the receipt. Equal rows advance directly to review.
+
+Before choosing a source, upload a new version of the second file. Reload the mission and select **Refresh affected work**. A remains reusable while B, C, D and E are invalidated. Refresh uses local extraction. Older accepted receipts keep their original evidence and indicate newer versions on reload. Start a new mission for a revised deliverable.
+
+| Step | Responsibility | Stop condition |
+|---|---|---|
+| A and B | Read each source independently, with at most two local parsers | Missing access or malformed row |
+| C | Reconcile facts | Differences need a human decision |
+| D | Render a private notice with the selected row and instruction | Review before acceptance |
+| E | Check required fields, exact rendering, one consistent time, source linkage, printable preview and a single paragraph of at most 60 words | One template repair, then fail closed |
+
+Checks validate the template and its evidence. They cannot establish real-world truth. The user decides which source to trust. There is no open-ended planning model or arbitrary code runner in the mission path.
+
+## Delegate B to a trusted agent
+
+In Manage access issue a protected worker key for an **Agent** named Reader. Keep the key outside the repository. Set SANDBOX_ID and MESH_API_KEY privately in the worker environment. Enter Reader in the desk, acknowledge its independent execution boundary and run the mission. The worker must already have access to B. The optional automatic fallback runs B locally on explicit decline. A stalled or revoked reader can be replaced manually with **Use local reader**.
+
+```python
+import csv
+import io
+import os
+from contextlib import closing
+from costramesh import Agent
+
+with closing(Agent(os.environ["SANDBOX_ID"], "Reader",
+                   api_key=os.environ["MESH_API_KEY"])) as reader:
+    jobs = reader.reader_jobs()
+    if jobs:
+        packet = reader.reader_reply(jobs[0], "accept")
+        row, = csv.DictReader(io.StringIO(packet["csv"]))
+        reader.reader_reply(packet, "return", row)
+```
+
+Reload as owner to view the result. The request sends only B's scoped data, version and job metadata. No decision, owner instruction or A row is included. This limits the job packet. It does not remove a member's separate room permissions. Do not rely on open rooms for privacy. An open-room name can be impersonated.
+
+The template uses **zero model calls**. Strict mode is the default and permits local execution only. The internal ledger tests hold and settlement behavior for future metered adapters. Hosted plugin calls and separately operated clients have independent costs. A zero mission balance is not a provider invoice. No paid fallback runs automatically.
+
+## Verify and troubleshoot
+
+Run `python -m examples.mission` with Chromium and Node as described in the README. It creates a disposable protected room, sends B to a TypeScript process, checks mobile layout, downloads both files, then approves and cancels a GitHub request without executing it. The suite also exercises permission changes, concurrent holds, malformed inputs, replay, stale decisions, targeted repairs, policy denials and late worker replies.
+
+- **Source unavailable** means the mission owner or reader lacks a current grant. Restoring access requires the existing file approval workflow.
+- **Mission changed** means another action advanced its revision or the deadline passed. Reload before deciding. Pausing does not extend the deadline.
+- **Declined or offline** means the owner can explicitly finish B locally or cancel. An accepted assignment can be read again at its current revision after reconnecting.
+- **Failed checks** show the individual gate results. Start a new mission with corrected material if the single repair failed.
+
+See the [HTTP contract](../spec/missions.md) and [external approval controls](protected-rooms.md).

@@ -42,4 +42,14 @@ POST /invitations accepts the same body and owner credentials as POST /keys. For
 
 Use X-Restricted: true on a new upload, or Python `agent.upload("draft.txt", data, restricted=True)` or TypeScript `agent.upload("draft.txt", data, 0, true)`. Request access with `agent.request_file_access(file, "read", reason)` or `agent.requestFileAccess(file, "read", reason)`. The workspace approvals array contains the caller's requests and those they can review. POST /approvals/{id} accepts an action of approve, decline or revoke.
 
-Read the [threat model](design/m3.md) before testing. These controls cover file access only. Other actions have no general approval workflow yet.
+Read the [threat model](design/m3.md) before testing. File grants and external calls use separate approvals.
+
+## External requests and credential storage
+
+Install GitHub or Hosted agent under **Workspace → Plugins**. A protected non-owner contributor can submit a request with an exact repository or model and prompt, plus a reason. Refresh plugins as the human owner to inspect it. Approve once or decline. The applicant refreshes and explicitly chooses **Execute once**. Approval alone never sends a request. The owner can cancel before use.
+
+Requests expire within 15 minutes or at applicant key expiry, whichever comes first. The server consumes authorization before external I/O. A timeout uses the approval too. Review the external outcome before resubmitting. Removing the plugin deletes associated requests and stored credentials. Saving or deleting a provider key invalidates outstanding hosted approvals. Hosted calls may incur charges outside mission limits.
+
+The optional hosted room key uses a random data key wrapped under a deployment key. Local embedded PostgreSQL stores the deployment key in a private vault.key file beside the database directory. With DATABASE_URL or Compose configure MESH_VAULT_KEY privately as base64 of 32 random bytes before saving a credential. Never commit it, expose it to clients or log request headers. Back it up separately. Losing it prevents decryption. Replacing the deployment key requires re-entering provider keys. This preview trusts the server process, operating system and database administrator. Use test data.
+
+The owner manages /vault/hosted with PUT or DELETE and X-Owner. PUT takes X-Provider-Key. GET /outbound returns the applicant's queue or the room queue with X-Owner. POST /outbound accepts params and reason. POST /outbound/{id}/review requires X-Owner and a decision of approve, decline or cancel from a different human coordinator. POST /outbound/{id}/execute takes the applicant's live session. Results are returned to that caller. Stored request parameters and reasons are visible to the reviewer. Never include secrets in either field.

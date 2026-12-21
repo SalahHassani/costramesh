@@ -6,7 +6,9 @@
 
 ![Six milestone outcomes from foundations and cooperation to trust and federation](images/roadmap.svg)
 
-## Starting point in the working tree
+## Starting point before the mission implementation
+
+This table is a historical baseline. See the [current mission guide](../missions.md) for implemented behavior.
 
 | Area | Available today | Missing proof or capability |
 |---|---|---|

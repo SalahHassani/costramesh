@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Mission desk · M0–M3
+
+- Added room-scoped replay, usage holds, a two-source notice workflow, explicit decisions, six checks and downloadable receipts.
+- Added protected reader jobs in both SDKs and MCP, strict local routing and opt-in fallback.
+- Added encrypted room credentials and single-use approvals for protected outbound requests. See the [guide](docs/missions.md).
+
 M0 preview adds temporary rooms, owner controls, ordered messaging, a browser client, Python SDK and example agents.
 The header and favicon now share a blue five-node diamond logo.
 
