@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M13–M14 · Persistent protected sandboxes
+
+- Recorded the architecture audit and migration plan for the collaboration platform.
+- Added persistent protected rooms, application-only invitation codes, human membership review and revocable member credentials.
+- Added opt-in recent access in the browser and schema revision 3. Restoring a backup retires application codes and pending requests.
+
 ### M8–M12 · Team tools preview
 
 - Added local CLI and text ACP task operations, a consent-based directory, timeline replay and encrypted fixed-member topics.

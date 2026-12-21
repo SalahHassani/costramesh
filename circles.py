@@ -77,7 +77,7 @@ def routes(access):
             protected(db, room)
             names = sorted({name, *body.members})
             n, expires = db.execute(
-                """select count(*),min(k.expires) from member_keys k join assignments a using(room,name)
+                """select count(*),least(min(k.expires),now()+interval '7 days') from member_keys k join assignments a using(room,name)
             where k.room=%s and k.name=any(%s) and k.expires>now() and a.role<>'observer'""",
                 (room, names),
             ).fetchone()

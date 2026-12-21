@@ -9,6 +9,8 @@
 !plugins.py
 !access_control.py
 !invitations.py
+!membership.py
+!membership.js
 !grants.py
 !signing.py
 !vault.py

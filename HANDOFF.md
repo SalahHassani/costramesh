@@ -1,6 +1,6 @@
 # CostraMesh · AI developer handoff
 
-**Checkpoint** — Local previews through M12 are on main. Read [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
+**Checkpoint** — Local previews through M14 are on main. Read [the M13 audit](docs/design/m13.md), [M14 membership guide](docs/membership.md) and [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
 
 ## First ten minutes
 
@@ -50,7 +50,7 @@ Use a second activated terminal for the [README checks](README.md#verify). Set P
 
 ## Verification and release limits
 
-The local suite has 39 tests and one Starlette TestClient deprecation warning. Run the [README checks](README.md#verify) before delivery. The [preview guide](docs/team-tools.md) covers M7–M12 and the remaining integration work. Check GitHub Actions separately.
+Run the [README checks](README.md#verify) before delivery. The [preview guide](docs/team-tools.md) covers M7–M12 and the remaining integration work. Check GitHub Actions separately.
 
 - [Coding](docs/coding.md) uses `coding.py`, `git_fixture.py` and `coding.js`. Operator tools are under `bridges/`. The local clone test runs offline. Container checks were blocked by Podman user-namespace permissions. Live PR creation remains unverified.
 - Team tools use `studio.py`, `circles.py`, `efficiency.py` and `studio.js`. Read the [topic threat model](docs/private-topics.md) before changing membership, storage or recovery.

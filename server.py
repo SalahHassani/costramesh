@@ -13,6 +13,7 @@ from fastapi import (
     Header,
     HTTPException,
     Query,
+    Response,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -26,6 +27,7 @@ import collaboration
 import federation
 import grants
 import invitations
+import membership
 import mission_log
 import missions
 import outbound
@@ -65,6 +67,7 @@ policy = acl.PolicyEngine()
 class Join(BaseModel):
     signer: str | None = Field(default=None, max_length=64)
     signing_scope: str = ""
+    persistent: bool = False
     api_key: SecretStr | None = Field(default=None, max_length=128)
     sandbox_id: str = Field(max_length=100)
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
@@ -243,6 +246,8 @@ def access(authorization, action):
             "outbound.review",
             "vault.manage",
             "mission.manage",
+            "membership.read",
+            "membership.review",
             "peer.read",
             "peer.manage",
         )
@@ -279,6 +284,7 @@ def access(authorization, action):
             "outbound.list",
             "mission.read",
             "mission.inbox",
+            "membership.read",
             "peer.read",
             "studio.read",
             "code.read",
@@ -296,6 +302,7 @@ def access(authorization, action):
             "outbound.list",
             "mission.read",
             "mission.inbox",
+            "membership.read",
             "peer.read",
             "studio.read",
             "code.read",
@@ -307,9 +314,15 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
+
+
+@app.get("/membership.js")
+def membership_script():
+    return FileResponse("membership.js")
 
 
 @app.get("/studio.js")
@@ -377,24 +390,32 @@ def home():
 
 
 @app.post("/sandboxes")
-def create(body: acl.Create | None = None):
+def create(response: Response, body: acl.Create | None = None):
     if not auth.accept("creator") or not policy.check("creator", "create", None):
         raise HTTPException(403)
     security = body.security if body else "open"
+    persistent = bool(body and body.persistent)
     invite, owner = token(), secrets.token_urlsafe(32)
     with store.connect() as db:
         room, expiry = db.execute(
-            "insert into rooms(invite,owner,security) values(%s,%s,%s) returning id,expires",
-            (invite, owner, security),
+            """insert into rooms(invite,owner,security,expires)
+            values(%s,%s,%s,case when %s then 'infinity'::timestamptz
+                else now()+interval '7 days' end)
+            returning id,nullif(expires,'infinity'::timestamptz)""",
+            (invite, owner, security, persistent),
         ).fetchone()
         audit.write(db, room, "owner", "create")
+        response.headers["Cache-Control"] = "no-store"
         result = {"sandbox_id": invite, "owner": owner, "expires": expiry}
         if security == "key" and body:
             result["api_key"] = acl.issue(
                 db,
                 room,
                 acl.Member(name=body.name, human=True, role="coordinator", hours=168),
+                permanent=persistent,
             )["api_key"]
+        if persistent:
+            result["invitation_code"] = membership.create_invitation(db, room)
         return result
 
 
@@ -461,9 +482,10 @@ def admin(cmd: Admin):
             return {"closed": True}
         if cmd.action == "rotate":
             db.execute("delete from invitations where room=%s", (room,))
+            membership.reset_invitation(db, room)
         invite = token() if cmd.action == "rotate" else cmd.sandbox_id
         expiry = db.execute(
-            "update rooms set invite=%s,expires=expires+%s*interval '7 days' where id=%s returning expires",
+            "update rooms set invite=%s,expires=expires+%s*interval '7 days' where id=%s returning nullif(expires,'infinity'::timestamptz)",
             (invite, int(cmd.action == "extend"), room),
         ).fetchone()[0]
         return {"sandbox_id": invite, "expires": expiry}
@@ -528,12 +550,12 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
     # Serialize writes per room so a later cursor never commits first.
     with db.transaction():
         row = db.execute(
-            "select id,board_version,security,signing_scope::text from rooms where invite=%s and expires>now() for update",
+            "select id,board_version,security,signing_scope::text,expires='infinity' from rooms where invite=%s and expires>now() for update",
             (j.sandbox_id,),
         ).fetchone()
         if not row:
             raise PermissionError
-        room, version, security, j.signing_scope = row
+        room, version, security, j.signing_scope, j.persistent = row
         if not auth.valid(db, room, security, j):
             raise PermissionError
         if joining:
@@ -699,6 +721,7 @@ async def stream(ws: WebSocket):
                             "powers": actor[1],
                             "role": actor[2],
                             "security": actor[3],
+                            **({"persistent": True} if j.persistent else {}),
                         }
                     )
                     joining = False

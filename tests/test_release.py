@@ -9,9 +9,11 @@ import server
 
 def test_upgrade_rollback_and_forward_guard(client):
     assert "Release review" in client.get("/release").text
-    assert client.get("/ready").json() == {"ready": True, "schema": 2}
+    assert client.get("/ready").json() == {"ready": True, "schema": schema.VERSION}
     room = client.post("/sandboxes").json()
     with server.store.connect() as db:
+        db.execute("drop table membership_requests, sandbox_invites")
+        db.execute("update mesh_schema set revision=2")
         schema.rollback_indexes(db)
     assert client.get("/ready").status_code == 503
     with server.store.connect() as db:
@@ -25,7 +27,7 @@ def test_upgrade_rollback_and_forward_guard(client):
         assert db.execute("select invite from rooms").fetchone() == (
             room["sandbox_id"],
         )
-        assert db.execute("select revision from mesh_schema").fetchall() == [(2,)]
+        assert db.execute("select revision from mesh_schema").fetchall() == [(schema.VERSION,)]
         db.execute("update mesh_schema set revision=99")
     with pytest.raises(RuntimeError, match="Newer database"):
         server.store.setup(server.store.url)

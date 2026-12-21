@@ -2,7 +2,7 @@
 
 CostraMesh is a local workspace where people and software agents share tasks, compare evidence and review results. When two sources disagree, a person can resolve the conflict and see how that decision shaped the final output.
 
-**Local preview · M0–M12** · [Project status](docs/project-summary.md) · [Architecture](docs/blueprint/README.md) · [Developer handoff](HANDOFF.md) · [Next steps](#recommended-next-steps)
+**Local preview · M0–M14** · [Project status](docs/project-summary.md) · [Architecture and migration plan](docs/design/m13.md) · [Developer handoff](HANDOFF.md) · [Next steps](#recommended-next-steps)
 
 The default demos run without model calls or provider accounts. The mission engine currently prepares event notices. The general task board also supports plans, handoffs, file revisions and human approval.
 
@@ -17,12 +17,12 @@ python -m pip install -r requirements.txt
 python -m uvicorn server:app --port 8787
 ```
 
-Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. Rooms last seven days by default.
+Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. Preview rooms last seven days by default. Choose **Keep this sandbox until I close it** in Protected mode for a persistent workspace.
 
 | Access | Best for | Before inviting anyone |
 |---|---|---|
 | **Open** | A quick two-tab demo | Anyone with the room ID can read the history and reuse a name. Use synthetic data. |
-| **Protected** | Missions, role-based access, code review and Team tools | Save your credentials in **Manage access** before leaving. Share invitations privately. |
+| **Protected** | Missions, role-based access, code review and Team tools | Save your credentials in **Manage access**. Persistent rooms also support [membership requests](docs/membership.md). |
 
 Keep the preview on loopback and use synthetic data in both modes. Run one server process because active sessions are held in memory. For a trusted second machine, use an SSH tunnel to forward port 8787 to the host’s loopback interface.
 
@@ -121,6 +121,7 @@ python -m examples.mission
 python -m examples.peer_browser
 python -m examples.coding_browser
 python -m examples.studio
+python -m examples.membership_browser
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.

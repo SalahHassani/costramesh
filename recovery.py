@@ -138,6 +138,8 @@ def restore(directory, target):
             if peer_table and peer_table[0]:
                 db.execute("delete from peer_links")
             db.execute("delete from invitations")
+            db.execute("delete from sandbox_invites")
+            db.execute("update membership_requests set state='rejected' where state='requested'")
             db.execute(
                 "update outbound_requests set state='cancelled' where state in ('pending','approved')"
             )

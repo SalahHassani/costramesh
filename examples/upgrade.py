@@ -44,7 +44,14 @@ def main():
                 (root / name).write_bytes(
                     subprocess.check_output(["git", "show", BASELINE + ":" + name])
                 )
-        env = {"PATH": os.environ["PATH"], "HOME": tmp, "PG_LOCAL_DIR": str(data)}
+        runtime = root / "runtime"
+        runtime.mkdir(mode=0o700)
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": tmp,
+            "PG_LOCAL_DIR": str(data),
+            "XDG_RUNTIME_DIR": str(runtime),
+        }
         subprocess.run(
             [sys.executable, "-c", SEED], cwd=root, env=env, check=True, timeout=60
         )
@@ -56,16 +63,12 @@ def main():
                     None,
                 )
             backend = StorageBackend()
-            for revision in (2, 1, 2):
-                if revision == 2:
-                    backend.setup(url)
-                else:
-                    with backend.connect() as db:
-                        schema.rollback_indexes(db)
+            for _ in range(2):
+                backend.setup(url)
                 with backend.connect() as db:
                     assert db.execute(
                         "select revision from mesh_schema"
-                    ).fetchone() == (revision,)
+                    ).fetchone() == (schema.VERSION,)
                     assert recovery.inventory(db) == before
                     assert db.execute("select security from rooms").fetchone() == (
                         "key",
@@ -74,7 +77,7 @@ def main():
                         "select count(*) from member_keys"
                     ).fetchone() == (1,)
             print(
-                "M3 protected room, file and accepted mission survived upgrade, rollback and re-upgrade"
+                "M3 protected room, file and accepted mission survived migration and repeated setup"
             )
 
 

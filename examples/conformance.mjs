@@ -41,7 +41,7 @@ async function join(room,cursor=0) {
 }
 
 try {
-  assert.equal((await request("/ready")).schema,2)
+  assert.equal((await request("/ready")).schema,3)
   for(let i=0;i<2;i++) rooms.push(await request("/sandboxes",{}))
   const a=await join(rooms[0])
   a.send(f.post)

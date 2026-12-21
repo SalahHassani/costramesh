@@ -16,6 +16,8 @@ button{cursor:pointer;font-weight:600;font-size:14px}
 button:hover:not(:disabled){background:#eff5ff;border-color:#85a6dc}
 button:disabled{opacity:.55;cursor:default}
 input{width:100%;flex:1;min-width:120px}
+#entry input[type=checkbox]{width:auto;min-width:0}
+#persistentOption[hidden]{display:none}
 :focus-visible{outline:3px solid #5789e6;outline-offset:3px}
 .primary,#openDesk{background:var(--blue);color:white;border-color:transparent}
 .primary:hover:not(:disabled),#openDesk:hover{background:#1548ae;color:white}

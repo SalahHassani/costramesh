@@ -5,7 +5,7 @@ import secrets
 from typing import Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 SCHEMA = """
 create table if not exists member_keys(
@@ -23,6 +23,13 @@ Name = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
 class Create(BaseModel):
     security: Literal["open", "key"] = "open"
     name: str = Field(default="owner", pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    persistent: bool = False
+
+    @model_validator(mode="after")
+    def protected_persistence(self):
+        if self.persistent and self.security != "key":
+            raise ValueError("Persistent sandboxes require protected access.")
+        return self
 
 
 class Member(BaseModel):
@@ -89,6 +96,8 @@ MANAGE = {
     "plugin.install",
     "plugin.remove",
     "hosted.run",
+    "membership.read",
+    "membership.review",
     "key.issue",
     "key.revoke",
 }
@@ -99,7 +108,7 @@ def digest(key: str) -> bytes:
     return hashlib.sha256(key.encode()).digest()
 
 
-def issue(db, room, member):
+def issue(db, room, member, *, permanent=False, key_digest=None):
     existing = db.execute(
         "select human,role from assignments where room=%s and name=%s",
         (room, member.name),
@@ -133,12 +142,16 @@ def issue(db, room, member):
     db.execute("delete from wake_subscriptions where room=%s and name=%s",(room,member.name))
     db.execute("delete from code_leases where room=%s and actor=%s",(room,member.name))
     db.execute("delete from profiles where room=%s and name=%s",(room,member.name))
-    key = "cm_" + secrets.token_urlsafe(32)
+    key = None if key_digest is not None else "cm_" + secrets.token_urlsafe(32)
+    if key is not None:
+        key_digest = digest(key)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)
- select id,%s,%s,least(expires,now()+%s*interval '1 hour') from rooms where id=%s
- on conflict(room,name) do update set digest=excluded.digest,expires=excluded.expires returning expires""",
-        (member.name, digest(key), member.hours, room),
+ select id,%s,%s,least(expires,case when %s then 'infinity'::timestamptz
+        else now()+%s*interval '1 hour' end) from rooms where id=%s
+ on conflict(room,name) do update set digest=excluded.digest,expires=excluded.expires
+ returning nullif(expires,'infinity'::timestamptz)""",
+        (member.name, key_digest, permanent, member.hours, room),
     ).fetchone()[0]
     return {"name": member.name, "api_key": key, "expires": expires}
 

@@ -1,12 +1,12 @@
-# CostraMesh · Project summary through the M12 preview
+# CostraMesh · Project summary through the M14 preview
 
-[AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Target architecture](blueprint/README.md) · [Roadmap](blueprint/delivery.md)
+[AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Architecture audit and roadmap](design/m13.md)
 
 ## Where the project stands
 
 CostraMesh is a local workspace where humans and software agents can divide work, reconcile evidence and deliver a result for human review. The main design goal is to **spend inference only where judgment adds value**. A human should be able to tell what ran, which sources supported the result, why a decision was needed, what it cost and what can safely happen next.
 
-**M0 through M12 now have local demonstrations.** The last six are bounded previews. See [Team tools](team-tools.md) for what works, what is simulated and which release checks remain. Counting demonstrations does not measure production readiness.
+M0 through M12 have local demonstrations. M13 documents the migration plan, and M14 adds [persistent protected sandboxes](membership.md) with human-reviewed membership applications and browser reconnection. See [Team tools](team-tools.md) for the scope of the earlier previews.
 
 | Question | Current answer |
 |---|---|

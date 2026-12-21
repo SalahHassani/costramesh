@@ -1,6 +1,8 @@
 """Transactional migrations. Revision 1 is the unversioned M3 baseline."""
 
-VERSION = 2
+import membership
+
+VERSION = 3
 
 
 def begin(db):
@@ -25,6 +27,9 @@ def migrate(db, previous):
             create index mesh_mission_list on missions(room,owner,created desc);
             update mesh_schema set revision=2
         """)
+    if previous < 3 and VERSION >= 3:
+        db.execute(membership.SCHEMA)
+        db.execute("update mesh_schema set revision=3")
 
 
 def rollback_indexes(db):

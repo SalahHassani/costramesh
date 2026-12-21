@@ -1,5 +1,7 @@
 # Protected rooms · M3 preview
 
+For durable rooms with applications and approval, see [Persistent sandbox membership](membership.md). The named invitation and direct provisioning operations below also work in persistent rooms.
+
 ## Start a room
 
 On Home, enter a name, select **Protected** and create the sandbox. You join as a human coordinator. Open **Manage access** and save **your member key**, **the owner token** and the sandbox ID privately before refreshing. The browser does not restore credentials after leaving. To return, choose Protected, use the same name, paste your member key, expand Returning owner, paste the owner token and join by ID.
