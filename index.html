@@ -192,6 +192,7 @@ button.tag{border:0;cursor:pointer}
 </form></dialog>
 <dialog id="profile"><div id="person"></div><form method="dialog"><button>Close</button></form></dialog>
 <dialog id="editor"><form id="detailsForm">
+<div id="progressFields" hidden><label for="percent">Progress (%)</label><input id="percent" type="number" min="0" max="99" required disabled><small>Use Submit when the result is ready for review.</small></div>
 <label id="fieldLabel" for="detail"></label><textarea id="detail" rows="3" maxlength="4000" required></textarea>
 <div class="row"><button id="confirmAction" class="primary"></button><button type="button" onclick="this.closest('dialog').close()">Back</button></div>
 </form></dialog>
@@ -353,7 +354,7 @@ $('controls').onclick=async e=>{
  }catch(err){alert(err.message)}
 }
 const labels={progress:'Update progress',offer:'Offer',claim:'Claim',accept:'Accept',decline:'Decline',handoff:'Hand off',submit:'Submit',approve:'Approve',revise:'Request changes',cancel:'Cancel',block:'Mark blocked',resume:'Resume'}
-const prompts={progress:'Percentage and partial result (e.g. 40 First draft ready)',offer:'Offer to',handoff:'Hand off to',submit:'Result',block:'What is blocking progress?',revise:'Requested changes'}
+const prompts={progress:'Partial result or update',offer:'Offer to',handoff:'Hand off to',submit:'Result',block:'What is blocking progress?',revise:'Requested changes'}
 let selected=null
 function taskCommand(action,item,value=''){
  if(socket.readyState!==1){$('taskError').textContent='Reconnect before editing tasks.';return}
@@ -366,6 +367,9 @@ function taskCommand(action,item,value=''){
 function choose(action,item){
  if(prompts[action]){
   selected={action,item}
+  $('progressFields').hidden=$('percent').disabled=action!=='progress'
+  $('percent').min=$('percent').value=item.progress||0
+  $('detail').maxLength=action==='progress'?3997:4000
   $('fieldLabel').textContent=prompts[action]
   $('detail').value=''
   $('detail').placeholder=['offer','handoff'].includes(action)?'Exact display name':'Add details'
@@ -375,7 +379,8 @@ function choose(action,item){
 }
 $('detailsForm').onsubmit=e=>{
  e.preventDefault()
- taskCommand(selected.action,selected.item,$('detail').value)
+ const prefix=selected.action==='progress'?Number($('percent').value)+' ':''
+ taskCommand(selected.action,selected.item,prefix+$('detail').value)
  $('editor').close()
 }
 $('newTask').onsubmit=e=>{

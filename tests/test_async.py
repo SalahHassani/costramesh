@@ -95,3 +95,21 @@ def test_wake_subscription_revoke(client, monkeypatch):
         with server.store.connect() as db:
             assert db.execute("select count(*) from wake_queue").fetchone() == (0,)
         assert client.get("/wait/task?seconds=0", headers=worker).status_code == 401
+
+
+def test_read_connections_end_transactions(client):
+    import pytest
+
+    import server
+
+    with server.store.read_transaction() as first:
+        assert first.execute("select 1").fetchone() == (1,)
+    assert first.info.transaction_status.name == "IDLE"
+    with pytest.raises(RuntimeError), server.store.read_transaction() as second:
+        assert first is second
+        raise RuntimeError("Simulate failed authorization")
+    assert first.closed
+    with server.store.read_transaction() as third:
+        assert third is not first
+    server.store.close_idle()
+    assert third.closed

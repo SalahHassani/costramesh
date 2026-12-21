@@ -25,6 +25,12 @@ with sync_playwright() as pw:
     a.fill("#title", "Draft the announcement")
     a.click("#newTask button")
     b.get_by_role("button", name="Claim").click()
+    b.get_by_role("button", name="Update progress").click()
+    b.fill("#percent", "40")
+    b.fill("#detail", "Outline complete")
+    b.click("#confirmAction")
+    a.get_by_text("40% · Outline complete").wait_for()
+    assert a.get_by_role("progressbar").get_attribute("value") == "40"
     b.get_by_role("button", name="Submit").click()
     b.fill("#detail", "Release draft ready")
     b.click("#confirmAction")

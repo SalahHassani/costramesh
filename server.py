@@ -4,6 +4,7 @@ import re
 import secrets
 from contextlib import asynccontextmanager, contextmanager, suppress
 from pathlib import Path
+from queue import Empty, Full, LifoQueue
 from typing import Literal
 
 import psycopg
@@ -98,10 +99,42 @@ def token():
 
 
 class StorageBackend:
+    def __init__(self):
+        self.idle: LifoQueue[psycopg.Connection] = LifoQueue(maxsize=16)
+
+    def close_idle(self):
+        while True:
+            try:
+                self.idle.get_nowait().close()
+            except Empty:
+                return
+
+    @contextmanager
+    def read_transaction(self):
+        # Cache only idle connections. Never share a transaction or retain it during a wait.
+        try:
+            db = self.idle.get_nowait()
+        except Empty:
+            db = self.connect()
+        if db.closed:
+            db = self.connect()
+        try:
+            with db.transaction():
+                yield db
+        except BaseException:
+            db.close()
+            raise
+        if not db.closed:
+            try:
+                self.idle.put_nowait(db)
+            except Full:
+                db.close()
+
     def connect(self):
         return psycopg.connect(self.url)
 
     def setup(self, url):
+        self.close_idle()
         self.url = url
         with self.connect() as db:
             previous = schema.begin(db)
@@ -179,6 +212,7 @@ async def lifespan(app):
             with suppress(asyncio.CancelledError):
                 await task
     finally:
+        store.close_idle()
         if not os.getenv("DATABASE_URL"):
             local.cleanup()
 
@@ -212,7 +246,10 @@ def access(authorization, action):
             if action == "memory.approve"
             else "A human session is required.",
         )
-    with store.connect() as db:
+    transaction = (
+        store.read_transaction if action in ("read", "task.read") else store.connect
+    )
+    with transaction() as db:
         row = db.execute(
             """select r.id,a.name,a.powers,a.role,r.security from rooms r join assignments a on r.id=a.room
           where r.invite=%s and r.expires>now() and a.name=%s for update of r""",
