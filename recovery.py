@@ -123,6 +123,9 @@ def restore(directory, target):
             if actual != manifest["inventory"]:
                 raise ValueError("Restored data differs from snapshot")
             # A request used after the snapshot must never be executable again.
+            peer_table = db.execute("select to_regclass('peer_links')").fetchone()
+            if peer_table and peer_table[0]:
+                db.execute("delete from peer_links")
             db.execute("delete from invitations")
             db.execute(
                 "update outbound_requests set state='cancelled' where state in ('pending','approved')"

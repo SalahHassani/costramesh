@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
 import collaboration
+import federation
 import grants
 import invitations
 import mission_log
@@ -118,6 +119,7 @@ class StorageBackend:
 
             db.execute(signing.SCHEMA)
             db.execute(acl.SCHEMA)
+            db.execute(federation.SCHEMA)
             db.execute(mission_log.SCHEMA)
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
@@ -185,7 +187,14 @@ def access(authorization, action):
         raise HTTPException(401)
     if (
         action
-        in ("memory.approve", "outbound.review", "vault.manage", "mission.manage")
+        in (
+            "memory.approve",
+            "outbound.review",
+            "vault.manage",
+            "mission.manage",
+            "peer.read",
+            "peer.manage",
+        )
         and not j.human
     ):
         raise HTTPException(
@@ -216,6 +225,7 @@ def access(authorization, action):
             "outbound.list",
             "mission.read",
             "mission.inbox",
+            "peer.read",
         ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
@@ -230,11 +240,13 @@ def access(authorization, action):
             "outbound.list",
             "mission.read",
             "mission.inbox",
+            "peer.read",
         ):
             audit.write(db, row[0], j.name, action)
 
 
 app.include_router(invitations.routes(access, store, auth, policy, audit))
+app.include_router(federation.routes(access, store, policy))
 app.include_router(grants.routes(access))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))

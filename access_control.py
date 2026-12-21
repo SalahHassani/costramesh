@@ -68,6 +68,8 @@ WORK = {
     "github.lookup",
 }
 MANAGE = {
+    "peer.read",
+    "peer.manage",
     "mission.manage",
     "outbound.review",
     "vault.manage",
@@ -122,6 +124,7 @@ def issue(db, room, member):
         "update outbound_requests set state='cancelled' where room=%s and reviewer=%s and state='approved'",
         (room, member.name),
     )
+    db.execute("delete from peer_links where room=%s and actor=%s", (room, member.name))
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)
