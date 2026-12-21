@@ -9,7 +9,7 @@ See the [mission walkthrough](missions.md) and [target delivery plan](blueprint/
 | M2 · Interop and plugins | TypeScript client, MCP stdio tools, one-message A2A relay, versioned built-ins, room installations and shared integer tools. | The protected TypeScript reader and browser workflow run locally. Confirm compatibility with third-party apps, verify the opt-in connectors and review plugin permissions before release. |
 | M3 · Trust and policy | Opt-in signed invitations, revocable keys, role checks, protected chat signatures, restricted file approvals, a local vault and single-use outbound approvals are implemented locally. Open rooms remain unverified. | Review key custody and test connector spending controls before using private data. Require an external security review. |
 | M4 · Release review | [Embedded recovery, migration, SDK-free protocol and load results](release.md) are available. | Verify Compose, second-host restore, independent clients and sustained workloads before freezing 1.0. |
-| M5 · Federation | Rooms currently have one authority. Remote participants use that server directly. | Write the federation RFC before implementing sync. Define origin IDs, deduplication, deletion, clock conflicts and what may cross servers. Exercise offline catch-up between two operators. Scope the registry and reusable playbooks separately. |
+| M5 · Federation | [Two local installations](federation.md) exchange explicitly approved notices with independent cursors, conflict review and withdrawal. | Review the [draft RFC](../spec/federation.md) with another operator. Keep external discovery and public plugin distribution deferred. |
 
 ## Selected early additions
 

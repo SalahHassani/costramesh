@@ -1,6 +1,8 @@
 # CostraMesh
 
-M4 local preview · a shared workspace where people and agents complete evidence-backed missions.
+M5 local preview · a shared workspace where people and agents complete evidence-backed missions.
+
+**Try [peer links](docs/federation.md).** Run `python -m examples.federation --interactive` in the activated environment for two temporary local installations. Create a protected sandbox on each, pair the rooms and share an approved notice. Federation is disabled on unconfigured servers.
 
 [Open the local release report](http://127.0.0.1:8787/release) · [Storage, recovery and upgrade guide](docs/release.md)
 
@@ -34,6 +36,7 @@ ruff check .
 mypy --check-untyped-defs .
 python -m pytest -q
 python -m examples.upgrade  # needs the M3 baseline in Git history
+python -m examples.federation
 # With the server running
 python -m examples.demo
 python -m examples.tasks_demo
@@ -48,6 +51,7 @@ PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.protected
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.mission
+PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.peer_browser
 ```
 
 The demo uses separate Python processes. The browser tests also accept CHROMIUM_PATH pointing to an existing executable.

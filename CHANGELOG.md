@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M5 · Local federation preview
+
+- Added optional protected room links and directional sync of explicitly approved notice versions.
+- Added offline conflict review, withdrawal, expiry, replay protection and a [two-installation recovery playbook](docs/federation.md).
+- Backup restore clears peer enrollments. Re-pair before transferring any new notices.
+
 ### M4 local release review
 
 - Added schema revision checks, reversible indexes and a [live readiness indicator](http://127.0.0.1:8787/release).
