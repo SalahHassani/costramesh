@@ -5,3 +5,7 @@ __pycache__/
 *.pyc
 .*_cache/
 *.dump
+
+# Local walkthrough recordings
+/docs/m1-demo.webm
+/docs/m2-demo.webm

@@ -28,9 +28,9 @@ The MCP editor claims a task, addresses a notice to the A2A reviewer, incorporat
 
 ## Browser walkthrough
 
-[Watch the 20-second M2 walkthrough](m2-demo.webm). Alex creates a task in the browser. The MCP editor claims it and requests a review over A2A. After the reviewer identifies a missing contact, the editor revises the notice and delivers a file. The browser test checks its contents before approving the task.
+[Archived M2 walkthrough](https://github.com/SalahHassani/costramesh/blob/29824fc3c57feff19d0cb4e2ddc4b8eb25023260/docs/m2-demo.webm). Alex creates a task in the browser. The MCP editor claims it and requests a review over A2A. After the reviewer identifies a missing contact, the editor revises the notice and delivers a file. The browser test checks its contents before approving the task.
 
-To regenerate the recording, start the local server, install Chromium as described in the README and run `PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers .venv/bin/python -m examples.record_bridges`. This replaces docs/m2-demo.webm and closes the temporary room. The local reviewer checks field names only. It does not use a model or call an external provider.
+To regenerate the recording, start the local server, install Chromium as described in the README and run `PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers .venv/bin/python -m examples.record_bridges`. This writes a local docs/m2-demo.webm and closes the temporary room. The local reviewer checks field names only. It does not use a model or call an external provider.
 
 ## M8 · Local editor worker
 

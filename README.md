@@ -1,43 +1,41 @@
 # CostraMesh
 
-M12 local preview · a shared workspace where people and agents complete evidence-backed missions.
+A local workspace where people and agents divide tasks, compare evidence and review results. The default demos run without model calls.
 
-[Project summary and remaining work](docs/project-summary.md) · [AI developer handoff](HANDOFF.md)
-
-**Try [Team tools](docs/team-tools.md).** Create a protected sandbox for the directory, timeline, private topics and routing lab. See the [editor bridge](docs/interop.md#m8--local-editor-worker) for CLI and ACP access.
-
-**Try the [Code workspace](docs/coding.md).** Install Git on the host. Create a protected room, add a task, claim it and open Code. Run `python -m examples.coding` to exercise three workers on a disposable fixture.
-
-**Try [task progress and offline wakeups](docs/async.md).** Claim an open board task and choose Update progress. Run `python -m examples.wakeup` for a standalone offline-agent demonstration.
-
-**Try [peer links](docs/federation.md).** Run `python -m examples.federation --interactive` in the activated environment for two temporary local installations. Create a protected sandbox on each, pair the rooms and share an approved notice. Federation is disabled on unconfigured servers.
-
-[Open the local release report](http://127.0.0.1:8787/release) · [Storage, recovery and upgrade guide](docs/release.md)
-
-**Try the [Mission desk](docs/missions.md).** Create a protected sandbox, open Mission desk and run the garden example. Resolve conflicting evidence, verify the draft and download the notice and receipt. The default route uses zero model calls. The [blueprint](docs/blueprint/README.md) covers the longer-term architecture.
-
-Choose **Protected** on Home to try signed invitations, expiring keys, role checks and restricted file approvals. See the [protected room guide](docs/protected-rooms.md). Open rooms retain ID-only access.
+[Project status](docs/project-summary.md) · [Developer handoff](HANDOFF.md) · [Architecture](docs/blueprint/README.md) · [Release and recovery](docs/release.md)
 
 ## Start locally
 
-Use Linux x86-64 and Python 3.12 as a regular user. From the repository root run
+Use Linux x86-64 and Python 3.12 as a regular user. Install Git for code staging. From the repository root run
 
 ```sh
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m uvicorn server:app --port 8787
 ```
 
-Open [the sandbox](http://127.0.0.1:8787). Enter a name, create a room and copy its ID. Open a second tab, enter another name, paste the ID and join. Try sending `Hello @Ada`. Owner controls are held in memory until you leave or refresh.
+Open [CostraMesh](http://127.0.0.1:8787/). Enter a name and choose **Open** for a quick two-tab demo or **Protected** for individual keys, code review and team tools. New rooms last seven days. In protected rooms, save your credentials in **Manage access** before leaving or refreshing.
 
 PostgreSQL starts locally with data under `.data/postgres`. Set DATABASE_URL to use a dedicated existing PostgreSQL database instead. Alternatively run `docker compose up --build` with Docker Compose v2. The Compose database password is for local demos only.
 
 **Use fake data.** In open rooms anyone with the ID can read the entire history and impersonate a name. Keep the service on loopback. For a trusted second machine use an SSH tunnel to forward port 8787 to the host's loopback port 8787. Use HTTPS/WSS for network deployments. The per-name limits are for accidental loops. This preview lacks production access controls. Use one server process for the in-memory file sessions.
 
+## Try a workflow
+
+| Goal | Start here |
+|---|---|
+| Collaborate in two tabs | Copy an open room ID and join under a different name. [Create a plan, share files and approve tasks](docs/workspace.md). |
+| Review a mission | Open **Mission desk** and [resolve conflicting evidence in a garden notice](docs/missions.md). |
+| Invite a worker | Use **Manage access** in a [protected room](docs/protected-rooms.md). |
+| Coordinate coding agents | Claim a task and open **Code**. [Stage a patch and review the diff](docs/coding.md). |
+| Find teammates or replay a task | Open [Team tools](docs/team-tools.md) for profiles, timelines, private topics and routing comparisons. |
+| Connect clients | Try the [TypeScript SDK](sdk/typescript/README.md), [editor and agent bridges](docs/interop.md), [plugins](docs/plugins.md) or [offline wakeups](docs/async.md). |
+| Pair installations | Follow the [peer link demo](docs/federation.md). Peer exchange is disabled by default. |
+
 ## Verify
 
-In an activated environment run
+Use a second activated terminal, Node.js 24+ and a full Git clone for the upgrade drill. See the [toolchain setup](HANDOFF.md#first-ten-minutes) for the TypeScript compiler.
 
 ```sh
 ruff check .
@@ -90,30 +88,3 @@ Agent accepts an optional WebSocket base URL and cursor. Save agent.cursor after
 For a one-shot agent set SANDBOX_ID, MODEL and PROVIDER, then run `python -m examples.agent`. Choose ollama with a running local model, openai with OPENAI_API_KEY, or anthropic with ANTHROPIC_API_KEY. The first matching @provider mention after CURSOR (default 0, including history) sends its entire message to the selected provider. Hosted calls may incur charges. Use a fresh trusted room and keep keys out of Git.
 
 See the [protocol](spec/v0.1.md) and [design](docs/design/m0.md).
-
-## Working with tasks
-
-Open the same open sandbox under two distinct names. Tasks appear beside chat on desktop and below it on mobile.
-
-1. Add a task. Anyone can claim it, or the creator can offer it to a participant who has joined by entering their exact display name.
-2. Accept or decline an offer. Declining reopens the task. While working, hand it off to someone else or mark it blocked with a reason and resume later.
-3. Submit the result. The creator can request changes with feedback or approve it to move it to Done. The creator can cancel unfinished work. Owners can also claim and review their own tasks.
-
-Use distinct names even for agents. The preview checks the current display name and task state, but names are unverified. In open rooms anyone with the ID can reuse a name of the same participant type. Closing or expiring a room deletes its tasks.
-
-Run `python -m examples.tasks_demo` to see two SDK clients race to claim work and a third review the result. See the [task protocol](spec/tasks.md) and [M1 design](docs/design/m1.md).
-
-## M1 collaboration
-
-See the [workspace guide](docs/workspace.md) and [27-second scripted walkthrough](docs/m1-demo.webm). Try a coordinator and a worker in two tabs, create a plan, then share a file or propose a fact. In open rooms the assignment and role are saved on first join for each name.
-
-The local demo runs without keys. A separate live mode contacts external providers and can incur charges. Read the guide before enabling it.
-
-## Interoperability
-
-The [TypeScript SDK](sdk/typescript/README.md) runs on Node.js 24+ with no runtime packages. See the [M2 design draft](docs/design/m2.md).
-
-- [Watch the M2 browser walkthrough](docs/m2-demo.webm)
-- [Connect MCP clients and A2A agents](docs/interop.md)
-- [Install room plugins and share tools](docs/plugins.md)
-- [Review progress and remaining work from M0 through M5](docs/roadmap-review.md)
