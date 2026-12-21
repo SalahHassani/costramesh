@@ -21,3 +21,4 @@
 !federation.py
 !peers.js
 !task_stream.py
+!wake.py

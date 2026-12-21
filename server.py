@@ -33,6 +33,7 @@ import signing
 import task_stream
 import tasks
 import vault
+import wake
 
 POWERS = [
     "message",
@@ -125,6 +126,7 @@ class StorageBackend:
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(task_stream.SCHEMA)
+            db.execute(wake.SCHEMA)
             db.execute(resources.SCHEMA)
             db.execute(grants.SCHEMA)
             db.execute(plugins.SCHEMA)
@@ -166,9 +168,13 @@ async def lifespan(app):
         store.setup(url)
         store.expire()
         task = asyncio.create_task(sweep())
+        sender = asyncio.create_task(wake.run(store, policy))
         try:
             yield
         finally:
+            sender.cancel()
+            with suppress(asyncio.CancelledError):
+                await sender
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
@@ -252,6 +258,7 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(wake.routes(access))
 app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(federation.routes(access, store, policy))
 app.include_router(grants.routes(access))
@@ -548,8 +555,8 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                 pass
             elif reason and not duplicate:
                 response = {"type": "error", "message": reason, "key": post.key}
-            elif db.execute(
-                "insert into messages(room,name,body,nonce,signer,signature) values(%s,%s,%s,%s,%s,%s) on conflict do nothing",
+            elif inserted := db.execute(
+                "insert into messages(room,name,body,nonce,signer,signature) values(%s,%s,%s,%s,%s,%s) on conflict do nothing returning id",
                 (
                     room,
                     j.name,
@@ -558,7 +565,15 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                     j.signer if protected else None,
                     post.signature if protected else None,
                 ),
-            ).rowcount:
+            ).fetchone():
+                if protected:
+                    wake.enqueue(
+                        db,
+                        room,
+                        set(re.findall(r"@([\w-]+)", post.text)) - {j.name},
+                        "mention",
+                        inserted[0],
+                    )
                 audit.write(db, room, j.name, "post")
         if "tasks" in j.capabilities:
             if not policy.check(actor, "task.read", room):

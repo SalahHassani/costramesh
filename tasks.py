@@ -5,6 +5,8 @@ from uuid import uuid4
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+import wake
+
 SCHEMA = """
 alter table rooms add column if not exists board_version bigint default 0;
 create table if not exists tasks(
@@ -144,10 +146,12 @@ def apply(db, room, name, cmd):
     db.execute(
         "insert into task_requests values(%s,%s,%s,%s)", (room, name, cmd.key, tid)
     )
-    db.execute(
-        "insert into task_events(room,task_id,actor,action,body) values(%s,%s,%s,%s,%s)",
+    event = db.execute(
+        "insert into task_events(room,task_id,actor,action,body) values(%s,%s,%s,%s,%s) returning cursor",
         (room, tid, name, action, Jsonb(t)),
-    )
+    ).fetchone()
+    if action in ("offer", "handoff", "revise"):
+        wake.enqueue(db, room, [t["assignee"]], "task", event[0])
     return tid, True
 
 

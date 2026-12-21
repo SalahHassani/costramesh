@@ -111,6 +111,12 @@ class Agent:
     def tasks(self) -> list[dict]:
         return self.http.get("/tasks").raise_for_status().json()
 
+    def subscribe_wake(self) -> str:
+        return self.http.post("/wake").raise_for_status().json()["channel"]
+
+    def unsubscribe_wake(self):
+        self.http.delete("/wake").raise_for_status()
+
     def _wait(self, kind, after, timeout, task_id=""):
         deadline = monotonic() + timeout
         while True:

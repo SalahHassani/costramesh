@@ -131,6 +131,8 @@ export class Agent {
     return this.write("/reader/jobs/" + job.id, {version: 1, revision: job.revision, action, fact})
   }
   async tasks(): Promise<Task[]> { return (await this.request("/tasks")).json() }
+  async subscribeWake(): Promise<string> { return (await this.write("/wake",{})).channel }
+  async unsubscribeWake() { await this.request("/wake",{method:"DELETE"}) }
   private async waitEvent(kind: string, after: number, timeoutMs: number, taskId = "") {
     const end = Date.now() + timeoutMs
     for (;;) {

@@ -61,3 +61,37 @@ def test_partial_reconnect(client):
     with client.websocket_connect("/stream") as ws:
         other = join(ws, client.post("/sandboxes").json())
         assert client.get(path + "&seconds=0", headers=other).json() is None
+
+
+def test_wake_subscription_revoke(client, monkeypatch):
+    import secrets
+
+    from test_room import key_join
+
+    import server
+
+    monkeypatch.setenv("MESH_WAKE_PORT", "9199")
+    monkeypatch.setenv("MESH_WAKE_SECRET", secrets.token_hex(32))
+    room = client.post("/sandboxes", json={"security": "key", "name": "Admin"}).json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+    ):
+        h, _ = key_join(a, room, "Admin", room["api_key"], True)
+        auth = {**h, "X-Owner": room["owner"]}
+        assert client.post("/wake", headers=h).status_code == 403
+        key = client.post("/keys", headers=auth, json={"name": "Bot"}).json()["api_key"]
+        worker, _ = key_join(b, room, "Bot", key)
+        first = client.post("/wake", headers=worker).raise_for_status().json()
+        assert client.post("/wake", headers=worker).json() == first
+        client.post(
+            "/plan", headers=h, json={"workers": ["Bot"], "goal": "Demo"}
+        ).raise_for_status()
+        with server.store.connect() as db:
+            assert db.execute("select count(*) from wake_queue").fetchone() == (3,)
+        client.post(
+            "/keys/revoke", headers=auth, json={"name": "Bot"}
+        ).raise_for_status()
+        with server.store.connect() as db:
+            assert db.execute("select count(*) from wake_queue").fetchone() == (0,)
+        assert client.get("/wait/task?seconds=0", headers=worker).status_code == 401

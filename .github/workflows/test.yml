@@ -28,6 +28,7 @@ jobs:
           .venv/bin/python -m pytest -q
           .venv/bin/python -m examples.upgrade
           .venv/bin/python -m examples.federation
+          .venv/bin/python -m examples.wakeup
       - run: |
           trap 'docker compose logs app' ERR
           docker compose up --build -d

@@ -21,6 +21,9 @@ try {
   const key = agent.task("create", "Publish")
   assert.equal((await agent.receive()).key, key)
   const [task] = (await agent.receive()).items
+  const opened = await agent.waitForTask(0, 2000, task.id)
+  assert.equal(opened.action, "create")
+  assert.equal(await agent.waitForTask(opened.cursor, 0, task.id), null)
   agent.task("claim", "", task)
   assert.equal((await agent.receive()).type, "ack")
   assert.equal((await agent.receive()).items[0].assignee, "TypeScript")

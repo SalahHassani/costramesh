@@ -48,6 +48,7 @@ READ = {
     "plugin.list",
 }
 WORK = {
+    "wake.manage",
     "mission.inbox",
     "mission.work",
     "outbound.request",
@@ -126,6 +127,7 @@ def issue(db, room, member):
         (room, member.name),
     )
     db.execute("delete from peer_links where room=%s and actor=%s", (room, member.name))
+    db.execute("delete from wake_subscriptions where room=%s and name=%s",(room,member.name))
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)
