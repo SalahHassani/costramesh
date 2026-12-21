@@ -187,7 +187,14 @@ def test_reader_contract(client):
         def start(key):
             return (
                 client.post(
-                    "/missions", headers=h, json={"key": key, "reader": "Reader"}
+                    "/missions",
+                    headers=h,
+                    json={
+                        "key": key,
+                        "reader": "Reader",
+                        "strict": False,
+                        "fallback": key == "fallback",
+                    },
                 )
                 .raise_for_status()
                 .json()
@@ -196,6 +203,15 @@ def test_reader_contract(client):
         def inbox():
             return client.get("/reader/jobs", headers=worker).raise_for_status().json()
 
+        assert client.get("/missions/capabilities", headers=h).json()[
+            "eligible_agents"
+        ] == ["Reader"]
+        assert (
+            client.post(
+                "/missions", headers=h, json={"key": "strict", "reader": "Reader"}
+            ).status_code
+            == 409
+        )
         s = start("first")
         assert "B" not in s["facts"] and s["status"] == "assigned"
         assert client.get("/reader/jobs", headers=h).json() == []
@@ -234,9 +250,59 @@ def test_reader_contract(client):
             .json()
         )
         assert local["facts"] == result["facts"]
+        s = start("fallback")
+        assert reply(inbox()[0], "decline").is_success
+        assert (
+            client.get("/missions/" + s["id"], headers=h).json()["facts"]
+            == result["facts"]
+        )
         s = start("third")
         packet = reply(inbox()[0], "accept").json()
         client.post(
             "/keys/revoke", headers=admin, json={"name": "Reader"}
         ).raise_for_status()
         assert reply(packet, "return", fact).status_code == 401
+
+
+def test_pause_cancel_deadline_and_policy(client, monkeypatch):
+    room = client.post("/sandboxes").json()
+    with client.websocket_connect("/stream") as ws:
+        h = human(ws, room)
+
+        def start(key):
+            return (
+                client.post("/missions", headers=h, json={"key": key, "limit": 0})
+                .raise_for_status()
+                .json()
+            )
+
+        def act(s, action):
+            return client.post(
+                "/missions/" + s["id"],
+                headers=h,
+                json={"revision": s["revision"], "action": action},
+            )
+
+        s = start("first")
+        stopped = act(s, "pause").raise_for_status().json()
+        assert act(stopped, "verify").status_code == 409
+        resumed = act(stopped, "resume").raise_for_status().json()
+        assert resumed["status"] == s["status"]
+        cancelled = act(resumed, "cancel").raise_for_status().json()
+        assert "facts" not in cancelled and act(cancelled, "resume").status_code == 409
+        s = start("second")
+        with server.store.connect() as db:
+            db.execute("update missions set deadline=now()")
+        path = "/missions/" + s["id"]
+        assert client.get(path, headers=h).json()["status"] == "expired"
+        assert act(s, "pause").status_code == 409
+        monkeypatch.setattr(
+            server.policy,
+            "check",
+            lambda actor, action, target: not action.startswith("mission."),
+        )
+        assert client.get(path, headers=h).status_code == 403
+        assert (
+            client.post("/missions", headers=h, json={"key": "third"}).status_code
+            == 403
+        )

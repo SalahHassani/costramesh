@@ -16,6 +16,8 @@ create table if not exists outbound_requests(
  state text default 'pending', created timestamptz default now(), expires timestamptz default now()+interval '15 minutes',
  foreign key(room,plugin) references installations on delete cascade,
  foreign key(room,applicant) references member_keys on delete cascade);
+alter table outbound_requests add column if not exists reviewer text;
+alter table outbound_requests add column if not exists approved_params jsonb;
 create index if not exists outbound_room on outbound_requests(room,created desc);
 update assignments a set powers=array_append(a.powers,'outbound.list') from rooms r
  where a.room=r.id and r.security='key' and not ('outbound.list'=any(a.powers));
@@ -162,8 +164,10 @@ def routes(access, audit, secrets: SecretStore):
                 "cancel": "cancelled",
             }[body.decision]
             if not db.execute(
-                "update outbound_requests set state=%s where id=%s and room=%s and state=%s and applicant<>%s and expires>now()",
-                (state, rid, room, expected, actor),
+                """update outbound_requests set state=%s,reviewer=%s,
+                 approved_params=jsonb_build_array(plugin,params,applicant)
+                 where id=%s and room=%s and state=%s and applicant<>%s and expires>clock_timestamp()""",
+                (state, actor, rid, room, expected, actor),
             ).rowcount:
                 raise HTTPException(409, "Request is unavailable or already decided.")
             audit.write(db, room, actor, "outbound." + state + " " + rid)
@@ -174,7 +178,13 @@ def routes(access, audit, secrets: SecretStore):
         with access(authorization, "outbound.execute") as (db, room, actor):
             protected(db, room)
             row = db.execute(
-                """update outbound_requests set state='used' where id=%s and room=%s and applicant=%s and expires>now() and state='approved' returning plugin,params""",
+                """update outbound_requests q set state='used' where id=%s and room=%s and applicant=%s
+                and expires>clock_timestamp() and state='approved'
+                and approved_params=jsonb_build_array(plugin,params,applicant)
+                and exists(select 1 from member_keys k join assignments a using(room,name)
+                   where k.room=q.room and k.name=q.reviewer and a.human
+                   and a.role='coordinator' and k.expires>clock_timestamp())
+                returning plugin,params""",
                 (rid, room, actor),
             ).fetchone()
             if not row:

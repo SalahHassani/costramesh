@@ -774,5 +774,24 @@ def test_outbound_approval(client, monkeypatch):
             ).fetchone() == (1,)
             db.execute("update outbound_requests set expires=now()")
         assert execute(url).status_code == 409
+        url = submit()
+        assert review(url, "approve").is_success
+        with server.store.connect() as db:
+            db.execute(
+                "update outbound_requests set params=jsonb_set(params,'{model}',to_jsonb('changed'::text)) where state='approved'"
+            )
+        assert execute(url).status_code == 409
+        assert provider.call_count == 1
+        assert (
+            client.post(
+                "/outbound",
+                headers=worker,
+                json={
+                    "reason": "test",
+                    "params": {"repo": "test/demo", "destination": "invalid"},
+                },
+            ).status_code
+            == 422
+        )
         assert client.delete(path, headers=owner).is_success
         assert not client.get("/outbound", headers=owner).json()["saved"]

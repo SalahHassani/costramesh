@@ -187,13 +187,36 @@ async function loadPlugins(){
   }))
   panel.append(card)
   if(!p.installed||!canWrite)continue
+  if(protectedRoom&&!owner&&['github','hosted'].includes(p.id)){
+   const github=p.id==='github'
+   pluginForm(card,'Request approval',github?['owner/repository','Reason']:['Model','Prompt','Reason'],async values=>{
+    const reason=values.pop()
+    const params=github?{repo:values[0]}:{model:values[0],prompt:values[1]}
+    await api('/outbound',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason,params})})
+    await loadPlugins()
+   })
+   continue
+  }
   if(p.id==='github'){
    pluginForm(card,'Look up repository',['owner/repository'],async ([repo])=>{
-    const data=await (await api('/plugins/github/lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo})})).json()
+    const data=await (await api('/plugins/github/lookup',{method:'POST',headers:{...(owner?{'X-Owner':owner}:{}),'Content-Type':'application/json'},body:JSON.stringify({repo})})).json()
     return [data.full_name,data.description,'Default branch · '+data.default_branch].join('\n')
    })
   }
   if(p.id==='hosted'&&owner){
+   if(protectedRoom){
+    card.append(element('small','Optional encrypted room key for individually approved agent requests. Replacing or deleting it cancels pending approvals.'))
+    pluginForm(card,'Save or replace room key',['API key'],async ([key])=>{
+     if(!confirm('Save this provider key on the server?'))return 'Cancelled'
+     await api('/vault/hosted',{method:'PUT',headers:{'X-Owner':owner,'X-Provider-Key':key}})
+     await loadPlugins()
+    })
+    card.append(button('Delete room key',async()=>{
+     if(!confirm('Remove the saved room key and cancel approvals?'))return
+     try{await api('/vault/hosted',{method:'DELETE',headers:{'X-Owner':owner}});await loadPlugins()}catch(error){report(error)}
+    }))
+    card.append(element('small','Direct owner call · billed separately with a one-time key'))
+   }
    pluginForm(card,'Send to OpenAI',['Model','Prompt','API key'],async ([model,prompt,key])=>{
     const data=await (await api('/plugins/hosted/run',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner,'X-Provider-Key':key},body:JSON.stringify({model,prompt})})).json()
     return data.text
@@ -210,7 +233,44 @@ async function loadPlugins(){
    }
   }
  }
+ if(protectedRoom&&canWrite)await outboundPanel(panel)
 }
+async function outboundPanel(panel){
+ const headers=owner?{'X-Owner':owner}:{}
+ const queue=await (await api('/outbound',{headers})).json()
+ panel.append(element('h3','External requests'),element('small',queue.saved?'Room key saved':'No room key saved'))
+ panel.append(element('small','Approvals cover one exact call and expire within 15 minutes. Hosted calls can cost money outside mission budgets.'))
+ for(const item of queue.requests){
+  const card=element('div','')
+  card.className='card'
+  const destination=item.plugin==='github'?'GitHub · public metadata':'OpenAI · up to 512 output tokens'
+  card.append(element('strong',item.applicant+' → '+destination),element('div',item.reason),element('div',JSON.stringify(item.params,null,2)),element('small',item.state+' · '+new Date(item.expires).toLocaleString()))
+  const path='/outbound/'+item.id
+  if(owner&&item.applicant!==nameTag){
+   const decisions=item.state==='pending'?['approve','decline']:item.state==='approved'?['cancel']:[]
+   for(const decision of decisions)card.append(button(decision,async()=>{
+    if(decision==='approve'&&!confirm('Authorize this exact request once?\n'+destination+'\n'+JSON.stringify(item.params)))return
+    try{
+     await api(path+'/review',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({decision})})
+     await loadPlugins()
+    }catch(error){report(error)}
+   }))
+  }
+  if(item.applicant===nameTag&&item.state==='approved'){
+   const execute=button('Execute once',async()=>{
+    if(!confirm('Send this request to '+destination+'?'))return
+    execute.disabled=true
+    try{
+     const data=await (await api(path+'/execute',{method:'POST'})).json()
+     card.append(element('div',JSON.stringify(data,null,2)))
+    }catch(error){report(error)}
+   })
+   card.append(execute)
+  }
+  panel.append(card)
+ }
+}
+
 function pluginForm(card,label,fields,run){
  const form=element('form','')
  const inputs=fields.map(field=>{

@@ -27,6 +27,8 @@ class Input(BaseModel):
 
 class Start(Input):
     key: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    strict: bool = True
+    fallback: bool = False
     reader: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     sources: list[str] = Field(default_factory=list, max_length=2)
     instruction: str = Field(
@@ -340,6 +342,9 @@ def worker_routes(router, access, policy):
                     "delete from reader_jobs where room=%s and mission=%s", (room, mid)
                 )
                 record(db, room, actor, s, "reader.declined", status="declined")
+                if s["request"].get("fallback"):
+                    fact = parse(db, room, s["refs"], ["B"], not s["sources"])["B"]
+                    finish_reader(db, room, "system:local", s, fact)
                 return {"status": "declined"}
             raw = inputs_for(db, room, s["refs"], ["B"], not s["sources"])["B"]
             expected = extract(raw)
@@ -368,6 +373,23 @@ def routes(access, policy):
     router = APIRouter()
     worker_routes(router, access, policy)
 
+    @router.get("/missions/capabilities")
+    def capabilities(authorization: str = Header()):
+        with access(authorization, "mission.read") as (db, room, _actor):
+            readers = db.execute(
+                """select a.name from assignments a join member_keys k using(room,name)
+                where a.room=%s and not a.human and a.role<>'observer' and k.expires>clock_timestamp()
+                and 'mission.work'=any(a.powers) order by a.name""",
+                (room,),
+            )
+            return {
+                "version": 1,
+                "template": "notice",
+                "operations": ["extract", "reconcile", "render", "verify"],
+                "strict": ["local"],
+                "eligible_agents": [name for (name,) in readers],
+            }
+
     @router.get("/missions")
     def listing(authorization: str = Header()):
         with access(authorization, "mission.read") as (db, room, actor):
@@ -392,6 +414,8 @@ def routes(access, policy):
             if not body.instruction.strip():
                 raise HTTPException(422, "Enter an instruction.")
             refs = sources(db, room, actor, body.sources, policy)
+            if body.reader and body.strict:
+                raise HTTPException(409, "Strict budgets require local execution.")
             if body.reader:
                 eligible(db, room, body.reader, body.sources, policy)
             mid = uuid4().hex

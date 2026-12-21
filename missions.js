@@ -93,13 +93,15 @@
    if(s.status==='repair'&&!s.stale)main.append(action('Repair and verify','repair',undefined,'primary'))
   }
   for(const [name,passed] of Object.entries(s.checks))box(main,passed?'pass':'fail',(passed?'Passed · ':'Failed · ')+name)
-  if(s.status==='accepted')main.append(button('Download notice',()=>{
+  if(s.status==='accepted')for(const [label,receipt] of [['Download notice',false],['Download receipt',true]])main.append(button(label,run(async seq=>{
+   const verified=await (await api('/missions/'+id)).json()
+   if(seq!==generation||verified.digest!==s.digest)return
    const a=document.createElement('a')
-   a.href=URL.createObjectURL(new Blob([s.draft],{type:'text/plain'}))
-   a.download='notice.txt'
+   a.href=URL.createObjectURL(new Blob([receipt?JSON.stringify(verified,null,2):verified.draft],{type:receipt?'application/json':'text/plain'}))
+   a.download=receipt?'receipt.json':'notice.txt'
    a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
-  }))
+  })))
   const controls=box(main,'row')
   controls.append(button('Reload',run(seq=>load(id,seq))))
   if(active)controls.append(s.status==='paused'?action('Resume','resume'):action('Pause','pause'),action('Cancel mission','cancel'))
@@ -109,6 +111,9 @@
   desk.showModal()
   start()
   await history(seq)
+  const caps=await (await api('/missions/capabilities')).json()
+  if(seq!==generation)return
+  $('readerNames').replaceChildren(...caps.eligible_agents.map(name=>new Option(name,name)))
   const files=await (await api('/files')).json()
   if(seq!==generation)return
   for(const id of ['sourceA','sourceB']){
@@ -120,13 +125,17 @@
   if(list.options.length>1)await load(list.options[1].value,seq)
  })
  $('exitDesk').onclick=()=>desk.close()
- desk.onclose=()=>{generation++;out.replaceChildren();list.replaceChildren();brief.reset();$('sourceFields').hidden=true}
+ desk.onclose=()=>{generation++;out.replaceChildren();list.replaceChildren();brief.reset();$('externalConsent').hidden=true;$('sourceFields').hidden=true}
+ $('reader').oninput=()=>{
+  $('allowReader').checked=false
+  $('externalConsent').hidden=!$('reader').value
+ }
  $('sourceMode').onchange=()=>{$('sourceFields').hidden=$('sourceMode').value!=='room'}
  $('newMission').onclick=run(start)
  list.onchange=run(seq=>load(list.value,seq))
  brief.onsubmit=run(async seq=>{
   const sources=$('sourceMode').value==='room'?[$('sourceA').value,$('sourceB').value]:[]
-  const s=await post('/missions',{key,sources,reader:protectedRoom&&$('reader').value||null,limit:Number($('budget').value),instruction:$('instruction').value})
+  const s=await post('/missions',{key,sources,strict:!$('allowReader').checked,fallback:$('fallback').checked,reader:protectedRoom&&$('reader').value||null,limit:Number($('budget').value),instruction:$('instruction').value})
   await history(seq)
   if(seq===generation)await load(s.id,seq)
  })

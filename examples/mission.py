@@ -1,9 +1,13 @@
 """One real browser owner and a zero-model Node reader in a disposable room."""
 
+import json
 import os
 import subprocess
+from contextlib import closing
 
 from playwright.sync_api import sync_playwright
+
+from costramesh import Agent
 
 
 def demo():
@@ -29,6 +33,7 @@ def demo():
             page.click("#exitKeys")
             page.click("#openDesk")
             page.fill("#reader", "Node")
+            page.check("#allowReader")
             page.click("#brief button")
             page.get_by_text("Waiting for reader", exact=True).wait_for()
             subprocess.run(
@@ -52,6 +57,35 @@ def demo():
             with page.expect_download() as download:
                 page.get_by_text("Download notice").click()
             assert "10:00 local time" in download.value.path().read_text()
+            with page.expect_download() as receipt:
+                page.get_by_text("Download receipt").click()
+            data = json.loads(receipt.value.path().read_text())
+            assert data["usage"]["calls"] == 0 and data["selected"] == "B"
+            page.click("#exitDesk")
+            page.click("#plugins summary")
+            card = page.locator("#catalog .card").filter(has_text="GitHub")
+            card.get_by_text("Install", exact=True).click()
+            card.get_by_text("Remove", exact=True).wait_for()
+            with closing(
+                Agent(
+                    room["sandbox_id"], "Node", api_key=issued.value.json()["api_key"]
+                )
+            ) as worker:
+                worker.http.post(
+                    "/outbound",
+                    json={
+                        "params": {"repo": "example/demo"},
+                        "reason": "Approval preview",
+                    },
+                ).raise_for_status()
+                page.click("#reloadPlugins")
+                page.get_by_text("approve", exact=True).click()
+                page.get_by_text("cancel", exact=True).click()
+                page.get_by_text("cancelled · ", exact=False).wait_for()
+                assert (
+                    worker.http.get("/outbound").json()["requests"][0]["state"]
+                    == "cancelled"
+                )
             print("Verified a notice with a protected TypeScript reader and six checks")
         finally:
             page.request.post(url + "/admin", data={**room, "action": "close"})

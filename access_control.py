@@ -118,6 +118,10 @@ def issue(db, room, member):
         "delete from reader_jobs where room=%s and (reader=%s or mission in (select id from missions where room=%s and owner=%s))",
         (room, member.name, room, member.name),
     )
+    db.execute(
+        "update outbound_requests set state='cancelled' where room=%s and reviewer=%s and state='approved'",
+        (room, member.name),
+    )
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(
         """insert into member_keys(room,name,digest,expires)
