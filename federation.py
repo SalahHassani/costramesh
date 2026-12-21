@@ -81,6 +81,7 @@ def config():
     port = os.getenv("MESH_PEER_PORT", "")
     if (
         len(key) < 32
+        or len(port) > 5
         or not port.isascii()
         or not port.isdigit()
         or not 1024 <= int(port) <= 65535
@@ -122,7 +123,8 @@ def request_page(query):
                         raise ValueError
                     raw.extend(part)
                 if not hmac.compare_digest(
-                    response.headers.get("X-Mesh-Tag", ""), tag(key, query.nonce, raw)
+                    response.headers.get("X-Mesh-Tag", "").encode(),
+                    tag(key, query.nonce, raw).encode(),
                 ):
                     raise ValueError
                 return Batch.model_validate_json(bytes(raw))
@@ -318,7 +320,11 @@ def routes(access, store, policy):
                 "select 1 from peer_links where room=%s and actor=%s and expires>now()",
                 (room, actor),
             ).fetchone():
-                return {"local": None}
+                try:
+                    config()
+                except HTTPException:
+                    return {"local": None, "enabled": False}
+                return {"local": None, "enabled": True}
             return summary(db, room, actor)
 
     def check(db, room, token):

@@ -27,6 +27,7 @@ jobs:
           .venv/bin/mypy --check-untyped-defs .
           .venv/bin/python -m pytest -q
           .venv/bin/python -m examples.upgrade
+          .venv/bin/python -m examples.federation
       - run: |
           trap 'docker compose logs app' ERR
           docker compose up --build -d

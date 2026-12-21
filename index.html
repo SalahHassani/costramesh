@@ -97,6 +97,17 @@ button.tag{border:0;cursor:pointer}
 #desk .fail{color:#a0390f}
 #desk button{margin:4px 0}
 @media(max-width:620px){#desk .columns{display:flex;flex-direction:column-reverse;gap:0}}
+#peerDesk{width:min(800px,94vw);max-height:90dvh;color:#15253d;overflow-wrap:anywhere}
+#peerDesk h2{margin:0 auto 0 0;font-size:23px}
+#peerDesk button{font-size:14px;padding:9px 14px;margin:6px 0}
+#peerDesk input{margin-bottom:10px;font:14px monospace}
+.peerSummary,.peerWarning{padding:16px;border-radius:12px;margin:12px 0}
+.peerSummary{background:#15253d;color:white}
+.peerWarning{background:#fff1d9;color:#80400c}
+.peerColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#peerError{color:#982f16}
+#peerError:empty{display:none}
+@media(max-width:600px){.peerColumns{grid-template-columns:1fr}}
 </style>
 <header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">M4 · Release review</a></small></header>
 <main>
@@ -120,7 +131,7 @@ button.tag{border:0;cursor:pointer}
 </form>
 <section id="room" hidden>
 <div class="row"><button id="openDesk" hidden>Mission desk</button><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
-<div id="controls" hidden><button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
+<div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
 <h2>Workspace</h2>
@@ -186,6 +197,9 @@ button.tag{border:0;cursor:pointer}
 </form></dialog>
 </section>
 </main>
+<dialog id="peerDesk" aria-labelledby="peerTitle">
+<div class="row"><h2 id="peerTitle">Peer link</h2><button id="exitPeers">Done</button></div>
+<p role="alert" id="peerError"></p><div id="peerContent"></div></dialog>
 <dialog id="desk" aria-labelledby="deskTitle">
 <div class="row"><h2 id="deskTitle">Mission desk</h2><button id="newMission">New mission</button><button id="exitDesk">Close</button></div>
 <label for="historyList">My missions</label><select id="historyList"></select>
@@ -270,6 +284,7 @@ function connect(){
    const canPlan=!protectedRoom||m.role==='coordinator'
    $('status').textContent=(protectedRoom?'Protected · '+m.role+' · ':'Live · ')+nameTag
    $('saveMember').hidden=!protectedRoom||!!owner
+   $('openPeers').hidden=!protectedRoom||!owner||!canPlan
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
    $('body').placeholder=canWrite?'Message the room or @mention an agent':'Read-only observer'
@@ -296,6 +311,7 @@ function connect(){
  s.onclose=e=>{
   if(s!==socket)return
   $('send').disabled=true
+  $('peerDesk').close()
   $('desk').close()
   authorization=''
   if(e.code===1008||e.code===4001){
@@ -400,4 +416,4 @@ function renderBoard(items){
   }
  }
 }
-</script><script src="/workspace.js"></script><script src="/missions.js"></script></html>
+</script><script src="/workspace.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

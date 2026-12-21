@@ -135,6 +135,7 @@ class StorageBackend:
         with self.connect() as db:
             if policy.check("system", "expire", None):
                 db.execute("delete from rooms where expires<=now()")
+                db.execute("delete from peer_links where expires<=now()")
 
 
 store = StorageBackend()
@@ -271,6 +272,11 @@ def readiness():
     except psycopg.Error:
         pass
     raise HTTPException(503, "Storage unavailable")
+
+
+@app.get("/peers.js")
+def peer_script():
+    return FileResponse(Path(__file__).with_name("peers.js"))
 
 
 @app.get("/missions.js")

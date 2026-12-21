@@ -102,6 +102,7 @@
    a.click()
    setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   })))
+  if(s.status==='accepted'&&!s.stale&&protectedRoom&&owner)main.append(button('Share with peer',()=>window.openPeerDesk(s)))
   const controls=box(main,'row')
   controls.append(button('Reload',run(seq=>load(id,seq))))
   if(active)controls.append(s.status==='paused'?action('Resume','resume'):action('Pause','pause'),action('Cancel mission','cancel'))

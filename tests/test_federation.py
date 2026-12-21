@@ -62,6 +62,16 @@ def test_peer_policy_and_replay(client, monkeypatch):
                 headers={"X-Mesh-Tag": signature},
             )
 
+        with monkeypatch.context() as ctx:
+            ctx.setenv("MESH_PEER_SECRET", secrets.token_hex(32))
+            assert pull(remote, "a" * 32).status_code == 403
+        with monkeypatch.context() as ctx:
+            ctx.setattr(
+                server.policy,
+                "check",
+                lambda actor, action, room: action != "peer.manage",
+            )
+            assert pull(remote, "a" * 32).status_code == 403
         assert pull("b" * 32, "a" * 32).status_code == 403
         assert pull(remote, "a" * 32).is_success
         assert pull(remote, "a" * 32).status_code == 409
@@ -122,3 +132,44 @@ def test_peer_policy_and_replay(client, monkeypatch):
             db.execute("update peer_links set expires=now()")
         assert pull(remote, "d" * 32).status_code == 403
         assert command("sync").status_code == 409
+
+
+def test_paginated_withdrawals(client, monkeypatch):
+    room = client.post("/sandboxes", json={"security": "key", "name": "Admin"}).json()
+    with client.websocket_connect("/stream") as ws:
+        h, _ = key_join(ws, room, "Admin", room["api_key"], True)
+        auth = {**h, "X-Owner": room["owner"]}
+        monkeypatch.setenv("MESH_PEER_PORT", "9798")
+        monkeypatch.setenv("MESH_PEER_SECRET", secrets.token_hex(32))
+        client.post("/federation/open", headers=auth).raise_for_status()
+        client.post(
+            "/federation/pair", headers=auth, json={"remote": "b" * 32}
+        ).raise_for_status()
+
+        def sync():
+            return client.post("/federation/sync", headers=auth)
+
+        def request(query):
+            end = min(18, query.after + fed.PAGE)
+            return fed.Batch(
+                end=end,
+                head=18,
+                items=[None] * (end - query.after),
+                withdrawn=list(range(1, end + 1)),
+            )
+
+        monkeypatch.setattr(fed, "request_page", request)
+        first = sync().raise_for_status().json()
+        assert first["received"] == 16 and first["more"]
+        final = sync().raise_for_status().json()
+        assert final["received"] == 18 and not final["more"] and not final["theirs"]
+        assert sync().json() == final
+
+        def close_during_request(query):
+            client.post("/federation/close", headers=auth).raise_for_status()
+            return request(query)
+
+        monkeypatch.setattr(fed, "request_page", close_during_request)
+        assert sync().status_code == 409
+        with server.store.connect() as db:
+            assert db.execute("select count(*) from peer_items").fetchone() == (0,)
