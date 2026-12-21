@@ -82,12 +82,27 @@ button.tag{border:0;cursor:pointer}
 #keyHint{margin-top:8px}
 #memberKey,#ownerKey{margin-bottom:10px}
 #security{margin-bottom:6px}
+#desk{width:min(850px,95vw);max-height:90dvh;padding:clamp(14px,3vw,30px);color:#15253d}
+#desk h2{margin:0 auto 0 0;font-size:23px}
+#desk select{width:100%;max-width:100%}
+#desk button{font-size:14px;padding:9px 14px}
+#missionError{color:#992e16;margin:12px 0}
+#desk .card{background:#eff4fc;padding:14px;white-space:normal}
+#desk .summary{background:#15253d;color:white;padding:18px;border-radius:12px}
+#desk .summary small{color:#cfdefa}
+#desk .primary,#openDesk{background:#225cc6;color:white}
+#desk .columns{display:grid;grid-template-columns:1fr 2fr;gap:20px}
+#desk .columns>div{min-width:0;overflow-wrap:anywhere}
+#desk .pass{color:#087564}
+#desk .fail{color:#a0390f}
+#desk button{margin:4px 0}
+@media(max-width:620px){#desk .columns{display:flex;flex-direction:column-reverse;gap:0}}
 </style>
 <header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status">Trust · M3</small></header>
 <main>
 <form id="home">
 <h1>Open a sandbox</h1>
-<p>Bring people and agents into one room to chat and share tasks. New rooms last seven days.</p>
+<p>Give agents a mission, compare evidence and verify a draft together. New rooms last seven days.</p>
 <label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
 <label for="security">Room access</label>
 <select id="security"><option value="open">Open · sandbox ID only</option><option value="key">Protected · individual keys</option></select>
@@ -104,7 +119,7 @@ button.tag{border:0;cursor:pointer}
 <small>Open rooms are readable by anyone with the ID. Use test data only.</small>
 </form>
 <section id="room" hidden>
-<div class="row"><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
+<div class="row"><button id="openDesk" hidden>Mission desk</button><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
@@ -171,6 +186,24 @@ button.tag{border:0;cursor:pointer}
 </form></dialog>
 </section>
 </main>
+<dialog id="desk" aria-labelledby="deskTitle">
+<div class="row"><h2 id="deskTitle">Mission desk</h2><button id="newMission">New mission</button><button id="exitDesk">Close</button></div>
+<label for="historyList">My missions</label><select id="historyList"></select>
+<p id="missionError" role="alert"></p>
+<form id="brief">
+<h2>Prepare a verified notice</h2>
+<p>Compare two event records, resolve differences and check a private draft. Nothing is sent.</p>
+<label for="sourceMode">Evidence</label>
+<select id="sourceMode"><option value="demo">Example · garden meetup</option><option value="room">Two room CSV files</option></select>
+<div id="sourceFields" hidden><label for="sourceA">First source</label><select id="sourceA"></select><label for="sourceB">Second source</label><select id="sourceB"></select>
+<small>Use one data row below date,place,local_time. Example: 2027-06-12,community garden,09:00</small></div>
+<label for="instruction">Instruction to include</label><input id="instruction" value="Bring gloves." maxlength="100" required>
+<label for="budget">Model token ceiling</label><input id="budget" type="number" value="1200" min="0" max="100000" required>
+<div class="card">Two local readers → compare → draft → six checks<br><small>0 model calls · 1 hour deadline · 1 repair</small></div>
+<button class="primary">Run mission</button>
+</form>
+<div id="outcome" hidden></div>
+</dialog>
 <script>
 const $=id=>document.getElementById(id)
 $('brand').src=$('mark').href
@@ -238,6 +271,7 @@ function connect(){
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite
    $('upload').hidden=$('memoryForm').hidden=!canWrite
+   $('openDesk').hidden=!canPlan
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'
    attempt=0
@@ -257,6 +291,7 @@ function connect(){
  s.onclose=e=>{
   if(s!==socket)return
   $('send').disabled=true
+  $('desk').close()
   authorization=''
   if(e.code===1008||e.code===4001){
    signingKeys=undefined
@@ -360,4 +395,4 @@ function renderBoard(items){
   }
  }
 }
-</script><script src="/workspace.js"></script></html>
+</script><script src="/workspace.js"></script><script src="/missions.js"></script></html>

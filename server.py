@@ -23,6 +23,7 @@ import collaboration
 import grants
 import invitations
 import mission_log
+import missions
 import outbound
 import plugins
 import resources
@@ -177,7 +178,11 @@ def access(authorization, action):
     j = sessions.get(authorization)
     if not j or not auth.accept(j):
         raise HTTPException(401)
-    if action in ("memory.approve", "outbound.review", "vault.manage") and not j.human:
+    if (
+        action
+        in ("memory.approve", "outbound.review", "vault.manage", "mission.manage")
+        and not j.human
+    ):
         raise HTTPException(
             403,
             "A human session must approve facts."
@@ -204,6 +209,7 @@ def access(authorization, action):
             "task.read",
             "plugin.list",
             "outbound.list",
+            "mission.read",
         ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
@@ -216,6 +222,7 @@ def access(authorization, action):
             "task.read",
             "plugin.list",
             "outbound.list",
+            "mission.read",
         ):
             audit.write(db, row[0], j.name, action)
 
@@ -225,7 +232,13 @@ app.include_router(grants.routes(access))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))
 app.include_router(outbound.routes(access, audit, secret_store))
+app.include_router(missions.routes(access, policy))
 app.include_router(collaboration.routes(access, policy, audit))
+
+
+@app.get("/missions.js")
+def mission_script():
+    return FileResponse(Path(__file__).with_name("missions.js"))
 
 
 @app.get("/workspace.js")

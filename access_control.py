@@ -37,6 +37,7 @@ class Revoke(BaseModel):
 
 
 READ = {
+    "mission.read",
     "outbound.list",
     "grant.request",
     "read",
@@ -65,6 +66,7 @@ WORK = {
     "github.lookup",
 }
 MANAGE = {
+    "mission.manage",
     "outbound.review",
     "vault.manage",
     "grant.review",

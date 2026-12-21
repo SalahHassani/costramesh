@@ -4,6 +4,8 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 SCHEMA = """
+update assignments a set powers=array_append(a.powers,'mission.read') from rooms r where a.room=r.id and r.security='key' and not ('mission.read'=any(a.powers));
+update assignments a set powers=array_append(a.powers,'mission.manage') from rooms r where a.room=r.id and r.security='key' and a.role='coordinator' and not ('mission.manage'=any(a.powers));
 create table if not exists missions(
  room bigint references rooms on delete cascade, id text, owner text not null,
  nonce text not null, created timestamptz default now(), deadline timestamptz not null,
