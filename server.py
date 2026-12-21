@@ -340,6 +340,11 @@ def mission_script():
     return FileResponse(Path(__file__).with_name("missions.js"))
 
 
+@app.get("/coding.js")
+def coding_script():
+    return FileResponse("coding.js", media_type="text/javascript")
+
+
 @app.get("/workspace.js")
 def workspace_script():
     return FileResponse("workspace.js", media_type="text/javascript")

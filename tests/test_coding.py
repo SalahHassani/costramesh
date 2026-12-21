@@ -137,6 +137,12 @@ def test_coding_review(client):
         assert command("release", **lease).status_code == 409
         assert not client.get("/coding", headers=h).json()["claims"]
         claim()
+        send(b, "handoff", board(tid), "Admin")
+        assert not client.get("/coding", headers=h).json()["claims"]
+        send(a, "accept", board(tid))
+        assert command(
+            "claim", h, task=tid, revision=board(tid)["revision"], scope=path
+        ).is_success
         send(a, "cancel", board(tid))
         assert not client.get("/coding", headers=h).json()["claims"]
         tid = send(a, "create", value="Next")
