@@ -299,7 +299,7 @@ $('reloadPlugins').onclick=()=>loadPlugins().catch(report)
 $('security').onchange=()=>{
  const locked=$('security').value==='key'
  $('keyHint').hidden=$('keyFields').hidden=!locked
- $('roleField').hidden=locked
+ $('roleField').hidden=$('openHint').hidden=locked
 }
 $('manageKeys').onclick=()=>$('keys').showModal()
 $('exitKeys').onclick=()=>$('keys').close()

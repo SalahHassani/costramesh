@@ -18,7 +18,7 @@ with sync_playwright() as pw:
     a.get_by_text("Copied").wait_for()
     b.fill("#invite", a.evaluate("navigator.clipboard.readText()"))
     b.select_option("#role", "worker")
-    b.click("#join")
+    b.press("#invite", "Enter")
     b.fill("#body", "Hello @Ada")
     b.click("#send")
     a.get_by_text("Hello @Ada").wait_for()
@@ -96,6 +96,7 @@ with sync_playwright() as pw:
         a.screenshot(path="/tmp/m1-room.png")
     for page in [a, b]:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    a.click("#roomSettings")
     a.click('[data-action="close"]')
     b.wait_for_selector("#home")
     browser.close()

@@ -361,6 +361,11 @@ def coding_script():
     return FileResponse("coding.js", media_type="text/javascript")
 
 
+@app.get("/workspace.css")
+def workspace_styles():
+    return FileResponse("workspace.css", media_type="text/css")
+
+
 @app.get("/workspace.js")
 def workspace_script():
     return FileResponse("workspace.js", media_type="text/javascript")

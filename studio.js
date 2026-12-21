@@ -8,6 +8,7 @@
  function action(label,fn){
   return button(label,async e=>{
    const el=e.currentTarget
+   if(el.parentElement===nav)for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===el))
    el.disabled=true
    error.textContent=''
    try{await fn()}catch(err){if(el.isConnected)error.textContent=err.message}

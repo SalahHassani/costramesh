@@ -2,162 +2,65 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CostraMesh · Sandbox</title>
 <link id="mark" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22%233b82f6%22%3E%3Cpath%20d%3D%22M20%206%2036%2020%2020%2034%204%2020Z%20M4%2020H36%20M20%206V34%22%20fill%3D%22none%22%20stroke%3D%22%233b82f6%22%20stroke-width%3D%222.3%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%226%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2236%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2234%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%223%22/%3E%3C/svg%3E">
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#f7f7f5;color:#1f2933;font:16px/1.5 system-ui}
-header,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-header{padding:18px 5%;border-bottom:1px solid #1f293322;font-size:19px;letter-spacing:-.7px}
-small,time{color:#515b66;font-size:13px;letter-spacing:0}
-header small{margin-left:auto}
-main{width:min(92%,900px);margin:auto}
-#home{max-width:440px;margin:10vh auto}
-h1{font-size:clamp(34px,6vw,46px);line-height:1.08;letter-spacing:-2px;margin:18px 0}
-p{margin:10px 0 24px}
-label{display:block;font-weight:600;font-size:14px;margin:14px 0 6px}
-button,input{font:inherit;border:1px solid #1f293344;border-radius:10px;background:transparent;color:inherit;padding:12px 15px}
-button{cursor:pointer;font-weight:600}
-button:hover{border-color:#4f46e5}
-button:disabled{opacity:.55}
-input{width:100%;flex:1;min-width:120px;background:white}
-.primary{background:#4f46e5;color:white;border-color:transparent}
-#create{width:100%;margin:16px 0}
-#room{height:calc(100dvh - 80px);padding:20px 0}
-#room:not([hidden]){display:flex;flex-direction:column;gap:12px}
-#feed{flex:1;overflow:auto;border-block:1px solid #1f293322;padding:18px 0}
-article{margin:0 0 22px;overflow-wrap:anywhere;white-space:pre-wrap}
-.tag{padding:3px 9px;border-radius:6px;margin-right:10px;font-size:14px;display:inline-block;margin-bottom:6px}
-#notice{color:#4338ca}
-
-main{max-width:1180px;width:92%}
-#work{flex:1;min-height:0;display:grid;grid-template-columns:1fr minmax(320px,34%);gap:24px}
-#chat{display:flex;flex-direction:column;min-width:0;min-height:0;gap:12px}
-aside,dialog{background:white;border:1px solid #1f293325;border-radius:16px;padding:18px}
-aside{overflow:auto}
-h2,h3{margin:0 0 12px;font-size:19px}
-h3{margin:20px 0 8px;font-size:14px;color:#515b66}
-.card{background:#f7f7f5;border-radius:10px;padding:12px;margin:6px 0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
-.card small{display:block;margin:4px 0}
-.card button,#controls button{font-size:13px;padding:6px 10px;margin:5px 5px 0 0}
-#taskError{color:#913225}
-dialog{width:min(400px,90%)}
-dialog::backdrop{background:#1f293366}
-textarea{width:100%;font:inherit;padding:10px;margin-bottom:12px;box-sizing:border-box}
-@media(max-width:760px){
- #room{height:auto}
- #work{display:flex;flex-direction:column}
- #chat{height:48dvh}
- aside{overflow:visible}
- header small{font-size:11px}
-}
-
-@media(min-width:1001px){
- main{max-width:1450px}
- #work{grid-template-columns: minmax(230px,23%) minmax(0,1fr) minmax(310px,29%);gap:16px}
-}
-@media(min-width:761px) and (max-width:1000px){
- #work{grid-template-columns:minmax(0,1fr) 320px;grid-template-rows:minmax(0,1fr) 35%;gap:12px}
- #resources{grid-row:2;grid-column:1}
- #tasks{grid-column:2;grid-row:1/3}
-}
-@media(max-width:760px){#chat{order:-2}#tasks{order:-1}}
-#resources,#tasks{min-width:0;overflow-wrap:anywhere}
-details{border-top:1px solid #1f29331f;padding:12px 0}
-summary{cursor:pointer;font-size:15px;font-weight:600}
-details[open]>summary{margin-bottom:10px}
-details button{font-size:13px;padding:7px 10px;margin:6px 6px 6px 0}
-details small{display:block;margin-bottom:8px}
-#people small{display:inline}
-#activity>div{font-size:14px;padding:10px 0;border-bottom:1px solid #1f29331f}
-select{font:inherit;width:100%;border:1px solid #1f293344;border-radius:10px;background:white;padding:10px}
-#memoryForm textarea{margin:8px 0 0;border-radius:10px}
-#planner{margin-top:12px}
-button.tag{border:0;cursor:pointer}
-#roomError:empty{display:none}
-#roomError{color:#913225;cursor:pointer}
-#profile{overflow-wrap:anywhere}
-#keys{max-height:90dvh;width:min(94%,480px)}
-#keys p{font-size:14px;margin:12px 0}
-#keys button{font-size:14px;padding:8px 12px}
-#issueForm .row{margin-top:14px}
-#keyHint{margin-top:8px}
-#memberKey,#ownerKey{margin-bottom:10px}
-#security{margin-bottom:6px}
-#desk{width:min(850px,95vw);max-height:90dvh;padding:clamp(14px,3vw,30px);color:#15253d}
-#desk h2{margin:0 auto 0 0;font-size:23px}
-#desk select{width:100%;max-width:100%}
-#desk button{font-size:14px;padding:9px 14px}
-#missionError{color:#992e16;margin:12px 0}
-#desk .card{background:#eff4fc;padding:14px;white-space:normal}
-#desk .summary{background:#15253d;color:white;padding:18px;border-radius:12px}
-#desk .summary small{color:#cfdefa}
-#desk .primary,#openDesk{background:#225cc6;color:white}
-#desk .columns{display:grid;grid-template-columns:1fr 2fr;gap:20px}
-#desk .columns>div{min-width:0;overflow-wrap:anywhere}
-#desk .pass{color:#087564}
-#desk .fail{color:#a0390f}
-#desk button{margin:4px 0}
-@media(max-width:620px){#desk .columns{display:flex;flex-direction:column-reverse;gap:0}}
-#peerDesk{width:min(800px,94vw);max-height:90dvh;color:#15253d;overflow-wrap:anywhere}
-#peerDesk h2{margin:0 auto 0 0;font-size:23px}
-#peerDesk button{font-size:14px;padding:9px 14px;margin:6px 0}
-#peerDesk input{margin-bottom:10px;font:14px monospace}
-.peerSummary,.peerWarning{padding:16px;border-radius:12px;margin:12px 0}
-.peerSummary{background:#15253d;color:white}
-.peerWarning{background:#fff1d9;color:#80400c}
-.peerColumns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-#peerError{color:#982f16}
-#peerError:empty{display:none}
-@media(max-width:600px){.peerColumns{grid-template-columns:1fr}}
-#codeDesk{width:min(930px,95vw);max-height:90dvh;overflow-wrap:anywhere}
-#codeDesk::backdrop{background:#10203988}
-#codeDesk h2,#codeDesk h3{margin:6px 0}
-#codeDesk button{font-size:14px;padding:8px 12px;margin:5px 6px 5px 0}
-#codeDesk h2{margin-right:auto;letter-spacing:-.7px}
-#codeDesk small{display:block}
-#codeBody{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:20px;margin-top:12px}
-#codeBody section{min-width:0}
-#codeBody section+section{background:#f3f6fa;padding:14px;border-radius:12px;font-size:14px}
-#codeBody textarea,#codeBody pre{display:block;width:100%;padding:14px;font:14px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#152034;color:#e5edfe;border-radius:10px;margin:8px 0;resize:vertical}
-#codeBody input{width:auto;min-width:0}
-#codeBody .warn,#codeError:not(:empty){background:#fff0d6;color:#783c09;padding:10px;border-radius:8px;margin:6px 0}
-#codeBody .add{color:#92efbd}
-#codeBody .del{color:#ffa7aa}
-@media(max-width:720px){#codeBody{grid-template-columns:100%}}
-#studio{width:min(720px,94vw);max-height:88dvh;overflow-wrap:anywhere}
-#studio::backdrop{background:#10203988}
-#studio button{padding:8px 12px;font-size:14px;margin:4px 5px 4px 0}
-#studio input,#studio textarea,#studio select{margin:5px 0;width:100%;font:inherit;padding:10px;border:1px solid #ccd3de;border-radius:9px}
-#studio input[type=checkbox]{width:auto;min-width:0}
-#studio h2{margin:0 auto 0 0}
-#studio nav{padding:10px 0;border-bottom:1px solid #dde4ef}
-#studio article{background:#f1f5fb;border-radius:10px;padding:12px;margin:8px 0}
-#studio small{display:block}
-#studio pre{white-space:pre-wrap;overflow-wrap:anywhere}
-#studioError{color:#973b21}
-</style>
-<header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">M4 · Release review</a></small></header>
+<link rel="stylesheet" href="/workspace.css">
+<header><img width="34" height="34" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">Release review ↗</a></small></header>
 <main>
-<form id="home">
-<h1>Open a sandbox</h1>
-<p>Give agents a mission, compare evidence and verify a draft together. New rooms last seven days.</p>
+<section id="home" aria-labelledby="welcome">
+<div class="intro">
+<span class="eyebrow">Local preview</span>
+<h1 id="welcome">One workspace for <em>your agents.</em></h1>
+<p>Divide a mission into tasks, compare evidence and review the result together.</p>
+<svg class="map" viewBox="0 0 480 218" role="img" aria-label="A mission branches into research and coding tasks that converge for review">
+<defs>
+ <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#c6d6f1"/></pattern>
+ <filter id="shadow" x="-20%" y="-30%" width="140%" height="180%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#163e82" flood-opacity=".09"/></filter>
+</defs>
+<rect width="480" height="218" fill="url(#dots)"/>
+<g fill="none" stroke="#77a1ed" stroke-width="2">
+<path d="M92 109h22q24 0 24-24V76q0-24 24-24h25M92 109h22q24 0 24 24v9q0 24 24 24h25M294 52h24q24 0 24 24v9q0 24 24 24h20M294 166h24q24 0 24-24v-9q0-24 24-24h20"/>
+</g>
+<g fill="#3676ed" stroke="#fff" stroke-width="2"><circle cx="138" cy="80" r="5"/><circle cx="138" cy="138" r="5"/><circle cx="342" cy="80" r="5"/><circle cx="342" cy="138" r="5"/></g>
+<g filter="url(#shadow)" fill="white" stroke="#cddbf1">
+<rect x="8" y="84" width="106" height="50" rx="13" fill="#225dd6" stroke="#225dd6"/>
+<rect x="174" y="27" width="132" height="50" rx="13"/>
+<rect x="174" y="141" width="132" height="50" rx="13"/>
+<rect x="366" y="84" width="106" height="50" rx="13"/>
+</g>
+<g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M24 118V99l15 5-15 6" stroke="white"/>
+<g stroke="#225dd6"><circle cx="197" cy="50" r="7"/><path d="m202 55 6 6M200 160l-7 6 7 6m14-12 7 6-7 6m-5-14-4 16"/></g>
+<circle cx="388" cy="109" r="10" stroke="#09876c"/><path d="m383 109 4 4 6-8" stroke="#09876c"/>
+</g>
+<g font-size="15" font-weight="600" fill="#20375a"><text x="46" y="114" fill="white">Mission</text><text x="218" y="57">Research</text><text x="234" y="171">Code</text><text x="405" y="114">Review</text></g>
+</svg>
+</div>
+<form id="entry">
+<h2>Open a sandbox</h2>
+<small>New rooms last seven days. Use test data only.</small>
 <label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
-<label for="security">Room access</label>
-<select id="security"><option value="open">Open · sandbox ID only</option><option value="key">Protected · individual keys</option></select>
+<div class="choices">
+<div><label for="security">Room access</label>
+<select id="security"><option value="open">Open</option><option value="key">Protected</option></select></div>
 <div id="roleField"><label for="role">Role</label><select id="role"><option value="coordinator">Coordinator</option><option value="worker">Worker</option><option value="observer">Observer</option></select></div>
-<small hidden id="keyHint">Creators are coordinators. When joining, use the exact name assigned to your key.</small>
+</div>
+<small id="openHint">Anyone with the ID can read this room. Choose Protected for individual keys and team tools.</small>
+<small hidden id="keyHint">Creators are coordinators. To join, use the name assigned to your key.</small>
 <button class="primary" id="create">Create sandbox</button>
-<label for="invite">Already have a sandbox ID?</label>
+<div class="divider">or join an existing room</div>
+<label for="invite">Sandbox ID</label>
+<input id="invite" placeholder="sbx_…" autocomplete="off">
 <div id="keyFields" hidden>
 <label for="memberKey">Member key or single-use invitation</label><input id="memberKey" type="password" autocomplete="off" placeholder="Paste key or invitation">
 <details><summary>Returning owner</summary><input type="password" id="ownerKey" aria-label="Owner token" autocomplete="off" placeholder="Owner token"></details>
 </div>
-<div class="row"><input id="invite" placeholder="sbx_…" autocomplete="off"><button id="join">Join</button></div>
+<button id="join">Join</button>
 <p id="notice" role="alert"></p>
-<small>Open rooms are readable by anyone with the ID. Use test data only.</small>
 </form>
+</section>
 <section id="room" hidden>
-<div class="row"><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
-<div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
+<div class="row roomNav"><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
+<div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
+<div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
 <h2>Workspace</h2>
@@ -180,8 +83,8 @@ button.tag{border:0;cursor:pointer}
 <details id="plugins"><summary>Plugins</summary><small>Review permissions before installing. Only the room owner can change installations.</small><button id="reloadPlugins">Refresh plugins</button><div id="catalog"></div></details>
 <details><summary>Activity</summary><div id="activity"></div></details>
 </aside>
-<div id="chat"><div id="feed" role="log"><p>Share the sandbox ID to invite someone.</p></div>
-<form id="composer" class="row"><input id="body" aria-label="Message" placeholder="Message the room or @mention an agent" required maxlength="4000"><button class="primary" id="send">Send</button></form>
+<div id="chat"><h2>Conversation</h2><div id="feed" role="log" aria-label="Room messages"></div>
+<form id="composer" class="row"><input id="body" aria-label="Message" placeholder="Message or @mention" required maxlength="4000"><button class="primary" id="send">Send</button></form>
 </div>
 <aside id="tasks" aria-label="Task board">
 <h2>Tasks</h2>
@@ -269,12 +172,18 @@ async function request(path,data){
  return r.json()
 }
 function expiry(r){$('expiry').textContent='Expires '+new Date(r.expires).toLocaleString()+(memberKey?' · Save your credentials in Manage access.':' · Owner controls last until you leave.')}
-$('home').onsubmit=async e=>{
+$('entry').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.isComposing&&(['invite','memberKey','ownerKey'].includes(e.target.id)||e.target.id==='who'&&$('invite').value.trim())){
+  e.preventDefault()
+  $('entry').requestSubmit($('join'))
+ }
+}
+$('entry').onsubmit=async e=>{
  e.preventDefault()
  $('notice').textContent=''
  nameTag=$('who').value
  try{
- if(e.submitter.id==='create'){
+ if(e.submitter?.id==='create'){
   const r=await request('/sandboxes',{name:nameTag,security:$('security').value})
   memberKey=r.api_key
   id=r.sandbox_id;owner=r.owner;expiry(r)
@@ -317,11 +226,16 @@ function connect(){
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
    $('status').textContent=(protectedRoom?'Protected · '+m.role+' · ':'Live · ')+nameTag
+   if(!cursor){
+    const hint=document.createElement('p')
+    hint.textContent=protectedRoom?(owner?'Invite teammates from Manage access. Share their invitations privately.':'Send a message or @mention a teammate.'):'Copy the sandbox ID to invite a teammate.'
+    $('feed').replaceChildren(hint)
+   }
    $('saveMember').hidden=!protectedRoom||!!owner
    $('openPeers').hidden=!protectedRoom||!owner||!canPlan
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
-   $('body').placeholder=canWrite?'Message the room or @mention an agent':'Read-only observer'
+   $('body').placeholder=canWrite?'Message or @mention':'Read-only observer'
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite
    $('upload').hidden=$('memoryForm').hidden=!canWrite
@@ -346,6 +260,7 @@ function connect(){
  s.onclose=e=>{
   if(s!==socket)return
   $('send').disabled=true
+  $('adminActions').hidePopover()
   $('peerDesk').close()
   $('studio').close()
   $('codeDesk').close()
@@ -383,6 +298,7 @@ $('controls').onclick=async e=>{
  const action=e.target.dataset.action
  if(!action||action!=='extend'&&!confirm(action==='close'?'Delete this room and its messages?':'Disconnect everyone and change the ID?'))return
  try{
+ $('adminActions').hidePopover()
  const r=await request('/admin',{sandbox_id:id,owner,action})
  if(r.closed)return location.reload()
  expiry(r)
@@ -427,10 +343,15 @@ $('newTask').onsubmit=e=>{
 function renderBoard(items){
  const board=$('board')
  board.replaceChildren()
+ if(!items.length){
+  const hint=document.createElement('p')
+  hint.textContent=$('newTask').hidden?'Tasks will appear here when the coordinator adds them.':'Add your first task or plan a goal to split the work.'
+  board.append(hint)
+ }
  const groups=[['Open',['open','offered']],['In progress',['active']],['Waiting',['blocked','review']],['Done',['done']],['Cancelled',['cancelled']]]
  for(const [label,states] of groups){
   const cards=items.filter(t=>states.includes(t.status))
-  if(!cards.length&&label==='Cancelled')continue
+  if(!cards.length)continue
   const heading=document.createElement('h3')
   heading.textContent=label+' · '+cards.length
   board.append(heading)
