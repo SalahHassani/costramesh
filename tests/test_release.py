@@ -8,6 +8,7 @@ import server
 
 
 def test_upgrade_rollback_and_forward_guard(client):
+    assert "Release review" in client.get("/release").text
     assert client.get("/ready").json() == {"ready": True, "schema": 2}
     room = client.post("/sandboxes").json()
     with server.store.connect() as db:

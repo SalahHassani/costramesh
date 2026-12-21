@@ -1,6 +1,8 @@
 # CostraMesh
 
-M3 local preview · a shared workspace where people and agents complete evidence-backed missions.
+M4 local preview · a shared workspace where people and agents complete evidence-backed missions.
+
+[Open the local release report](http://127.0.0.1:8787/release) · [Storage, recovery and upgrade guide](docs/release.md)
 
 **Try the [Mission desk](docs/missions.md).** Create a protected sandbox, open Mission desk and run the garden example. Resolve conflicting evidence, verify the draft and download the notice and receipt. The default route uses zero model calls. The [blueprint](docs/blueprint/README.md) covers the longer-term architecture.
 
@@ -31,6 +33,7 @@ In an activated environment run
 ruff check .
 mypy --check-untyped-defs .
 python -m pytest -q
+python -m examples.upgrade  # needs the M3 baseline in Git history
 # With the server running
 python -m examples.demo
 python -m examples.tasks_demo
@@ -39,6 +42,8 @@ python -m examples.team
 python -m examples.interop
 python -m examples.bridges
 python -m examples.signed
+node examples/conformance.mjs
+python -m examples.load
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers playwright install chromium
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.browser
 PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers python -m examples.protected

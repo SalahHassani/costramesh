@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M4 local release review
+
+- Added schema revision checks, reversible indexes and a [live readiness indicator](http://127.0.0.1:8787/release).
+- Added embedded backup verification, recovery quarantine, replay and upgrade drills, versioned protocol fixtures and local load checks.
+- Recorded the [compatibility matrix, measurements and remaining release gates](docs/release.md).
+
 ### Mission desk · M0–M3
 
 - Added room-scoped replay, usage holds, a two-source notice workflow, explicit decisions, six checks and downloadable receipts.

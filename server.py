@@ -243,6 +243,11 @@ app.include_router(missions.routes(access, policy))
 app.include_router(collaboration.routes(access, policy, audit))
 
 
+@app.get("/release")
+def release_report():
+    return FileResponse(Path(__file__).with_name("release.html"))
+
+
 @app.get("/ready")
 def readiness():
     try:

@@ -19,6 +19,12 @@ def demo():
         page.on("pageerror", lambda e: print(e))
         page.on("dialog", lambda dialog: dialog.accept())
         page.goto(url)
+        page.click('a[href="/release"]')
+        page.locator("#ready.ok").wait_for()
+        for width in (375, 1280):
+            page.set_viewport_size({"width": width, "height": 800})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.click('a[href="/"]')
         page.fill("#who", "Alex")
         page.select_option("#security", "key")
         with page.expect_response(url + "/sandboxes") as created:
