@@ -56,6 +56,7 @@ WORK = {
     "task.claim",
     "task.accept",
     "task.decline",
+    "task.progress",
     "task.submit",
     "task.block",
     "task.resume",

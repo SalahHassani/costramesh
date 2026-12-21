@@ -39,7 +39,7 @@ def actions(t, name):
     if status == "offered" and worker:
         result.extend(["accept", "decline"])
     if status == "active" and worker:
-        result.extend(["submit", "block", "handoff"])
+        result.extend(["submit", "block", "handoff", "progress"])
     if status == "blocked" and worker:
         result.extend(["resume", "handoff"])
     if status == "review" and owner:
@@ -88,20 +88,37 @@ def apply(db, room, name, cmd):
             if (
                 value == name
                 or not db.execute(
-                    "select 1 from task_recipients where room=%s and name=%s", (room, value)
+                    "select 1 from task_recipients where room=%s and name=%s",
+                    (room, value),
                 ).fetchone()
             ):
-                raise ValueError("Choose another participant with active access to work on tasks.")
+                raise ValueError(
+                    "Choose another participant with active access to work on tasks."
+                )
             t["assignee"] = value
         elif action == "claim":
             t["assignee"] = name
         elif action == "decline":
             t["assignee"] = None
+        elif action == "progress":
+            percent, sep, partial = value.partition(" ")
+            if (
+                not percent.isascii()
+                or not percent.isdigit()
+                or len(percent) > 2
+                or not sep
+                or not partial.strip()
+            ):
+                raise ValueError("Enter 0–99 followed by a space and a partial result.")
+            if int(percent) < t.get("progress", 0):
+                raise ValueError("Progress cannot decrease within an attempt.")
+            t.update(progress=int(percent), partial=partial.strip())
         elif action in ("block", "revise", "submit"):
             if not value:
                 raise ValueError("Include a result or explanation.")
             t["result" if action == "submit" else "note"] = value
         t["status"] = {
+            "progress": "active",
             "offer": "offered",
             "handoff": "offered",
             "claim": "active",
@@ -116,6 +133,9 @@ def apply(db, room, name, cmd):
         }[action]
         if action in ("resume", "submit"):
             t["note"] = ""
+        if action in ("revise", "handoff", "decline", "submit", "cancel"):
+            t.pop("progress", None)
+            t.pop("partial", None)
         t["revision"] += 1
         db.execute(
             "update tasks set body=%s,updated=now() where room=%s and id=%s",
@@ -123,6 +143,10 @@ def apply(db, room, name, cmd):
         )
     db.execute(
         "insert into task_requests values(%s,%s,%s,%s)", (room, name, cmd.key, tid)
+    )
+    db.execute(
+        "insert into task_events(room,task_id,actor,action,body) values(%s,%s,%s,%s,%s)",
+        (room, tid, name, action, Jsonb(t)),
     )
     return tid, True
 

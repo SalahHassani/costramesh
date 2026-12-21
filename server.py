@@ -30,6 +30,7 @@ import plugins
 import resources
 import schema
 import signing
+import task_stream
 import tasks
 import vault
 
@@ -123,6 +124,7 @@ class StorageBackend:
             db.execute(mission_log.SCHEMA)
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
+            db.execute(task_stream.SCHEMA)
             db.execute(resources.SCHEMA)
             db.execute(grants.SCHEMA)
             db.execute(plugins.SCHEMA)
@@ -244,6 +246,10 @@ def access(authorization, action):
             "peer.read",
         ):
             audit.write(db, row[0], j.name, action)
+    if action == "plan":
+        from anyio import from_thread
+
+        from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
 app.include_router(invitations.routes(access, store, auth, policy, audit))
@@ -408,6 +414,9 @@ def messages(db, room, cursor):
         }
         for i, name, body, sent, human, nonce, signer, signature in rows
     ]
+
+
+app.include_router(task_stream.routes(access, sessions, messages))
 
 
 @app.get("/messages")
@@ -584,6 +593,8 @@ async def stream(ws: WebSocket):
                 response, previous, actor, board, rows = await asyncio.to_thread(
                     exchange, db, j, cursor, post, joining, previous
                 )
+                if post is not None:
+                    task_stream.notify(j.sandbox_id)
                 if joining:
                     sessions[session] = j
                     await ws.send_json(

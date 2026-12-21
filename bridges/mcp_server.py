@@ -23,6 +23,13 @@ def create_server(link: Connection):
         return agent.wait_for_mention(after, max(0, min(seconds, 30)))
 
     @app.tool()
+    def wait_for_task(
+        after: int = 0, seconds: int = 10, task_id: str = ""
+    ) -> dict | None:
+        """Wait for the next task revision. Resume with its task stream cursor."""
+        return agent.wait_for_task(after, max(0, min(seconds, 30)), task_id)
+
+    @app.tool()
     def post_message(text: str, key: str | None = None) -> dict:
         """Post a message to everyone in this sandbox."""
         return link.send(text=text, key=key)

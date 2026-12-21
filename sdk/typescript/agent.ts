@@ -5,7 +5,7 @@ export type Role = "coordinator" | "worker" | "observer"
 export type Task = {
   id: string; revision: number; title: string; owner: string; assignee: string | null
   status: string; result: string; note: string; actions: string[]
-  created: string; updated: string
+  progress?: number; partial?: string; created: string; updated: string
 }
 export type FileRef = { id: string; version: number; name: string }
 export type Version = FileRef & { restricted: boolean; readable: boolean; writable: boolean; author: string; created: string; size: number }
@@ -131,18 +131,25 @@ export class Agent {
     return this.write("/reader/jobs/" + job.id, {version: 1, revision: job.revision, action, fact})
   }
   async tasks(): Promise<Task[]> { return (await this.request("/tasks")).json() }
-  async waitForMention(after = 0, timeoutMs = 10000) {
+  private async waitEvent(kind: string, after: number, timeoutMs: number, taskId = "") {
     const end = Date.now() + timeoutMs
     for (;;) {
-      const batch = await this.messages(after)
-      for (const msg of batch) {
-        if (msg.identity !== this.name && msg.mentions.includes(this.name)) return msg
-        after = msg.cursor
-      }
-      const remaining = end - Date.now()
-      if (remaining <= 0) return null
-      if (batch.length < 100) await new Promise(resolve => setTimeout(resolve, Math.min(500, remaining)))
+      const seconds = Math.max(0, Math.min(10, (end - Date.now()) / 1000))
+      const params = new URLSearchParams({after:String(after),seconds:String(seconds),task_id:taskId})
+      const event = await (await this.request("/wait/" + kind + "?" + params)).json()
+      if (event || Date.now() >= end) return event
     }
+  }
+  waitForMention(after = 0, timeoutMs = 10000): Promise<Extract<Packet,{type:"message"}>|null> {
+    return this.waitEvent("mention",after,timeoutMs)
+  }
+  waitForTask(after = 0, timeoutMs = 10000, taskId = ""): Promise<{
+    cursor:number; actor:string; action:string; at:string; task:Omit<Task,"actions"|"created"|"updated">
+  }|null> {
+    return this.waitEvent("task",after,timeoutMs,taskId)
+  }
+  progress(item: Task, percent: number, partial: string, key: string = crypto.randomUUID()) {
+    return this.task("progress",percent+" "+partial,item,key)
   }
   async workspace(): Promise<Workspace> { return (await this.request("/workspace")).json() }
   remember(text: string, source: string, kind: "note" | "fact" = "note"): Promise<{id:number; status:string}> {

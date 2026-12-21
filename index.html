@@ -352,8 +352,8 @@ $('controls').onclick=async e=>{
  if(action==='rotate'){id=r.sandbox_id;socket.close();connect()}
  }catch(err){alert(err.message)}
 }
-const labels={offer:'Offer',claim:'Claim',accept:'Accept',decline:'Decline',handoff:'Hand off',submit:'Submit',approve:'Approve',revise:'Request changes',cancel:'Cancel',block:'Mark blocked',resume:'Resume'}
-const prompts={offer:'Offer to',handoff:'Hand off to',submit:'Result',block:'What is blocking progress?',revise:'Requested changes'}
+const labels={progress:'Update progress',offer:'Offer',claim:'Claim',accept:'Accept',decline:'Decline',handoff:'Hand off',submit:'Submit',approve:'Approve',revise:'Request changes',cancel:'Cancel',block:'Mark blocked',resume:'Resume'}
+const prompts={progress:'Percentage and partial result (e.g. 40 First draft ready)',offer:'Offer to',handoff:'Hand off to',submit:'Result',block:'What is blocking progress?',revise:'Requested changes'}
 let selected=null
 function taskCommand(action,item,value=''){
  if(socket.readyState!==1){$('taskError').textContent='Reconnect before editing tasks.';return}
@@ -403,6 +403,12 @@ function renderBoard(items){
    }
    line('strong',item.title)
    line('small','By '+item.owner+(item.assignee?' → '+item.assignee:'')+' · '+(item.status==='review'?'Needs review':item.status))
+   if(item.partial){
+    const meter=document.createElement('progress')
+    meter.max=100;meter.value=item.progress;meter.setAttribute('aria-label','Task progress')
+    card.append(meter)
+    line('div',item.progress+'% · '+item.partial)
+   }
    if(item.result)line('div','Result · '+item.result)
    if(item.note)line('div',item.note)
    item.actions.forEach((action,i)=>{

@@ -1,7 +1,7 @@
 import json
 import re
 from base64 import b64encode
-from time import monotonic, sleep
+from time import monotonic
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -111,19 +111,34 @@ class Agent:
     def tasks(self) -> list[dict]:
         return self.http.get("/tasks").raise_for_status().json()
 
-    def wait_for_mention(self, after: int = 0, timeout: float = 10) -> dict | None:
+    def _wait(self, kind, after, timeout, task_id=""):
         deadline = monotonic() + timeout
         while True:
-            batch = self.messages(after)
-            for msg in batch:
-                if self.name in msg["mentions"] and msg["identity"] != self.name:
-                    return msg
-                after = msg["cursor"]
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                return None
-            if len(batch) < 100:
-                sleep(min(remaining, 0.5))
+            seconds = max(0, min(25, deadline - monotonic()))
+            event = (
+                self.http.get(
+                    "/wait/" + kind,
+                    params={"after": after, "seconds": seconds, "task_id": task_id},
+                    timeout=seconds + 5,
+                )
+                .raise_for_status()
+                .json()
+            )
+            if event is not None or monotonic() >= deadline:
+                return event
+
+    def wait_for_mention(self, after: int = 0, timeout: float = 10) -> dict | None:
+        return self._wait("mention", after, timeout)
+
+    def wait_for_task(
+        self, after: int = 0, timeout: float = 10, task_id: str = ""
+    ) -> dict | None:
+        return self._wait("task", after, timeout, task_id)
+
+    def progress(
+        self, item: dict, percent: int, partial: str, key: str | None = None
+    ) -> str:
+        return self.task("progress", f"{percent} {partial}", item, key)
 
     def workspace(self) -> dict:
         return self.http.get("/workspace").raise_for_status().json()
