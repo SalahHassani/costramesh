@@ -2,6 +2,7 @@ import { generateKeyPairSync, sign, type KeyObject } from "node:crypto"
 export type ReaderJob = { id: string; version: 1; task: "B"; revision: number; deadline: string }
 export type ReaderPacket = ReaderJob & { csv: string; model_tokens: 0; ref: FileRef }
 export type Role = "coordinator" | "worker" | "observer"
+export type CodeClaim = {task:string; lease:string; scope:string; actor:string; candidate:string|null; started:number; expires:string}
 export type Task = {
   id: string; revision: number; title: string; owner: string; assignee: string | null
   status: string; result: string; note: string; actions: string[]
@@ -131,6 +132,20 @@ export class Agent {
     return this.write("/reader/jobs/" + job.id, {version: 1, revision: job.revision, action, fact})
   }
   async tasks(): Promise<Task[]> { return (await this.request("/tasks")).json() }
+  async coding() { return (await this.request("/coding")).json() }
+  async claimCode(item: Task, scope: string): Promise<CodeClaim> {
+    return this.write("/coding/claim", {task:item.id, revision:item.revision, scope})
+  }
+  async releaseCode({task, lease}: CodeClaim) {
+    return this.write("/coding/release", {task, lease})
+  }
+  async stageCode({task, lease, candidate}: CodeClaim, path:string, text:string, head:number, reconcile=false) {
+    return this.write("/coding/stage", {task, lease, previous:candidate, path, text, head, reconcile})
+  }
+  async codeChange(id:string) {
+    if(!/^[a-f0-9]{32}$/.test(id)) throw Error("Invalid change ID")
+    return (await this.request("/coding/changes/" + id)).json()
+  }
   async subscribeWake(): Promise<string> { return (await this.write("/wake",{})).channel }
   async unsubscribeWake() { await this.request("/wake",{method:"DELETE"}) }
   private async waitEvent(kind: string, after: number, timeoutMs: number, taskId = "") {

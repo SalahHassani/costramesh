@@ -111,6 +111,36 @@ class Agent:
     def tasks(self) -> list[dict]:
         return self.http.get("/tasks").raise_for_status().json()
 
+    def coding(self) -> dict:
+        return self.http.get("/coding").raise_for_status().json()
+
+    def claim_code(self, item: dict, scope: str) -> dict:
+        data = {"task": item["id"], "revision": item["revision"], "scope": scope}
+        return self.http.post("/coding/claim", json=data).raise_for_status().json()
+
+    def release_code(self, claim: dict):
+        data = {"task": claim["task"], "lease": claim["lease"]}
+        self.http.post("/coding/release", json=data).raise_for_status()
+
+    def stage_code(
+        self, claim: dict, path: str, text: str, head: int, *, reconcile: bool = False
+    ) -> dict:
+        data = {
+            "task": claim["task"],
+            "lease": claim["lease"],
+            "previous": claim["candidate"],
+            "path": path,
+            "text": text,
+            "head": head,
+            "reconcile": reconcile,
+        }
+        return self.http.post("/coding/stage", json=data).raise_for_status().json()
+
+    def code_change(self, cid: str) -> dict:
+        if not re.fullmatch("[a-f0-9]{32}", cid):
+            raise ValueError("Invalid change ID")
+        return self.http.get("/coding/changes/" + cid).raise_for_status().json()
+
     def subscribe_wake(self) -> str:
         return self.http.post("/wake").raise_for_status().json()["channel"]
 
