@@ -1,3 +1,6 @@
+import json
+import random
+
 import pytest
 
 import schema
@@ -27,3 +30,109 @@ def test_upgrade_rollback_and_forward_guard(client):
         server.store.setup(server.store.url)
     with server.store.connect() as db:
         assert db.execute("select revision from mesh_schema").fetchone() == (99,)
+
+
+def test_recovery(client, tmp_path):
+    import time
+
+    from test_room import key_join
+
+    import recovery
+
+    room = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    archive = tmp_path / "archive"
+    target = tmp_path / "restored"
+    with (
+        client.websocket_connect("/stream") as ws,
+        client.websocket_connect("/stream") as worker,
+    ):
+        h, _ = key_join(ws, room, "Alex", room["api_key"], True)
+        auth = {**h, "X-Owner": room["owner"]}
+        token = client.post("/keys", headers=auth, json={"name": "Reader"}).json()[
+            "api_key"
+        ]
+        reader, _ = key_join(worker, room, "Reader", token)
+        s = (
+            client.post(
+                "/missions",
+                headers=h,
+                json={"key": "job", "reader": "Reader", "strict": False},
+            )
+            .raise_for_status()
+            .json()
+        )
+        path = "/reader/jobs/" + s["id"]
+        packet = (
+            client.post(
+                path,
+                headers=reader,
+                json={"version": 1, "revision": s["revision"], "action": "accept"},
+            )
+            .raise_for_status()
+            .json()
+        )
+        client.post(
+            "/files",
+            headers={**h, "X-Filename": "sample.bin"},
+            content=random.Random(42).randbytes(1048576),
+        ).raise_for_status()
+        with server.store.connect() as db:
+            db.execute(
+                "insert into messages(room,name,body,nonce) select id,'Alex','demo','1' from rooms"
+            )
+            db.execute("insert into installations select id,'github',1 from rooms")
+            db.execute(
+                "insert into outbound_requests(id,room,plugin,applicant,state) select 'demo',id,'github','Reader','approved' from rooms"
+            )
+        before = recovery.backup(server.store.url, archive)
+        assert before["messages"] == before["versions"] == before["missions"] == 1
+        assert before["bytes"] == 1048576
+        client.post(
+            "/missions/" + s["id"],
+            headers=h,
+            json={"action": "cancel", "revision": packet["revision"]},
+        ).raise_for_status()
+        assert (
+            client.post(
+                path,
+                headers=reader,
+                json={"version": 1, "revision": packet["revision"], "action": "return"},
+            ).status_code
+            == 404
+        )
+    start = time.monotonic()
+    report = recovery.restore(archive, target)
+    elapsed = time.monotonic() - start
+    print(
+        f"Restore {elapsed:.3f}s, archive {(archive / 'database.dump').stat().st_size} bytes"
+    )
+    assert report == {"verified": before, "cancelled_jobs": 1}
+    with recovery.local(target) as url:
+        restored = server.StorageBackend()
+        restored.setup(url)
+        with restored.connect() as db:
+            assert db.execute("select state from outbound_requests").fetchone() == (
+                "cancelled",
+            )
+            assert not db.execute("select * from reader_jobs").fetchall()
+            assert db.execute(
+                "select kind from mission_events order by revision desc limit 1"
+            ).fetchone() == ("mission.cancelled",)
+    with pytest.raises(FileExistsError):
+        recovery.restore(archive, target)
+    manifest = archive / "manifest.json"
+    data = json.loads(manifest.read_text())
+    data["inventory"]["messages"] += 1
+    manifest.write_text(json.dumps(data))
+    failed = tmp_path / "failed"
+    with pytest.raises(ValueError, match="differs"):
+        recovery.restore(archive, failed)
+    with (
+        recovery.local(failed) as url,
+        pytest.raises(RuntimeError, match="Incomplete restore"),
+    ):
+        server.StorageBackend().setup(url)
+    with (archive / "database.dump").open("ab") as f:
+        f.write(b"damaged")
+    with pytest.raises(ValueError, match="integrity"):
+        recovery.restore(archive, tmp_path / "another")

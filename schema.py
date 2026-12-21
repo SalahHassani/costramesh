@@ -5,6 +5,8 @@ VERSION = 2
 
 def begin(db):
     db.execute("select pg_advisory_xact_lock(17680524)")
+    if db.execute("select to_regclass('mesh_restore_pending')").fetchone()[0]:
+        raise RuntimeError("Incomplete restore. Keep this database offline.")
     db.execute("""create table if not exists mesh_schema(
         singleton boolean primary key default true check(singleton),
         revision integer not null check(revision>0))""")
