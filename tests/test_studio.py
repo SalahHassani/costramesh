@@ -1,7 +1,6 @@
 from contextlib import ExitStack
 
 import pytest
-
 from test_room import key_join
 
 
@@ -49,3 +48,38 @@ def test_directory(client, team):
     client.put(path, headers=worker, json=data).raise_for_status()
     client.post("/keys/revoke", headers=owner, json={"name": "Ada"}).raise_for_status()
     assert client.get(path, headers=owner).json() == []
+
+
+def test_private_topic(client, team):
+    _, owner, worker, observer, other = team
+    path = "/studio/circles"
+
+    def create():
+        return (
+            path
+            + "/"
+            + client.post(path, headers=owner, json={"topic": "QA", "members": ["Ada"]})
+            .raise_for_status()
+            .json()["id"]
+        )
+
+    url = create()
+    envelope = {"nonce": "ab" * 12, "ciphertext": "ff" * 32}
+    first = client.post(url, headers=worker, json=envelope).raise_for_status().json()
+    assert client.post(url, headers=worker, json=envelope).json() == first
+    assert client.post(url, headers=owner, json=envelope).status_code == 409
+    assert len(client.get(url, headers=owner).json()) == 1
+    assert (
+        client.get(url, headers=owner, params={"after": first["cursor"]}).json() == []
+    )
+    assert client.get(url, headers=other).status_code == 404
+    assert client.get(url, headers=observer).status_code == 403
+    assert client.delete(url, headers=worker).status_code == 403
+    client.delete(url, headers=owner).raise_for_status()
+    assert client.get(url, headers=worker).status_code == 404
+    url = create()
+    client.post("/keys", headers=owner, json={"name": "Ada"}).raise_for_status()
+    assert client.get(url, headers=owner).status_code == 404
+    url = create()
+    client.post("/keys/revoke", headers=owner, json={"name": "Ada"}).raise_for_status()
+    assert client.get(url, headers=owner).status_code == 404

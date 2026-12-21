@@ -124,9 +124,73 @@
   picker.onchange=()=>{version++;summary.replaceChildren();view.replaceChildren()}
   await replay()
  }
+ const secrets=new Map()
+ const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+ const bytes=s=>new Uint8Array(s.match(/../g).map(pair=>parseInt(pair,16)))
+ async function topics(){
+  const ticket=start('Private topics')
+  const rows=await request('circles')
+  if(ticket!==generation)return
+  panel.append(element('p','Preview for synthetic data. Names, topics, times and sizes are visible to the server. Share each new key privately outside CostraMesh. Closing Team tools clears your keys.'))
+  for(const g of rows){
+   const path='circles/'+g.id
+   const row=element('article',''),key=field('Topic key'),message=field('Private message','textarea')
+   const feed=element('div',''),encoder=new TextEncoder()
+   key.type='password'
+   key.autocomplete='off'
+   key.value=secrets.get(g.id)||''
+   let after=0
+   function params(sender,iv){
+    return {name:'AES-GCM',iv,additionalData:encoder.encode(JSON.stringify(['CostraMesh/topics/1',signingScope,g.id,g.topic,g.members,sender]))}
+   }
+   async function loadKey(){
+    if(!new RegExp('^'+g.id+'[.][0-9a-f]{64}$').test(key.value))throw Error('Use the key for this topic.')
+    return crypto.subtle.importKey('raw',bytes(key.value.split('.')[1]),'AES-GCM',false,['encrypt','decrypt'])
+   }
+   async function read(){
+    const secret=await loadKey(),cursor=after
+    const entries=await request(path+'?after='+cursor)
+    for(const entry of entries){
+     if(entry.cursor<=after)continue
+     const raw=await crypto.subtle.decrypt(params(entry.sender,bytes(entry.nonce)),secret,bytes(entry.ciphertext))
+     if(entry.cursor<=after)continue
+     feed.append(element('div',entry.sender+' · '+new TextDecoder().decode(raw)))
+     after=entry.cursor
+    }
+    if(ticket===generation)secrets.set(g.id,key.value)
+   }
+   row.append(element('strong',g.topic),element('small',g.members.join(', ')+' · Expires '+new Date(g.expires).toLocaleString()),key,
+    action('Copy topic key',async()=>{await loadKey();await navigator.clipboard.writeText(key.value)}),
+    action('Read next 100',read),feed,message,action('Send encrypted',async()=>{
+     const raw=encoder.encode(message.value)
+     if(!raw.length||raw.length>4096)throw Error('Enter 1–4096 bytes.')
+     const iv=crypto.getRandomValues(new Uint8Array(12))
+     const data=await crypto.subtle.encrypt(params(nameTag,iv),await loadKey(),raw)
+     if(ticket!==generation)return
+     await request(path,'POST',{nonce:hex(iv),ciphertext:hex(data)})
+     message.value=''
+     await read()
+    }))
+   if(g.owner===nameTag)row.append(action('Retire topic',async()=>{
+    if(!confirm('Delete this topic and its stored messages for all members?'))return
+    await request(path,'DELETE')
+    secrets.delete(g.id)
+    if(ticket===generation)await topics()
+   }))
+   panel.append(row)
+  }
+  const name=field('Topic name'),people=field('Other member names, separated by commas')
+  panel.append(element('h3','New group'),name,people,action('Create private topic',async()=>{
+   const key=hex(crypto.getRandomValues(new Uint8Array(32)))
+   const g=await request('circles','POST',{topic:name.value,members:people.value.split(',').map(s=>s.trim())})
+   if(ticket!==generation)return
+   secrets.set(g.id,g.id+'.'+key)
+   await topics()
+  }))
+ }
  const nav=$('studioNav')
- nav.append(action('Directory',directory),action('Timeline',traces))
+ nav.append(action('Directory',directory),action('Timeline',traces),action('Private topics',topics))
  $('openStudio').onclick=()=>{desk.showModal();nav.firstChild.click()}
  $('exitStudio').onclick=()=>desk.close()
- desk.onclose=()=>{generation++;panel.replaceChildren();error.textContent=''}
+ desk.onclose=()=>{secrets.clear();generation++;panel.replaceChildren();error.textContent=''}
 })()

@@ -20,6 +20,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
+import circles
 import coding
 import collaboration
 import federation
@@ -162,6 +163,7 @@ class StorageBackend:
             db.execute(tasks.SCHEMA)
             db.execute(coding.SCHEMA)
             db.execute(studio.SCHEMA)
+            db.execute(circles.SCHEMA)
             db.execute(task_stream.SCHEMA)
             db.execute(wake.SCHEMA)
             db.execute(resources.SCHEMA)
@@ -176,6 +178,7 @@ class StorageBackend:
         with self.connect() as db:
             if policy.check("system", "expire", None):
                 db.execute("delete from rooms where expires<=now()")
+                db.execute("delete from circles where expires<=now()")
                 db.execute("delete from peer_links where expires<=now()")
 
 
@@ -304,6 +307,7 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
 
