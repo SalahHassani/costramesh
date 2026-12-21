@@ -99,7 +99,7 @@ textarea{width:100%;font:inherit;padding:10px;margin-bottom:12px;box-sizing:bord
  #work{display:flex;flex-direction:column}
  #chat{height:48dvh}
  aside{overflow:visible}
- 
+
 }
 
 @media(min-width:1001px){
