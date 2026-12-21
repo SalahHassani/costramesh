@@ -123,6 +123,16 @@ button.tag{border:0;cursor:pointer}
 #codeBody .add{color:#92efbd}
 #codeBody .del{color:#ffa7aa}
 @media(max-width:720px){#codeBody{grid-template-columns:100%}}
+#studio{width:min(720px,94vw);max-height:88dvh;overflow-wrap:anywhere}
+#studio::backdrop{background:#10203988}
+#studio button{padding:8px 12px;font-size:14px;margin:4px 5px 4px 0}
+#studio input,#studio textarea,#studio select{margin:5px 0;width:100%;font:inherit;padding:10px;border:1px solid #ccd3de;border-radius:9px}
+#studio input[type=checkbox]{width:auto;min-width:0}
+#studio h2{margin:0 auto 0 0}
+#studio nav{padding:10px 0;border-bottom:1px solid #dde4ef}
+#studio article{background:#f1f5fb;border-radius:10px;padding:12px;margin:8px 0}
+#studio small{display:block}
+#studioError{color:#973b21}
 </style>
 <header><img width="36" height="36" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">M4 · Release review</a></small></header>
 <main>
@@ -145,7 +155,7 @@ button.tag{border:0;cursor:pointer}
 <small>Open rooms are readable by anyone with the ID. Use test data only.</small>
 </form>
 <section id="room" hidden>
-<div class="row"><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
+<div class="row"><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><strong>Sandbox</strong><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button><br><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
@@ -216,6 +226,9 @@ button.tag{border:0;cursor:pointer}
 <dialog id="peerDesk" aria-labelledby="peerTitle">
 <div class="row"><h2 id="peerTitle">Peer link</h2><button id="exitPeers">Done</button></div>
 <p role="alert" id="peerError"></p><div id="peerContent"></div></dialog>
+<dialog id="studio" aria-labelledby="studioTitle">
+<div class="row"><h2 id="studioTitle">Team tools</h2><button id="exitStudio">Close</button></div>
+<nav id="studioNav"></nav><div role="alert" id="studioError"></div><section id="studioPanel"></section></dialog>
 <dialog id="codeDesk" aria-labelledby="codeTitle">
 <div class="row"><h2 id="codeTitle">Code workspace</h2><button id="reloadCode">Refresh code</button><button id="exitCode">Close</button></div>
 <small id="codeHead"></small><div role="alert" id="codeError"></div><div id="codeBody"></div>
@@ -311,7 +324,7 @@ function connect(){
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite
    $('upload').hidden=$('memoryForm').hidden=!canWrite
-   $('openCode').hidden=!protectedRoom||!canWrite
+   $('openStudio').hidden=$('openCode').hidden=!protectedRoom||!canWrite
    $('openDesk').hidden=!canPlan
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'
@@ -333,6 +346,7 @@ function connect(){
   if(s!==socket)return
   $('send').disabled=true
   $('peerDesk').close()
+  $('studio').close()
   $('codeDesk').close()
   $('desk').close()
   authorization=''
@@ -449,4 +463,4 @@ function renderBoard(items){
   }
  }
 }
-</script><script src="/workspace.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>
+</script><script src="/workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

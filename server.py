@@ -32,6 +32,7 @@ import plugins
 import resources
 import schema
 import signing
+import studio
 import task_stream
 import tasks
 import vault
@@ -160,6 +161,7 @@ class StorageBackend:
             db.execute(invitations.SCHEMA)
             db.execute(tasks.SCHEMA)
             db.execute(coding.SCHEMA)
+            db.execute(studio.SCHEMA)
             db.execute(task_stream.SCHEMA)
             db.execute(wake.SCHEMA)
             db.execute(resources.SCHEMA)
@@ -275,6 +277,7 @@ def access(authorization, action):
             "mission.read",
             "mission.inbox",
             "peer.read",
+            "studio.read",
             "code.read",
         ):
             reason = collaboration.guard(db, row[0], j.name)
@@ -291,6 +294,7 @@ def access(authorization, action):
             "mission.read",
             "mission.inbox",
             "peer.read",
+            "studio.read",
             "code.read",
         ):
             audit.write(db, row[0], j.name, action)
@@ -300,7 +304,15 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
+
+
+@app.get("/studio.js")
+def studio_script():
+    return FileResponse("studio.js", media_type="text/javascript")
+
+
 app.include_router(wake.routes(access))
 app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(federation.routes(access, store, policy))
