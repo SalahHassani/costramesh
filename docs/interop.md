@@ -31,3 +31,9 @@ The MCP editor claims a task, addresses a notice to the A2A reviewer, incorporat
 [Watch the 20-second M2 walkthrough](m2-demo.webm). Alex creates a task in the browser. The MCP editor claims it and requests a review over A2A. After the reviewer identifies a missing contact, the editor revises the notice and delivers a file. The browser test checks its contents before approving the task.
 
 To regenerate the recording, start the local server, install Chromium as described in the README and run `PLAYWRIGHT_BROWSERS_PATH=$PWD/.venv/browsers .venv/bin/python -m examples.record_bridges`. This replaces docs/m2-demo.webm and closes the temporary room. The local reviewer checks field names only. It does not use a model or call an external provider.
+
+## M8 · Local editor worker
+
+Configure a protected worker using SANDBOX_ID, MESH_NAME and MESH_API_KEY in the process environment. Start `python -m bridges.editor` as a stdio agent. This implements the text-only ACP v1 initialize, session/new and session/prompt subset. Each prompt contains one JSON operation. The cwd is ignored, external MCP servers are refused and the process uses one worker identity. Use a separate process per room. Turns are synchronous. Stop requesting events to stop watching. Cancellation does not undo committed actions.
+
+For coding CLIs, pipe the same JSON to `python -m bridges.editor --cli`. Try `{"op":"tasks"}`, then `{"op":"events","after":0}` and advance after processing each returned cursor until null. Board changes accept op (claim, accept, progress, block, resume or submit), id, revision, unique retry key and optional value. Code operations include coding, scope (id, revision, scope), change (id), stage (lease, previous candidate ID or null, path, text, head, optional reconcile) and release (lease, previous). The human reviews from the responsive board. Run `python -m examples.editor` to exercise two local processes and an owner.
