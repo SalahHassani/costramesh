@@ -8,6 +8,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
@@ -24,6 +26,7 @@ jobs:
           .venv/bin/ruff check .
           .venv/bin/mypy --check-untyped-defs .
           .venv/bin/python -m pytest -q
+          .venv/bin/python -m examples.upgrade
       - run: |
           trap 'docker compose logs app' ERR
           docker compose up --build -d
@@ -34,3 +37,4 @@ jobs:
           .venv/bin/python -m examples.interop
           .venv/bin/python -m examples.bridges
           .venv/bin/python -m examples.signed
+          node examples/conformance.mjs

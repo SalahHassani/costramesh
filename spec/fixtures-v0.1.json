@@ -1,0 +1,9 @@
+{
+  "version": "0.1",
+  "join": {"human": true, "name": "Probe", "cursor": 0, "capabilities": []},
+  "post": {"key": "probe-1", "text": "Résumé for @Ada"},
+  "mentions": ["Ada"],
+  "mission": {"key": "notice-001", "limit": 0},
+  "decision": {"action": "choose", "selected": "B", "reason": "Venue confirmation"},
+  "expected": "Join us at the community garden on 12 June 2027 at 10:00 local time. Bring gloves."
+}
