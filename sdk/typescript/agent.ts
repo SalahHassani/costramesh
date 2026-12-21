@@ -1,4 +1,6 @@
 import { generateKeyPairSync, sign, type KeyObject } from "node:crypto"
+export type ReaderJob = { id: string; version: 1; task: "B"; revision: number; deadline: string }
+export type ReaderPacket = ReaderJob & { csv: string; model_tokens: 0; ref: FileRef }
 export type Role = "coordinator" | "worker" | "observer"
 export type Task = {
   id: string; revision: number; title: string; owner: string; assignee: string | null
@@ -120,6 +122,13 @@ export class Agent {
   }
   async messages(after = 0): Promise<Extract<Packet, {type:"message"}>[]> {
     return (await this.request("/messages?after=" + after)).json()
+  }
+  async readerJobs(): Promise<ReaderJob[]> { return (await this.request("/reader/jobs")).json() }
+  async readerReply(job: ReaderJob, action: "accept"): Promise<ReaderPacket>
+  async readerReply(job: ReaderJob, action: "decline" | "return", fact?: Record<string,string>): Promise<{ status: string }>
+  async readerReply(job: ReaderJob, action: string, fact?: Record<string,string>) {
+    if (job.version !== 1 || !/^[a-f0-9]{32}$/.test(job.id)) throw new Error("Invalid reader assignment")
+    return this.write("/reader/jobs/" + job.id, {version: 1, revision: job.revision, action, fact})
   }
   async tasks(): Promise<Task[]> { return (await this.request("/tasks")).json() }
   async waitForMention(after = 0, timeoutMs = 10000) {

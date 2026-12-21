@@ -1,4 +1,5 @@
 import json
+import re
 from base64 import b64encode
 from time import monotonic, sleep
 from urllib.parse import quote
@@ -83,6 +84,26 @@ class Agent:
     def messages(self, after: int = 0) -> list[dict]:
         return (
             self.http.get("/messages", params={"after": after})
+            .raise_for_status()
+            .json()
+        )
+
+    def reader_jobs(self) -> list[dict]:
+        return self.http.get("/reader/jobs").raise_for_status().json()
+
+    def reader_reply(self, job: dict, action: str, fact: dict | None = None) -> dict:
+        if job["version"] != 1 or not re.fullmatch(r"[a-f0-9]{32}", job["id"]):
+            raise ValueError("Invalid reader assignment")
+        return (
+            self.http.post(
+                "/reader/jobs/" + job["id"],
+                json={
+                    "version": 1,
+                    "revision": job["revision"],
+                    "action": action,
+                    "fact": fact,
+                },
+            )
             .raise_for_status()
             .json()
         )

@@ -210,6 +210,7 @@ def access(authorization, action):
             "plugin.list",
             "outbound.list",
             "mission.read",
+            "mission.inbox",
         ):
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
@@ -223,6 +224,7 @@ def access(authorization, action):
             "plugin.list",
             "outbound.list",
             "mission.read",
+            "mission.inbox",
         ):
             audit.write(db, row[0], j.name, action)
 

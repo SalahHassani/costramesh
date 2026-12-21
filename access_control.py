@@ -48,6 +48,8 @@ READ = {
     "plugin.list",
 }
 WORK = {
+    "mission.inbox",
+    "mission.work",
     "outbound.request",
     "outbound.execute",
     "post",
@@ -111,6 +113,10 @@ def issue(db, room, member):
     db.execute(
         "delete from outbound_requests where room=%s and applicant=%s",
         (room, member.name),
+    )
+    db.execute(
+        "delete from reader_jobs where room=%s and (reader=%s or mission in (select id from missions where room=%s and owner=%s))",
+        (room, member.name, room, member.name),
     )
     key = "cm_" + secrets.token_urlsafe(32)
     expires = db.execute(

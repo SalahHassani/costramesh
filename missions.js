@@ -48,7 +48,7 @@
    return b
   }
   const header=box(out,'summary')
-  const labels={waiting:'Decision needed',review:'Review draft',repair:'Repair needed',accepted:'Verified draft',cancelled:'Cancelled',paused:'Paused',expired:'Expired',failed:'Checks failed',assigned:'Waiting for reader'}
+  const labels={waiting:'Decision needed',review:'Review draft',repair:'Repair needed',accepted:'Verified draft',cancelled:'Cancelled',paused:'Paused',expired:'Expired',failed:'Checks failed',assigned:'Waiting for reader',running:'Reader working',declined:'Reader declined'}
   header.append(element('h2',labels[s.status]),element('small',s.usage.used+' / '+s.limit+' model tokens · '+s.usage.calls+' calls · Private draft · Revision '+s.revision))
   const grid=box(out,'columns'),plan=box(grid,''),main=box(grid,'')
   plan.append(element('h3','WORK PLAN'))
@@ -81,6 +81,10 @@
     return {selected:t,reason:reason.value}
    },'primary'))
   }
+  if(['assigned','running','declined'].includes(s.status)&&!s.stale){
+   box(main,'','Assigned to '+s.request.reader)
+   main.append(action('Use local reader','local'))
+  }
   if(s.reason)box(main,'',s.reason)
   if(s.draft){
    main.append(element('h3','PRIVATE DRAFT'))
@@ -101,6 +105,7 @@
   if(active)controls.append(s.status==='paused'?action('Resume','resume'):action('Pause','pause'),action('Cancel mission','cancel'))
  }
  $('openDesk').onclick=run(async seq=>{
+  $('readerField').hidden=!protectedRoom
   desk.showModal()
   start()
   await history(seq)
@@ -121,7 +126,7 @@
  list.onchange=run(seq=>load(list.value,seq))
  brief.onsubmit=run(async seq=>{
   const sources=$('sourceMode').value==='room'?[$('sourceA').value,$('sourceB').value]:[]
-  const s=await post('/missions',{key,sources,limit:Number($('budget').value),instruction:$('instruction').value})
+  const s=await post('/missions',{key,sources,reader:protectedRoom&&$('reader').value||null,limit:Number($('budget').value),instruction:$('instruction').value})
   await history(seq)
   if(seq===generation)await load(s.id,seq)
  })

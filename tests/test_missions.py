@@ -169,3 +169,74 @@ def test_source_versions_and_grants(client):
                 ).status_code
                 == 403
             )
+
+
+def test_reader_contract(client):
+    r = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    with (
+        client.websocket_connect("/stream") as a,
+        client.websocket_connect("/stream") as b,
+    ):
+        h, _ = key_join(a, r, "Alex", r["api_key"], True)
+        admin = {**h, "X-Owner": r["owner"]}
+        key = client.post("/keys", headers=admin, json={"name": "Reader"}).json()[
+            "api_key"
+        ]
+        worker, _ = key_join(b, r, "Reader", key)
+
+        def start(key):
+            return (
+                client.post(
+                    "/missions", headers=h, json={"key": key, "reader": "Reader"}
+                )
+                .raise_for_status()
+                .json()
+            )
+
+        def inbox():
+            return client.get("/reader/jobs", headers=worker).raise_for_status().json()
+
+        s = start("first")
+        assert "B" not in s["facts"] and s["status"] == "assigned"
+        assert client.get("/reader/jobs", headers=h).json() == []
+        (job,) = inbox()
+
+        def reply(job, action, fact=None):
+            return client.post(
+                "/reader/jobs/" + job["id"],
+                headers=worker,
+                json={
+                    "action": action,
+                    "revision": job["revision"],
+                    "version": 1,
+                    "fact": fact,
+                },
+            )
+
+        packet = reply(job, "accept").raise_for_status().json()
+        assert "09:00" not in str(packet) and "gloves" not in str(packet)
+        assert reply(packet, "return", {"place": "wrong"}).status_code == 409
+        fact = missions.extract(packet["csv"].encode())
+        assert reply(packet, "return", fact).is_success
+        assert reply(packet, "return", fact).status_code == 404
+        assert not inbox()
+        result = client.get("/missions/" + s["id"], headers=h).json()
+        assert result["status"] == "waiting" and result["facts"]["B"] == fact
+        s = start("second")
+        (job,) = inbox()
+        assert reply(job, "decline").is_success
+        path = "/missions/" + s["id"]
+        local = (
+            client.post(
+                path, headers=h, json={"action": "local", "revision": s["revision"] + 1}
+            )
+            .raise_for_status()
+            .json()
+        )
+        assert local["facts"] == result["facts"]
+        s = start("third")
+        packet = reply(inbox()[0], "accept").json()
+        client.post(
+            "/keys/revoke", headers=admin, json={"name": "Reader"}
+        ).raise_for_status()
+        assert reply(packet, "return", fact).status_code == 401

@@ -11,6 +11,12 @@ create table if not exists missions(
  nonce text not null, created timestamptz default now(), deadline timestamptz not null,
  primary key(room,id),unique(room,owner,nonce),
  foreign key(room,owner) references assignments(room,name) on delete cascade);
+update assignments a set powers=a.powers || array['mission.inbox','mission.work'] from rooms r
+ where a.room=r.id and r.security='key' and a.role<>'observer' and not ('mission.work'=any(a.powers));
+create table if not exists reader_jobs(
+ room bigint, mission text, reader text, primary key(room,mission),
+ foreign key(room,mission) references missions on delete cascade,
+ foreign key(room,reader) references member_keys on delete cascade);
 create table if not exists mission_events(
  room bigint, mission text, revision int, actor text not null, kind text not null,
  payload jsonb not null, at timestamptz default clock_timestamp(),

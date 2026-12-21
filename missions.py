@@ -27,6 +27,7 @@ class Input(BaseModel):
 
 class Start(Input):
     key: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
+    reader: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     sources: list[str] = Field(default_factory=list, max_length=2)
     instruction: str = Field(
         default="Bring gloves.", pattern=r"^[\p{L}0-9 ,.?!'-]{1,100}$"
@@ -38,7 +39,7 @@ class Start(Input):
 class Change(Input):
     revision: int = Field(ge=1)
     action: Literal[
-        "choose", "refresh", "cancel", "verify", "repair", "pause", "resume"
+        "choose", "refresh", "cancel", "verify", "repair", "pause", "resume", "local"
     ]
     selected: Literal["A", "B"] | None = None
     reason: str = Field(default="", max_length=300)
@@ -111,7 +112,7 @@ def sources(db, room, actor, ids, policy):
     return refs
 
 
-def parse(db, room, refs, changed, demo):
+def inputs_for(db, room, refs, changed, demo):
     inputs = {}
     for task in changed:
         i = "AB".index(task)
@@ -127,6 +128,11 @@ def parse(db, room, refs, changed, demo):
                 raise HTTPException(422, "Use CSV files of at most 4 KiB.")
             data = row[0]
         inputs[task] = data
+    return inputs
+
+
+def parse(db, room, refs, changed, demo):
+    inputs = inputs_for(db, room, refs, changed, demo)
     with ThreadPoolExecutor(max_workers=2) as pool:
         return dict(zip(inputs, pool.map(extract, inputs.values()), strict=True))
 
@@ -185,7 +191,25 @@ def run(db, room, actor, s, refs):
     ]
     if not changed:
         raise HTTPException(409, "Sources unchanged")
-    facts = {**s.get("facts", {}), **parse(db, room, refs, changed, not s["sources"])}
+    delegate = s["request"]["reader"] if not s.get("refs") else None
+    if delegate:
+        db.execute(
+            "insert into reader_jobs(room,mission,reader) values(%s,%s,%s)",
+            (room, s["id"], delegate),
+        )
+        changed_local = ["A"]
+    else:
+        db.execute(
+            "delete from reader_jobs where room=%s and mission=%s", (room, s["id"])
+        )
+        changed_local = sorted(
+            set(changed) | ({"B"} if "B" not in s.get("facts", {}) else set())
+        )
+        changed = changed_local
+    facts = {
+        **s.get("facts", {}),
+        **parse(db, room, refs, changed_local, not s["sources"]),
+    }
     record(
         db,
         room,
@@ -195,7 +219,7 @@ def run(db, room, actor, s, refs):
         stale=False,
         refs=refs,
         facts=facts,
-        status="waiting",
+        status="assigned" if delegate else "waiting",
         selected=None,
         reason="",
         draft="",
@@ -204,7 +228,7 @@ def run(db, room, actor, s, refs):
         repairs=0,
         affected=affected(PLAN, changed),
     )
-    if facts["A"] == facts["B"]:
+    if not delegate and facts["A"] == facts["B"]:
         draft(db, room, actor, s, "A", "Both sources agree.")
 
 
@@ -229,8 +253,120 @@ def load(db, room, actor, mid, policy, *, cancel=False):
     return s, refs
 
 
+class Reply(Input):
+    version: Literal[1]
+    revision: int = Field(ge=1)
+    action: Literal["accept", "return", "decline"]
+    fact: dict[str, str] | None = None
+
+
+def eligible(db, room, name, ids, policy):
+    assignment = db.execute(
+        """select a.name,a.powers,a.role,r.security from assignments a
+      join rooms r on r.id=a.room join member_keys k using(room,name)
+      where a.room=%s and a.name=%s and not a.human and k.expires>clock_timestamp()""",
+        (room, name),
+    ).fetchone()
+    if not assignment or not policy.check(assignment, "mission.work", room):
+        raise HTTPException(403, "A protected agent with work access is required.")
+    if ids and (
+        not policy.check(assignment, "resource.read", room)
+        or not grants.rights(db, room, name).get(ids[1], {}).get("readable")
+    ):
+        raise HTTPException(403, "Reader lacks access to the second source.")
+
+
+def packet(db, room, mid, actor, policy):
+    row = db.execute(
+        """select owner from reader_jobs j join missions m on m.id=j.mission and j.room=m.room
+      join member_keys k on k.room=m.room and k.name=m.owner
+      where j.room=%s and j.mission=%s and j.reader=%s and k.expires>clock_timestamp()""",
+        (room, mid, actor),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404)
+    s, _ = load(db, room, row[0], mid, policy)
+    eligible(db, room, actor, s["sources"], policy)
+    if s["stale"] or s["status"] not in ("assigned", "running"):
+        raise HTTPException(409, "Assignment unavailable")
+    return s
+
+
+def finish_reader(db, room, actor, s, fact):
+    db.execute("delete from reader_jobs where room=%s and mission=%s", (room, s["id"]))
+    facts = {**s["facts"], "B": fact}
+    record(db, room, actor, s, "reader.completed", status="waiting", facts=facts)
+    if facts["A"] == facts["B"]:
+        draft(db, room, actor, s, "A", "Both sources agree.")
+
+
+def worker_routes(router, access, policy):
+    @router.get("/reader/jobs")
+    def jobs(authorization: str = Header()):
+        with access(authorization, "mission.inbox") as (db, room, actor):
+            rows = db.execute(
+                "select mission from reader_jobs where room=%s and reader=%s",
+                (room, actor),
+            )
+            queue = []
+            for (mid,) in rows:
+                try:
+                    s = packet(db, room, mid, actor, policy)
+                except HTTPException as error:
+                    if error.status_code not in (403, 404, 409):
+                        raise
+                    continue
+                queue.append(
+                    {
+                        "id": mid,
+                        "version": 1,
+                        "task": "B",
+                        "operation": "extract",
+                        "revision": s["revision"],
+                        "deadline": s["deadline"],
+                        "status": s["status"],
+                    }
+                )
+            return queue
+
+    @router.post("/reader/jobs/{mid}")
+    def work(mid: str, body: Reply, authorization: str = Header()):
+        with access(authorization, "mission.work") as (db, room, actor):
+            s = packet(db, room, mid, actor, policy)
+            if s["revision"] != body.revision:
+                raise HTTPException(409, "Stale assignment")
+            if body.action == "decline":
+                db.execute(
+                    "delete from reader_jobs where room=%s and mission=%s", (room, mid)
+                )
+                record(db, room, actor, s, "reader.declined", status="declined")
+                return {"status": "declined"}
+            raw = inputs_for(db, room, s["refs"], ["B"], not s["sources"])["B"]
+            expected = extract(raw)
+            if body.action == "accept":
+                if s["status"] == "assigned":
+                    record(db, room, actor, s, "reader.accepted", status="running")
+                return {
+                    "id": mid,
+                    "revision": s["revision"],
+                    "version": 1,
+                    "task": "B",
+                    "ref": s["refs"][1],
+                    "csv": raw.decode("utf-8-sig"),
+                    "deadline": s["deadline"],
+                    "model_tokens": 0,
+                }
+            if s["status"] != "running" or body.fact != expected:
+                raise HTTPException(
+                    409, "Accepted job and exact source fields required."
+                )
+            finish_reader(db, room, actor, s, expected)
+            return {"status": "completed", "task": "B", "revision": s["revision"]}
+
+
 def routes(access, policy):
     router = APIRouter()
+    worker_routes(router, access, policy)
 
     @router.get("/missions")
     def listing(authorization: str = Header()):
@@ -256,6 +392,8 @@ def routes(access, policy):
             if not body.instruction.strip():
                 raise HTTPException(422, "Enter an instruction.")
             refs = sources(db, room, actor, body.sources, policy)
+            if body.reader:
+                eligible(db, room, body.reader, body.sources, policy)
             mid = uuid4().hex
             deadline = db.execute(
                 "insert into missions(room,id,owner,nonce,deadline) values(%s,%s,%s,%s,least((select expires from rooms where id=%s),now()+%s*interval '1 minute')) returning deadline",
@@ -315,6 +453,9 @@ def routes(access, policy):
                     409, "Mission changed or closed. Reload before continuing."
                 )
             if action == "cancel":
+                db.execute(
+                    "delete from reader_jobs where room=%s and mission=%s", (room, mid)
+                )
                 record(db, room, actor, s, "mission.cancelled", status="cancelled")
                 return {"id": mid, "status": "cancelled", "revision": s["revision"]}
             elif action == "refresh" and status != "paused":
@@ -333,6 +474,9 @@ def routes(access, policy):
                 record(db, room, actor, s, "mission.resumed", status=s["previous"])
             elif s["stale"]:
                 raise HTTPException(409, "Sources changed. Refresh the plan first.")
+            elif action == "local" and status in ("assigned", "running", "declined"):
+                fact = parse(db, room, refs, ["B"], not s["sources"])["B"]
+                finish_reader(db, room, actor, s, fact)
             elif (
                 action == "choose"
                 and status == "waiting"

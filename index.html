@@ -198,6 +198,7 @@ button.tag{border:0;cursor:pointer}
 <div id="sourceFields" hidden><label for="sourceA">First source</label><select id="sourceA"></select><label for="sourceB">Second source</label><select id="sourceB"></select>
 <small>Use one data row below date,place,local_time. Example: 2027-06-12,community garden,09:00</small></div>
 <label for="instruction">Instruction to include</label><input id="instruction" value="Bring gloves." maxlength="100" required>
+<div id="readerField" hidden><label for="reader">Agent for the second row (optional)</label><input id="reader" maxlength="32" placeholder="Leave empty for local extraction"><small>Use a trusted, zero-model reader. On refresh the local reader takes over. External spend cannot be enforced.</small></div>
 <label for="budget">Model token ceiling</label><input id="budget" type="number" value="1200" min="0" max="100000" required>
 <div class="card">Two local readers → compare → draft → six checks<br><small>0 model calls · 1 hour deadline · 1 repair</small></div>
 <button class="primary">Run mission</button>
