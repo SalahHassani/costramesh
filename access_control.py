@@ -142,6 +142,7 @@ def issue(db, room, member, *, permanent=False, key_digest=None):
     db.execute("delete from wake_subscriptions where room=%s and name=%s",(room,member.name))
     db.execute("delete from code_leases where room=%s and actor=%s",(room,member.name))
     db.execute("delete from profiles where room=%s and name=%s",(room,member.name))
+    db.execute("update agents set heartbeat=null where room=%s and worker=%s",(room,member.name))
     key = None if key_digest is not None else "cm_" + secrets.token_urlsafe(32)
     if key is not None:
         key_digest = digest(key)

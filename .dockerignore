@@ -8,6 +8,7 @@
 !workspace.js
 !plugins.py
 !access_control.py
+!agent_registry.py
 !invitations.py
 !membership.py
 !membership.js

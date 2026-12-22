@@ -21,6 +21,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 
 import access_control as acl
+import agent_registry
 import circles
 import coding
 import collaboration
@@ -314,6 +315,7 @@ def access(authorization, action):
         from_thread.run_sync(task_stream.notify, j.sandbox_id)
 
 
+app.include_router(agent_registry.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))

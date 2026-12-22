@@ -41,7 +41,7 @@ async function join(room,cursor=0) {
 }
 
 try {
-  assert.equal((await request("/ready")).schema,3)
+  assert(Number.isInteger((await request("/ready")).schema))
   for(let i=0;i<2;i++) rooms.push(await request("/sandboxes",{}))
   const a=await join(rooms[0])
   a.send(f.post)

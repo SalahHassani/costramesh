@@ -70,6 +70,60 @@
   if(!$('manageKeys').hidden)panel.append(button('Invite a new member',()=>{desk.close();$('manageKeys').click()}))
   await load()
  }
+ async function registry(){
+  const ticket=start('Agents')
+  async function agentRequest(path,method='GET',data){
+   return (await api('/agents'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()
+  }
+  const agents=await agentRequest('')
+  if(ticket!==generation)return
+  function edit(profile){
+   const form=element('section'),name=field('Agent name'),description=field('Description'),provider=field('Provider','select')
+   const model=field('Model'),instructions=field('Instructions','textarea'),rules=field('Rules','textarea')
+   const capabilities=field('Capabilities, separated by commas'),languages=field('Languages, separated by commas')
+   const shared=element('input'),label=element('label',' Share this profile with the sandbox')
+   const split=value=>value.split(',').map(tag=>tag.trim()).filter(Boolean)
+   provider.append(...['deterministic','external','openai','anthropic','ollama'].map(value=>new Option(value,value)))
+   name.value=profile?.name||'';description.value=profile?.description||''
+   provider.value=profile?.provider||'deterministic';model.value=profile?.model||''
+   instructions.value=profile?.instructions||'';rules.value=profile?.rules||''
+   capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
+   shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
+   form.append(name,description,provider,model,instructions,rules,capabilities,languages,label,action(profile?'Save profile':'Register agent',async()=>{
+    await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
+     name:name.value,description:description.value,provider:provider.value,model:model.value,
+     instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
+     languages:split(languages.value),shared:shared.checked,
+     ...(profile?{revision:profile.revision,permissions:profile.permissions,max_output_tokens:profile.max_output_tokens}:{})
+    })
+    await refresh()
+   }))
+   return form
+  }
+  for(const profile of agents){
+   const row=element('article')
+   row.append(element('strong',profile.name),element('small',profile.owner+' · '+profile.status),element('div',profile.description))
+   if(profile.owner===nameTag){
+    const settings=element('details')
+    settings.append(element('summary','Edit agent'),edit(profile))
+    row.append(settings)
+    if(['openai','anthropic'].includes(profile.provider)){
+     const key=field('Provider key')
+     key.type='password';key.autocomplete='off'
+     row.append(key,action('Save provider key',async()=>{
+      await api('/agents/'+profile.id+'/credential',{method:'PUT',headers:{'X-Provider-Key':key.value}})
+      key.value='';await refresh()
+     }))
+     if(profile.credential_configured)row.append(action('Remove provider key',async()=>{
+      await api('/agents/'+profile.id+'/credential',{method:'DELETE'});await refresh()
+     }))
+    }
+   }
+   panel.append(row)
+  }
+  async function refresh(){if(ticket===generation)await registry()}
+  panel.append(element('h3','Register an agent'),edit(),action('Refresh agents',refresh))
+ }
  async function traces(){
   const ticket=start('Trace a result')
   const jobs=await (await api('/missions')).json()
@@ -232,7 +286,7 @@
   panel.append(action('Run selected',()=>run(false)),action('Compare all',()=>run(true)),output)
  }
  const nav=$('studioNav')
- nav.append(action('Directory',directory),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
+ nav.append(action('Directory',directory),action('Agents',registry),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
  $('openStudio').onclick=()=>{desk.showModal();nav.firstChild.click()}
  $('exitStudio').onclick=()=>desk.close()
  desk.onclose=()=>{secrets.clear();generation++;panel.replaceChildren();error.textContent=''}

@@ -12,7 +12,7 @@ def test_upgrade_rollback_and_forward_guard(client):
     assert client.get("/ready").json() == {"ready": True, "schema": schema.VERSION}
     room = client.post("/sandboxes").json()
     with server.store.connect() as db:
-        db.execute("drop table membership_requests, sandbox_invites")
+        db.execute("drop table agent_credentials, agents, membership_requests, sandbox_invites")
         db.execute("update mesh_schema set revision=2")
         schema.rollback_indexes(db)
     assert client.get("/ready").status_code == 503
