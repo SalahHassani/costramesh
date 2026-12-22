@@ -87,7 +87,9 @@ class Desk:
     def __init__(self, url):
         self.http = httpx.Client(base_url=url, timeout=60)
         self.room = self.call(
-            "POST", "/sandboxes", {"security": "key", "persistent": False, "name": "Bench"}
+            "POST",
+            "/sandboxes",
+            {"security": "key", "persistent": False, "name": "Bench"},
         )
         self.socket = connect(url.replace("http", "ws", 1) + "/stream", max_size=None)
         self.socket.send(
@@ -129,7 +131,11 @@ def setup(desk, mission, team, provider, model, budget, key):
     desk.call(
         "PUT",
         "/plan/mission",
-        {"revision": 0, "objective": mission.objective, "output_language": mission.language},
+        {
+            "revision": 0,
+            "objective": mission.objective,
+            "output_language": mission.language,
+        },
     )
     for name, text in mission.files.items():
         desk.http.post(
@@ -274,9 +280,13 @@ def authorize(provider, budget):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mission", choices=sorted(MISSIONS))
-    parser.add_argument("--provider", required=True, choices=("openai", "anthropic", "ollama"))
+    parser.add_argument(
+        "--provider", required=True, choices=("openai", "anthropic", "ollama")
+    )
     parser.add_argument("--model", required=True)
-    parser.add_argument("--budget", type=int, required=True, help="token ceiling per variant")
+    parser.add_argument(
+        "--budget", type=int, required=True, help="token ceiling per variant"
+    )
     parser.add_argument("--team", choices=("single", "multi", "both"), default="both")
     parser.add_argument("--url", default="http://127.0.0.1:8787")
     parser.add_argument("--seconds", type=int, default=600)
@@ -284,12 +294,24 @@ def main():
     options = parser.parse_args()
     key = authorize(options.provider, options.budget)
     mission = MISSIONS[options.mission]
-    report = {"mission": options.mission, "provider": options.provider, "model": options.model}
+    report = {
+        "mission": options.mission,
+        "provider": options.provider,
+        "model": options.model,
+    }
     for team in ("single", "multi") if options.team == "both" else (options.team,):
         desk = Desk(options.url)
         try:
             began = time.monotonic()
-            setup(desk, mission, team, options.provider, options.model, options.budget, key)
+            setup(
+                desk,
+                mission,
+                team,
+                options.provider,
+                options.model,
+                options.budget,
+                key,
+            )
             questions = drive(desk, mission, options.seconds)
             report[team] = measure(desk, mission, questions, time.monotonic() - began)
         finally:

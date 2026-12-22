@@ -122,9 +122,7 @@ def build_context(db, room, run, task, config):
         "shared_evidence": evidence_context,
         "recent_checkpoints": journal[-6:],
         "messages": run["checkpoint"].get("inbox", []),
-        "teammates": agent_messages.teammates(db, room, run["agent"])
-        if team
-        else [],
+        "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
         "review": review,
         "model_steps_remaining": settings["max_steps"] - run["step_count"],
     }
@@ -407,9 +405,7 @@ def send_message(db, room, run, principal, action):
     ).fetchone()[0]
     if sent >= agent_messages.RUN_LIMIT:
         raise ValueError("This run has already sent its limit of messages.")
-    body = agent_messages.Outgoing.model_validate(
-        action.model_dump(exclude={"action"})
-    )
+    body = agent_messages.Outgoing.model_validate(action.model_dump(exclude={"action"}))
     result = agent_messages.send(
         db,
         room,

@@ -109,6 +109,10 @@ def test_hybrid_delegation_waits_for_a_coordinator(desk, monkeypatch, decision):
     wait_state(client, headers, rid, "waiting_for_human")
     [item] = client.get("/runtime/delegations", headers=headers).json()
     assert item["state"] == "pending"
+    states = {
+        a["name"]: a["status"] for a in client.get("/agents", headers=headers).json()
+    }
+    assert states == {"Ada": "waiting", "Ben": "available"}
     assert len(client.get("/plan/tasks", headers=headers).json()) == 1
     path = f"/runtime/delegations/{item['id']}"
     client.post(path, headers=headers, json={"action": decision}).raise_for_status()
@@ -135,13 +139,18 @@ def test_invalid_delegations_are_refused(desk, monkeypatch):
         delegate(subtask("a", ada)),
         delegate(subtask("a", ben, capabilities=["java"])),
         delegate(subtask("a", ben, depends_on=["sources"])),
-        delegate(subtask("a", ben, depends_on=["b"]), subtask("b", ben, depends_on=["a"])),
+        delegate(
+            subtask("a", ben, depends_on=["b"]), subtask("b", ben, depends_on=["a"])
+        ),
         delegate(subtask("sources", ben)),
         delegate(subtask("a", ben, title="sources", instructions="Do work")),
     ]
     team.script(monkeypatch, {"Ada": [*bad, submit()]})
     run = wait_state(
-        client, headers, team.start(client, headers, "sources", max_steps=9), "verifying"
+        client,
+        headers,
+        team.start(client, headers, "sources", max_steps=9),
+        "verifying",
     )
     journal = run["checkpoint"]["journal"]
     assert [item["kind"] for item in journal] == ["delegate_rejected"] * 7

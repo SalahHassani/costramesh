@@ -43,7 +43,10 @@ def desk(client, monkeypatch, tmp_path):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_bytes(content)
         done = subprocess.run(
-            [sys.executable, "-m", "unittest", "discover"], cwd=root, capture_output=True, check=False
+            [sys.executable, "-m", "unittest", "discover"],
+            cwd=root,
+            capture_output=True,
+            check=False,
         )
         return {"passed": done.returncode == 0, "diagnostic": "Ran", "output": ""}
 
@@ -181,14 +184,28 @@ def test_agent_cannot_use_another_agents_workspace(desk, monkeypatch):
     ben = team.agent(client, headers, "Ben")
     wid = open_workspace(client, headers, ben, project)
     seen = run_agent(
-        client, headers, ada, monkeypatch, call("code.read", workspace=wid, path="calc.py")
+        client,
+        headers,
+        ada,
+        monkeypatch,
+        call("code.read", workspace=wid, path="calc.py"),
     )
-    assert seen[-1]["recent_checkpoints"][-1]["result"]["error"] == "Workspace unavailable."
+    assert (
+        seen[-1]["recent_checkpoints"][-1]["result"]["error"]
+        == "Workspace unavailable."
+    )
 
 
 @pytest.mark.parametrize(
     "files",
-    [{"../a": "x"}, {"/a": "x"}, {".git/config": "x"}, {"a": "x", "A": "y"}, {"a": "x", "a/b": "y"}, {}],
+    [
+        {"../a": "x"},
+        {"/a": "x"},
+        {".git/config": "x"},
+        {"a": "x", "A": "y"},
+        {"a": "x", "a/b": "y"},
+        {},
+    ],
 )
 def test_unsafe_archives_are_refused(files):
     with pytest.raises(HTTPException):
@@ -210,7 +227,12 @@ def test_container_command_is_locked_down(monkeypatch):
     line = workspaces.command(
         "docker", IMAGE, workspaces.RUNTIMES["python"], Path("/tmp/src"), "name"
     )
-    for option in ("--network=none", "--read-only", "--cap-drop=ALL", "--user=65534:65534"):
+    for option in (
+        "--network=none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--user=65534:65534",
+    ):
         assert option in line
     assert "docker.sock" not in " ".join(line)
     assert "DATABASE_URL" not in workspaces.execution_profiles.runtime_env()

@@ -9,7 +9,7 @@
  const time=value=>value?new Date(value).toLocaleString():''
  const number=value=>Number(value).toLocaleString()
  function typed(tag,text,style){
-  const node=element(tag,text||'')
+  const node=element(tag,text??'')
   if(style)node.className=style
   return node
  }
@@ -72,7 +72,8 @@
   panel.append(hero,metrics,typed('h3','Needs attention'),blockers,typed('h3','Recent activity'),activity)
   await source(view,()=>Promise.all([
    request('/plan/mission'),request('/plan/tasks'),request('/runtime/runs'),request('/plan/events?after='+Math.max(0,missionCursor-100)),
-  ]),([mission,tasks,runs,events])=>{
+   manageMission?request('/operations/state'):null,
+  ]),([mission,tasks,runs,events,operations])=>{
    const decisions=runs.filter(run=>['waiting_for_human','verifying','indeterminate'].includes(run.state)||
     (run.state==='waiting_for_tool'&&run.checkpoint.tool_review&&!run.checkpoint.tool_approved))
    const active=runs.filter(run=>['ready','running','waiting_for_tool'].includes(run.state)).length
@@ -81,6 +82,18 @@
    links.append(action('View mission',()=>navigate('Mission'),true),action('View runs',()=>navigate('Execution')))
    hero.replaceChildren(typed('small',mission?'Mission revision '+mission.revision:'Primary mission'),typed('h3',mission?.objective||'Set a workspace objective'))
    if(mission?.constraints)hero.append(typed('p',mission.constraints))
+   if(mission&&operations){
+    links.append(action(operations.halted?'Resume mission':'Stop mission',async()=>{
+     if(!operations.halted&&!confirm('Stop new agent steps and tool calls in this mission?'))return
+     await request('/operations/stop','PUT',{halted:!operations.halted});await refresh?.()
+    }))
+    const finished=tasks.length&&tasks.every(task=>['completed','cancelled'].includes(task.status))
+    if(finished&&!operations.mission_accepted)links.append(action('Accept mission',async()=>{
+     await request('/operations/accept','POST',{revision:mission.revision});await refresh?.()
+    }))
+    if(operations.halted)hero.append(typed('p','The mission is stopped. No new agent steps will start.'))
+    if(operations.mission_accepted)hero.append(typed('p','Accepted by '+operations.accepted_by+'.'))
+   }
    hero.append(links)
    metrics.replaceChildren(...[
     ['Tasks completed',complete+' / '+tasks.length],['Active runs',active],['Human decisions',decisions.length],
@@ -233,7 +246,33 @@
   if(canWrite)panel.append(action('Upload a file',()=>openLegacy('upload')))
   panel.append(cards)
  }
- function renderRun(run){
+ function delegationCard(item){
+  const node=typed('section','','officeResult')
+  node.append(typed('strong','Proposed split of work'),typed('p',item.rationale))
+  for(const task of item.tasks)node.append(typed('p',task.title+' · '+task.criteria))
+  const controls=row(), decide=choice=>request('/runtime/delegations/'+item.id,'POST',{action:choice}).then(()=>refresh?.())
+  controls.append(action('Approve split',()=>decide('accept'),true),action('Reject split',()=>decide('reject')))
+  node.append(controls);return node
+ }
+ function reviewCard(item){
+  const node=typed('section','','officeResult')
+  node.append(typed('strong','Agent review · '+(item.verdict?item.verdict+', '+item.confidence+' confidence':'in progress')))
+  if(item.findings)node.append(typed('p',item.findings))
+  for(const point of item.disagreements||[])node.append(typed('p','Disagrees: '+point))
+  if(item.resolution)node.append(typed('p','Resolved by '+item.resolver+' · '+item.resolution+(item.note?' · '+item.note:'')))
+  else if(manageMission&&item.current&&item.verdict&&item.verdict!=='supports'){
+   const note=field(node,'Reason for overruling',{type:'textarea',value:drafts.get(item.id)||''})
+   note.oninput=()=>drafts.set(item.id,note.value)
+   node.append(action('Overrule review',async()=>{
+    if(!note.value.trim())throw Error('Enter a reason.')
+    await request('/runtime/reviews/'+item.id+'/resolve','POST',{resolution:'overruled',note:note.value})
+    drafts.delete(item.id);await refresh?.()
+   }))
+  }
+  return node
+ }
+ function renderRun(run,team={delegations:[],reviews:[],reviewers:[]}){
+  const pending=team.delegations.find(item=>item.id===run.checkpoint.delegation&&item.state==='pending')
   const node=card(run.task,run.state),checkpoint=run.checkpoint
   const controls=row()
   node.append(typed('p',run.step_count+' model steps · '+time(run.created),'officeMuted'))
@@ -246,6 +285,7 @@
    if(checkpoint.submission.evidence.length)result.append(typed('small',checkpoint.submission.evidence.length+' cited findings'))
    node.append(result)
   }
+  for(const review of team.reviews.filter(item=>item.run===run.id))node.append(reviewCard(review))
   if(checkpoint.journal?.length){
    const trace=typed('details')
    trace.open=expanded.has(run.id)
@@ -267,11 +307,19 @@
   if(!['completed','failed','cancelled'].includes(run.state)&&run.directive!=='cancel')controls.append(action('Cancel run',async()=>{
    if(confirm('Cancel this run?'))await send('cancel')
   }))
-  if(['waiting_for_human','verifying'].includes(run.state)){
+  if(run.state==='waiting_for_human'&&pending)node.append(delegationCard(pending))
+  else if(['waiting_for_human','verifying'].includes(run.state)){
    const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(run.id)||''})
    response.oninput=()=>drafts.set(run.id,response.value)
    if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
    else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))
+  }
+  const reviewers=team.reviewers.filter(agent=>agent.id!==run.agent)
+  if(run.state==='verifying'&&reviewers.length&&!team.reviews.some(item=>item.run===run.id&&item.current)){
+   const reviewer=field(node,'Reviewer',{type:'select',options:reviewers.map(agent=>[agent.id,agent.name])})
+   controls.append(action('Ask for a review',async()=>{
+    await request('/runtime/reviews','POST',{run:run.id,reviewer:reviewer.value});await refresh?.()
+   }))
   }
   if(run.state==='waiting_for_tool'&&checkpoint.pending_tool){
    const tool=typed('details')
@@ -333,14 +381,17 @@
   }
   panel.append(typed('h3','Agent runs'),runs,typed('h3','Artifact checks'),checks)
   let previous=''
-  await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health')]),([items,artifacts,health])=>{
+  await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health'),
+   request('/runtime/delegations'),request('/runtime/reviews'),request('/agents')]),([items,artifacts,health,delegations,reviews,agents])=>{
+   const team={delegations,reviews,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
    worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
    if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
-   const revision=JSON.stringify([items.map(item=>[item.id,item.version]),artifacts.map(item=>[item.id,item.state])])
+   const revision=JSON.stringify([items.map(item=>[item.id,item.version]),artifacts.map(item=>[item.id,item.state]),
+    delegations.map(item=>[item.id,item.state]),reviews.map(item=>[item.id,item.verdict,item.resolution,item.current]),team.reviewers.map(agent=>agent.id)])
    if(previous===revision)return
    previous=revision
    if(typeof selection==='string')items.sort((a,b)=>Number(b.id===selection)-Number(a.id===selection))
-   write(runs,items,renderRun,'No autonomous runs have been queued.')
+   write(runs,items,run=>renderRun(run,team),'No autonomous runs have been queued.')
    write(checks,artifacts,check=>{
     const node=card(check.task+' · '+check.profile,check.state)
     if(check.result)node.append(typed('p',check.result.diagnostic))

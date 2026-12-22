@@ -43,7 +43,9 @@ def test_stop_state_and_acceptance(client, monkeypatch):
             "mission_accepted"
         ]
         assert accept() == 200
-        assert client.get("/operations/state", headers=headers).json()["mission_accepted"]
+        assert client.get("/operations/state", headers=headers).json()[
+            "mission_accepted"
+        ]
         team.task(client, headers, "more", ada)
         assert not client.get("/operations/state", headers=headers).json()[
             "mission_accepted"

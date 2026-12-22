@@ -268,7 +268,9 @@ async def lane(store, policy, stop, start):
 async def run(store, policy, stop, concurrency=2, worker_kind="embedded"):
     heartbeat_stop = asyncio.Event()
     async with asyncio.TaskGroup() as service:
-        service.create_task(worker_status.pulse(store, heartbeat_stop, worker_kind, concurrency))
+        service.create_task(
+            worker_status.pulse(store, heartbeat_stop, worker_kind, concurrency)
+        )
         try:
             async with asyncio.TaskGroup() as workers:
                 for offset in range(concurrency):

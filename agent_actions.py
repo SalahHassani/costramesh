@@ -140,8 +140,10 @@ def document(text: str) -> str:
             pending.extend([*value, *value.values()])
         elif isinstance(value, list):
             pending.extend(value)
-        elif isinstance(value, str) and "\x00" in value:
-            raise ValueError("The document contains a null character.")
+        elif isinstance(value, str):
+            if "\x00" in value:
+                raise ValueError("The document contains a null character.")
+            value.encode()  # A lone surrogate raises a ValueError.
     return text
 
 

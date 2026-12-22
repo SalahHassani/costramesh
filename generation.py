@@ -65,7 +65,9 @@ def run_model(route, secret, system, messages, limit):
             attempts.append({"model": model, "state": "indeterminate"})
             return "indeterminate", "", {"attempts": attempts}
         except Exception:  # noqa: BLE001 - a hosted request may already be charged.
-            state = "failed" if route["provider"] == "deterministic" else "indeterminate"
+            state = (
+                "failed" if route["provider"] == "deterministic" else "indeterminate"
+            )
             attempts.append({"model": model, "state": state})
             return state, "", {"attempts": attempts}
     return "failed", "", {"attempts": attempts}

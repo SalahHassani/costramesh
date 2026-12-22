@@ -298,7 +298,7 @@ $('reloadPlugins').onclick=()=>loadPlugins().catch(report)
 
 $('security').onchange=()=>{
  const locked=$('security').value==='key'
- $('persistentOption').hidden=!locked
+ $('persistentOption').hidden=$('rememberOption').hidden=!locked
  $('keyHint').hidden=$('keyFields').hidden=!locked
  $('roleField').hidden=$('openHint').hidden=locked
 }

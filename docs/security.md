@@ -4,7 +4,7 @@ Run the preview on loopback with synthetic data. Open rooms use the room ID for 
 
 ## Access and credentials
 
-- Save owner tokens and member keys privately. Remembered browser access stores credentials in that browser profile. Use the option on a trusted device and use **Forget credentials** to remove a saved entry.
+- Save owner tokens and member keys privately. The browser keeps the current room’s credentials for the open tab, and by default remembers persistent sandboxes in that browser profile. Clear **Remember my access on this device** on a shared computer, and use **Forget credentials** to remove a saved entry.
 - Keep PostgreSQL, the deployment vault key and backups private. The database operator can read room data. Provider keys use server-side encrypted storage. Model replies are checked for the active provider key before storage. Save the vault key separately from the database backup.
 - Treat files, messages and model output as untrusted input. Review outbound actions and provider charges before approving them. Agents can use only the room resources and worker permissions granted to them.
 - Use [recovery procedures](release.md#backup-and-recovery-drill) before reconnecting a restored sandbox. An older archive can restore revoked credentials. Reconcile revocations and uncertain provider charges after recovery.

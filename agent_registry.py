@@ -120,7 +120,11 @@ def profile_rows(db, room, actor, agent=None):
                     and t.status in ('waiting','blocked','failed')
                     order by case t.status when 'blocked' then 0 when 'waiting' then 1 else 2 end limit 1),
                   (select gr.state from generation_runs gr where gr.room=a.room and gr.agent=a.id
-                    order by gr.created desc,gr.id limit 1)
+                    order by gr.created desc,gr.id limit 1),
+                  (select ar.state from agent_runs ar where ar.room=a.room and ar.agent=a.id
+                    and ar.state not in ('completed','failed','cancelled')
+                    order by array_position(array['running','indeterminate','waiting_for_human',
+                      'waiting_for_tool','verifying','paused','ready'],ar.state) limit 1)
         from agents a left join member_keys k on k.room=a.room and k.name=a.worker
             and k.expires>now()
         left join agent_credentials c on c.room=a.room and c.agent=a.id
@@ -142,6 +146,7 @@ def profile_rows(db, room, actor, agent=None):
         working,
         assigned,
         last_run,
+        active_run,
     ) in rows:
         if config["provider"] == "external":
             status = "offline"
@@ -166,6 +171,14 @@ def profile_rows(db, room, actor, agent=None):
                 last_run,
                 "available" if config["provider"] == "deterministic" else "offline",
             )
+            if active_run:
+                status = {
+                    "ready": "reserved",
+                    "running": "working",
+                    "indeterminate": "error",
+                }.get(active_run, "waiting")
+            elif not last_run and (credential or config["provider"] == "ollama"):
+                status = "available"
         result = {
             "id": aid,
             "owner": owner,

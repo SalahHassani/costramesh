@@ -36,6 +36,12 @@
 </svg>
 </div>
 <form id="entry">
+<div id="recentAccess" hidden>
+<label for="recentSandbox">Your sandboxes on this device</label>
+<select id="recentSandbox"></select>
+<button id="resumeSandbox" type="button">Return to sandbox</button>
+<button id="forgetSandbox" type="button">Forget credentials</button>
+</div>
 <h2>Open a sandbox</h2>
 <small>Preview rooms last seven days. Persistent protected sandboxes stay open until the owner closes them.</small>
 <label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
@@ -47,6 +53,7 @@
 <small id="openHint">Anyone with the ID can read this room. Choose Protected for individual keys and team tools.</small>
 <small hidden id="keyHint">Creators are coordinators. To join, use the name assigned to your key.</small>
 <label hidden id="persistentOption"><input type="checkbox" id="persistent" checked> Keep this sandbox until I close it</label>
+<label hidden id="rememberOption"><input type="checkbox" id="rememberAccess" checked> Remember my access on this device. Clear this on a shared computer.</label>
 <button class="primary" id="create">Create sandbox</button>
 <div class="divider">or join an existing room</div>
 <label for="invite">Sandbox ID</label>
@@ -67,13 +74,6 @@
 <button id="forgetRequest" type="button">Dismiss request</button>
 </div>
 </details>
-<label><input type="checkbox" id="rememberAccess"> Remember credentials on this device for persistent sandboxes</label>
-<div id="recentAccess" hidden>
-<label for="recentSandbox">Recent sandboxes</label>
-<select id="recentSandbox"></select>
-<button id="resumeSandbox" type="button">Return to sandbox</button>
-<button id="forgetSandbox" type="button">Forget credentials</button>
-</div>
 <p id="notice" role="alert"></p>
 </form>
 </section>
@@ -222,7 +222,8 @@ async function request(path,data){
  if(!r.ok)throw Error('Request failed. Check the room and try again.')
  return r.json()
 }
-function expiry(r){$('extendRoom').hidden=r.expires===null;$('expiry').textContent=(r.expires===null?'Persistent sandbox':'Expires '+new Date(r.expires).toLocaleString())+(memberKey?' · Save your credentials in Manage access.':' · Owner controls last until you leave.')}
+let expires=null
+function expiry(r){expires=r.expires;$('extendRoom').hidden=r.expires===null;$('expiry').textContent=(r.expires===null?'Persistent sandbox':'Expires '+new Date(r.expires).toLocaleString())+(memberKey?' · Save your credentials in Manage access.':' · Owner controls last until you leave.')}
 $('entry').onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing&&(['invite','memberKey','ownerKey'].includes(e.target.id)||e.target.id==='who'&&$('invite').value.trim())){
   e.preventDefault()
@@ -282,6 +283,7 @@ function connect(){
    persistentRoom=m.persistent===true
    if(persistentRoom)expiry({expires:null})
    $('membershipReview').hidden=!persistentRoom||!m.powers.includes('membership.read')
+   keepForRefresh()
    if(persistentRoom&&$('rememberAccess').checked)rememberRoom()
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
@@ -339,7 +341,7 @@ function connect(){
   if(e.code===1008||e.code===4001){
    signingKeys=undefined
    $('membershipDesk').close()
-   forgetActiveRoom()
+   endTabSession()
    window.dispatchEvent(new Event('mesh-room-ended'))
    $('keys').close();memberKey=owner=issuedKey=invitationCode=undefined
    resetWorkspace()
@@ -365,7 +367,7 @@ $('composer').onsubmit=async e=>{
  const packet=JSON.stringify({key,text,signature})
  pending.set(key,packet);socket.send(packet);$('body').value=''
 }
-$('leave').onclick=()=>{sessionStorage.removeItem('mesh-active-room');location.reload()}
+$('leave').onclick=()=>{endTabSession();location.reload()}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(id);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy ID',1500)}catch{prompt('Sandbox ID',id)}}
 $('controls').onclick=async e=>{
  const action=e.target.dataset.action

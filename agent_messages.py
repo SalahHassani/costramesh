@@ -192,9 +192,12 @@ def send(db, room, *, author, owner, key, body, sender=None, run=None, task=None
             "correlation": previous[3],
             "recipients": sorted(named, key=str),
         }
-    if task is not None and not db.execute(
-        "select 1 from work_tasks where room=%s and key=%s", (room, task)
-    ).fetchone():
+    if (
+        task is not None
+        and not db.execute(
+            "select 1 from work_tasks where room=%s and key=%s", (room, task)
+        ).fetchone()
+    ):
         raise HTTPException(422, "The message names an unknown mission task.")
     correlation = uuid4()
     if body.reply_to is not None:

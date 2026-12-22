@@ -33,7 +33,8 @@ def room_state(db, room):
     def counts(table):
         return dict(
             db.execute(
-                f"select state,count(*) from {table} where room=%s group by state", (room,)
+                f"select state,count(*) from {table} where room=%s group by state",
+                (room,),
             ).fetchall()
         )
 
@@ -103,7 +104,11 @@ def routes(access):
             ).fetchone():
                 raise HTTPException(409, "Set the mission first.")
             planning.event(
-                db, room, None, actor, "mission.halted" if body.halted else "mission.resumed"
+                db,
+                room,
+                None,
+                actor,
+                "mission.halted" if body.halted else "mission.resumed",
             )
             return {"halted": body.halted}
 

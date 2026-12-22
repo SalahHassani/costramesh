@@ -51,3 +51,4 @@ jobs:
           .venv/bin/playwright install --with-deps chromium
           .venv/bin/python -m examples.office_browser
           .venv/bin/python -m examples.membership_browser
+          .venv/bin/python -m examples.refresh_browser

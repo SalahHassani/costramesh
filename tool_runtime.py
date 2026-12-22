@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import httpx
+import psycopg
 from fastapi import APIRouter, Header, HTTPException, Query
 from jsonschema import (  # type: ignore[import-untyped]
     Draft202012Validator,
@@ -28,6 +29,7 @@ from jsonschema import (  # type: ignore[import-untyped]
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 from referencing import Registry
+from referencing.exceptions import Unresolvable
 
 import agent_runs
 import planning
@@ -317,7 +319,11 @@ async def session(server, operation):
             httpx.AsyncClient(
                 headers=headers, trust_env=False, timeout=TIMEOUT
             ) as client,
-            streamable_http_client(entry["url"], http_client=client) as (read, write, _),
+            streamable_http_client(entry["url"], http_client=client) as (
+                read,
+                write,
+                _,
+            ),
             ClientSession(read, write) as link,
         ):
             await link.initialize()
@@ -334,6 +340,10 @@ def discover(server):
         raise HTTPException(502, "The tool server did not answer.") from exc
 
 
+class ToolFailed(ValueError):
+    """The tool answered that it failed. Other errors leave the outcome unknown."""
+
+
 def call_mcp(server, name, args):
     async def call(link):
         return await link.call_tool(name, args)
@@ -342,11 +352,12 @@ def call_mcp(server, name, args):
     text = "\n".join(
         item.text for item in result.content if getattr(item, "type", "") == "text"
     )
+    text = text.encode(errors="replace").decode()
     token = os.getenv(str(servers().get(server, {}).get("token_env", "")), "")
     if token:
         text = text.replace(token, "[redacted]")
     if result.isError:
-        raise ValueError("The tool reported an error: " + text[:300])
+        raise ToolFailed("The tool reported an error: " + text[:300])
     return {"text": text.replace("\x00", "")[:4500], "untrusted": True}
 
 
@@ -486,6 +497,8 @@ def propose(db, room, run, action):
     except ValidationError as error:
         where = ".".join(str(part) for part in error.absolute_path) or "arguments"
         raise ValueError(f"Invalid tool input at {where}: {error.validator}.") from None
+    except (RecursionError, Unresolvable):
+        raise ValueError("This tool's input schema cannot be checked.") from None
     digest = canonical(action.arguments)
     if (
         tool["side_effect"]
@@ -697,6 +710,12 @@ def claim(store, policy):
                     builtin.run(db, room, run["agent"], row[5], xid)
             except ValueError as error:
                 settle(db, room, xid, "failed", error=str(error)[:300])
+            except psycopg.OperationalError:
+                raise
+            except Exception:  # noqa: BLE001 - one bad request must not block the queue.
+                settle(
+                    db, room, xid, "failed", error="The tool could not use that input."
+                )
             return True
         if builtin and not builtin.external:
             try:
@@ -704,6 +723,12 @@ def claim(store, policy):
                     output = builtin.run(db, room, run["agent"], row[5])
             except (ValueError, KeyError) as error:
                 settle(db, room, xid, "failed", error=str(error)[:300])
+            except psycopg.OperationalError:
+                raise
+            except Exception:  # noqa: BLE001 - one bad request must not block the queue.
+                settle(
+                    db, room, xid, "failed", error="The tool could not use that input."
+                )
             else:
                 settle(db, room, xid, "completed", output)
             return True
@@ -715,7 +740,14 @@ def claim(store, policy):
             (fence, room, xid),
         )
         return Job(
-            room, xid, fence, tool_id, tool["server"], tool["name"], row[5], run["agent"]
+            room,
+            xid,
+            fence,
+            tool_id,
+            tool["server"],
+            tool["name"],
+            row[5],
+            run["agent"],
         )
 
 
@@ -732,7 +764,10 @@ def dispatch(store, policy):
             else call_mcp(job.server, job.name, job.args)
         )
     except ValueError as exc:
-        state, error = "failed", str(exc)[:300]
+        # An MCP client error can also be a ValueError. Its outcome is unknown.
+        known = job.tool in BUILTINS or isinstance(exc, ToolFailed)
+        state = "failed" if known else "unknown"
+        error = str(exc)[:300] if known else "The tool answer was not usable."
     except Exception:  # noqa: BLE001 - an external call may have taken effect.
         state, error = "unknown", "The tool connection failed or timed out."
     with store.connect() as db:
@@ -761,7 +796,6 @@ class Grant(BaseModel):
     agent: UUID
     version: str = Field(max_length=64)
     skip_approval: bool = False
-
 
 
 def routes(access):
@@ -828,7 +862,13 @@ def routes(access):
                 )
                 found.append(tid)
             planning.event(
-                db, room, None, actor, "tools.discovered", server=server, count=len(found)
+                db,
+                room,
+                None,
+                actor,
+                "tools.discovered",
+                server=server,
+                count=len(found),
             )
             return {"found": found}
 
@@ -847,7 +887,12 @@ def routes(access):
                     "delete from tool_grants where room=%s and tool=%s", (room, tool)
                 )
             planning.event(
-                db, room, None, actor, "tool.enabled" if body.enabled else "tool.revoked", tool=tool
+                db,
+                room,
+                None,
+                actor,
+                "tool.enabled" if body.enabled else "tool.revoked",
+                tool=tool,
             )
             return {"enabled": body.enabled}
 

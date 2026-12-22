@@ -215,3 +215,5 @@ button.tag{border:0;cursor:pointer}
 #missionWorkspaceBody textarea,#missionWorkspaceBody select{display:block;width:100%;margin-top:5px}
 #missionWorkspaceBody dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px}
 #missionWorkspaceBody dd{margin:0;text-align:right}
+#recentAccess{margin-bottom:22px;padding-bottom:20px;border-bottom:1px solid var(--border)}
+#recentAccess select{width:100%}

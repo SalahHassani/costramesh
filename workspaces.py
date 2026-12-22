@@ -391,15 +391,20 @@ def collect(process, output, binary, name):
 
     def stop():
         expired.append(True)
-        subprocess.run(
-            [binary, "rm", "-f", name],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env=execution_profiles.runtime_env(),
-            timeout=20,
-            check=False,
-        )
+        # Stop the client first. The runtime cannot remove a container while its
+        # attached output waits for a reader.
         process.kill()
+        try:
+            subprocess.run(
+                [binary, "rm", "-f", name],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=execution_profiles.runtime_env(),
+                timeout=20,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
 
     timer = Timer(TIMEOUT, stop)
     timer.start()
@@ -422,7 +427,8 @@ def claim(store, policy):
     with store.connect() as db:
         found = db.execute(
             """select r.id,c.id from workspace_checks c join rooms r on r.id=c.room
-            where c.state='queued' or (c.state='running' and c.deadline<=clock_timestamp())
+            where (c.state='queued' and not exists(
+                select 1 from primary_missions h where h.room=c.room and h.halted)) or (c.state='running' and c.deadline<=clock_timestamp())
             order by c.created,c.id limit 1 for update of r skip locked"""
         ).fetchone()
         if not found:
@@ -853,7 +859,13 @@ def routes(access):
                 ],
                 "guidance": [
                     path
-                    for path in ("AGENTS.md", "README.md", "pyproject.toml", "package.json", "Makefile")
+                    for path in (
+                        "AGENTS.md",
+                        "README.md",
+                        "pyproject.toml",
+                        "package.json",
+                        "Makefile",
+                    )
                     if path in tree
                 ],
             }
@@ -887,9 +899,7 @@ def routes(access):
             ]
 
     @router.get("/{pid}/export")
-    def export(
-        pid: UUID, version: int = Query(ge=1), authorization: str = Header()
-    ):
+    def export(pid: UUID, version: int = Query(ge=1), authorization: str = Header()):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
             people_only(db, room, actor)
@@ -939,7 +949,12 @@ def routes(access):
             protected(db, room)
             people_only(db, room, actor)
             return [
-                dict(zip(("id", "project", "task", "agent", "base", "revision", "state"), row))
+                dict(
+                    zip(
+                        ("id", "project", "task", "agent", "base", "revision", "state"),
+                        row,
+                    )
+                )
                 for row in db.execute(
                     """select id,project,task,agent,base,head,state from workspaces
                     where room=%s order by created desc,id limit 100""",
@@ -967,7 +982,9 @@ def routes(access):
                 "verified_by": check,
                 "changes": changes(db, room, item["base_tree"], item["tree"]),
                 "history": [
-                    dict(zip(("revision", "digest", "author", "message", "created"), row))
+                    dict(
+                        zip(("revision", "digest", "author", "message", "created"), row)
+                    )
                     for row in db.execute(
                         """select number,digest,author,message,created from workspace_revisions
                         where room=%s and workspace=%s order by number""",
@@ -975,7 +992,20 @@ def routes(access):
                     )
                 ],
                 "checks": [
-                    dict(zip(("id", "revision", "digest", "profile", "image", "state", "result"), row))
+                    dict(
+                        zip(
+                            (
+                                "id",
+                                "revision",
+                                "digest",
+                                "profile",
+                                "image",
+                                "state",
+                                "result",
+                            ),
+                            row,
+                        )
+                    )
                     for row in db.execute(
                         """select id,number,digest,profile,image,state,result from workspace_checks
                         where room=%s and workspace=%s order by created desc limit 30""",

@@ -287,7 +287,9 @@ async def validation_error(_request: Request, exc: RequestValidationError):
         {"loc": error["loc"], "msg": error["msg"], "type": error["type"]}
         for error in exc.errors()
     ]
-    return JSONResponse({"detail": errors}, status_code=422, headers={"Cache-Control": "no-store"})
+    return JSONResponse(
+        {"detail": errors}, status_code=422, headers={"Cache-Control": "no-store"}
+    )
 
 
 sessions: dict[str, Join] = {}
@@ -775,7 +777,11 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                 raise PermissionError
             if version != previous:
                 board = visible_tasks(db, room, j.name)
-        if security == "key" and "mission-events" in j.capabilities and policy.check(actor, "read", room):
+        if (
+            security == "key"
+            and "mission-events" in j.capabilities
+            and policy.check(actor, "read", room)
+        ):
             j._work_events = planning.events_after(db, room, j.work_cursor)
         return (
             response,
@@ -859,10 +865,12 @@ async def serve_socket(ws: WebSocket):
                     await ws.send_json(message)
                     cursor = message["cursor"]
                 if j._work_events:
-                    await ws.send_json({
-                        "type": "mission-events",
-                        "events": jsonable_encoder(j._work_events),
-                    })
+                    await ws.send_json(
+                        {
+                            "type": "mission-events",
+                            "events": jsonable_encoder(j._work_events),
+                        }
+                    )
                     j.work_cursor = j._work_events[-1]["cursor"]
                 post = None
                 if len(rows) == 100 or len(j._work_events) == 100:

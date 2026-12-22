@@ -226,7 +226,9 @@ def test_coordinator_steers_an_active_run(desk, monkeypatch):
     [message] = seen["Ada"][1]["messages"]
     assert message["from"] == {"type": "coordinator", "name": "Owner"}
     assert message["kind"] == "instruction"
-    kinds = {event["kind"] for event in client.get("/plan/events", headers=headers).json()}
+    kinds = {
+        event["kind"] for event in client.get("/plan/events", headers=headers).json()
+    }
     assert "agent.run.paused" not in kinds
 
 
@@ -401,4 +403,3 @@ def test_revision_15_upgrade_keeps_conversations(desk):
         assert db.execute("select revision from mesh_schema").fetchone() == (
             schema.VERSION,
         )
-

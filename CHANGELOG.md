@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Sandbox access and office fixes
+
+- A refresh returns to the same sandbox. Persistent sandboxes are remembered on the device by default and listed on the landing page. A refused connection no longer deletes the saved owner token.
+- Added office controls for proposed splits of work, agent reviews, mission stop and mission acceptance. Agents now show their real run status.
+- Stopped endless output from blocking a workspace check, and unusable tool input from blocking the tool queue.
+
 ### M36 · Operations (preview)
 
 - Added a mission-wide stop, human mission acceptance, content-free operational state and a queue limit. Documented remote deployment settings and the open production gates. Schema revision 20.

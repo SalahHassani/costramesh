@@ -10,32 +10,38 @@ function recentRooms(){return stored(localStorage,recentKey,[])}
 function showRecent(){
  const rooms=recentRooms()
  $('recentAccess').hidden=!rooms.length
- $('recentSandbox').replaceChildren(...rooms.map(room=>new Option(room.name+' · '+room.id,room.id)))
+ $('recentSandbox').replaceChildren(...rooms.map(room=>new Option(
+  room.name+' · '+(room.opened?'opened '+new Date(room.opened).toLocaleString()+' · ':'')+room.id,room.id)))
 }
 function rememberRoom(){
  const rooms=recentRooms().filter(room=>room.id!==id)
- if(saveLocal(recentKey,[{id,name:nameTag,key:memberKey,owner},...rooms].slice(0,10))){
-  sessionStorage.setItem(activeKey,JSON.stringify(id))
- }
+ saveLocal(recentKey,[{id,name:nameTag,key:memberKey,owner,opened:Date.now()},...rooms].slice(0,20))
 }
+// A refresh returns to the same room. The browser drops this record when the tab closes.
+function keepForRefresh(){
+ try{sessionStorage.setItem(activeKey,JSON.stringify({id,name:nameTag,key:memberKey,owner,expires,role:$('role').value,remember:$('rememberAccess').checked}))}
+ catch{$('roomError').textContent='Browser storage is unavailable. A refresh will leave this room.'}
+}
+function endTabSession(){sessionStorage.removeItem(activeKey)}
 function forgetRoom(roomId){
  if(!roomId)return
  if(recentRooms().some(room=>room.id===roomId)){
   saveLocal(recentKey,recentRooms().filter(room=>room.id!==roomId))
  }
- if(stored(sessionStorage,activeKey,null)===roomId)sessionStorage.removeItem(activeKey)
+ if(stored(sessionStorage,activeKey,null)?.id===roomId)endTabSession()
  showRecent()
 }
 function forgetActiveRoom(){forgetRoom(id)}
-function resumeRoom(roomId){
- const room=recentRooms().find(record=>record.id===roomId)
- if(!room)return
+function resumeRoom(room){
+ if(!room?.id)return
  id=room.id;nameTag=room.name;memberKey=room.key;owner=room.owner
- $('security').value='key';$('security').onchange()
- $('who').value=nameTag;$('invite').value=id;$('rememberAccess').checked=true
+ $('security').value=memberKey?'key':'open';$('security').onchange()
+ $('role').value=room.role||'coordinator'
+ $('who').value=nameTag;$('invite').value=id;$('rememberAccess').checked=room.remember!==false
+ if(room.expires)expiry(room)
  openRoom()
 }
-$('resumeSandbox').onclick=()=>resumeRoom($('recentSandbox').value)
+$('resumeSandbox').onclick=()=>resumeRoom(recentRooms().find(room=>room.id===$('recentSandbox').value))
 $('forgetSandbox').onclick=()=>forgetRoom($('recentSandbox').value)
 
 function showApplication(message){

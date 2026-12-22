@@ -23,10 +23,13 @@
  justify-content: space-between;
  align-items: center;
  gap: 12px;
+ height: auto;
  padding: 14px 18px;
  background: #122541;
  color: #f3f8ff;
 }
+#officeHeader button { margin: 0; }
+#officeHeader small { display: block; margin: 2px 0 0; max-width: none; text-align: left; }
 #officeHeader h2 { margin: 0; font-size: 19px; }
 #officeHeader small { color: #c4d6ef; }
 #officeHeader button { background: #214063; color: #fff; border-color: #506b8a; }
@@ -62,6 +65,8 @@
  border-radius: 14px;
 }
 .officeHero small { color: #c9e6f4; }
+#officePanel .officeHero h3 { color: #fff; }
+.officeHero button { color: #172941; }
 .officeHero h3 { font-size: clamp(20px, 3vw, 32px); overflow-wrap: anywhere; }
 .officeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .officeMetrics, .officeCards { display: grid; gap: 10px; }

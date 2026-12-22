@@ -62,7 +62,61 @@ def test_granted_tool_runs_with_a_receipt(desk, monkeypatch):
     kinds = [item["kind"] for item in run["checkpoint"]["journal"]]
     assert kinds == ["call_tool_rejected"] * 2 + ["tool_result"] * 2
     assert seen["Ada"][4]["recent_checkpoints"][-1]["result"]["text"] == "alpha\nbeta"
-    assert [row["state"] for row in receipts(client, headers)] == ["completed", "failed"]
+    assert [row["state"] for row in receipts(client, headers)] == [
+        "completed",
+        "failed",
+    ]
+
+
+def test_unusable_input_fails_without_blocking_the_queue(desk, monkeypatch):
+    client, headers, ada = desk
+    grant(client, headers, "file.read", ada).raise_for_status()
+    team.script(
+        monkeypatch,
+        {
+            "Ada": [
+                call("file.read", name="a.txt", version=10**12),
+                call("file.read", name="a.txt"),
+                submit(),
+            ]
+        },
+    )
+    rid = team.start(client, headers, "notes", connected_tools=["file.read"])
+    wait_state(client, headers, rid, "verifying")
+    assert [row["state"] for row in receipts(client, headers)] == [
+        "completed",
+        "failed",
+    ]
+
+
+def test_unreadable_server_answer_leaves_the_outcome_unknown(desk, monkeypatch):
+    client, headers, ada = desk
+    grant(client, headers, "file.write", ada).raise_for_status()
+
+    def broken(*_):
+        raise ValueError("bad answer")
+
+    monkeypatch.setattr(tool_runtime, "call_mcp", broken)
+    job = tool_runtime.Job(1, ada, ada, "mcp.demo.send", "demo", "send", {}, ada)
+    monkeypatch.setattr(tool_runtime, "claim", lambda *_: job)
+    settled = []
+
+    class Database:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, *_):
+            return self
+
+        def fetchone(self):
+            return (True,)
+
+    monkeypatch.setattr(tool_runtime, "settle", lambda *args: settled.append(args[3]))
+    store = type("Store", (), {"connect": Database})()
+    assert tool_runtime.dispatch(store, None) and settled == ["indeterminate"]
 
 
 def test_side_effect_needs_exact_approval_and_is_not_repeated(desk, monkeypatch):
@@ -107,9 +161,7 @@ def test_mcp_discovery_grants_nothing_and_changes_void_grants(desk, monkeypatch)
     client, headers, ada = desk
     from mcp.types import Tool
 
-    monkeypatch.setenv(
-        "MESH_MCP_SERVERS", '{"demo":{"url":"http://127.0.0.1:9/mcp"}}'
-    )
+    monkeypatch.setenv("MESH_MCP_SERVERS", '{"demo":{"url":"http://127.0.0.1:9/mcp"}}')
     definition = {"type": "object", "properties": {"q": {"type": "string"}}}
     offered = [Tool(name="find", description="Find", inputSchema=definition)]
     monkeypatch.setattr(tool_runtime, "discover", lambda server: offered)
@@ -118,9 +170,7 @@ def test_mcp_discovery_grants_nothing_and_changes_void_grants(desk, monkeypatch)
     )
 
     def discover():
-        client.post(
-            "/tools/servers/demo/discover", headers=headers
-        ).raise_for_status()
+        client.post("/tools/servers/demo/discover", headers=headers).raise_for_status()
         tools = client.get("/tools/registry", headers=headers).json()["tools"]
         return next(tool for tool in tools if tool["id"] == "mcp.demo.find")
 
@@ -145,7 +195,9 @@ def test_mcp_discovery_grants_nothing_and_changes_void_grants(desk, monkeypatch)
     assert discover()["enabled"] is False
 
 
-@pytest.mark.parametrize("side_effect,state", [(True, "indeterminate"), (False, "failed")])
+@pytest.mark.parametrize(
+    "side_effect,state", [(True, "indeterminate"), (False, "failed")]
+)
 def test_lost_connection_is_recoverable(desk, monkeypatch, side_effect, state):
     client, headers, ada = desk
 
@@ -153,7 +205,11 @@ def test_lost_connection_is_recoverable(desk, monkeypatch, side_effect, state):
         raise TimeoutError
 
     tool = tool_runtime.Builtin(
-        "Remote", tool_runtime.schema(()), broken, side_effect=side_effect, external=True
+        "Remote",
+        tool_runtime.schema(()),
+        broken,
+        side_effect=side_effect,
+        external=True,
     )
     monkeypatch.setitem(tool_runtime.BUILTINS, "test.remote", tool)
     grant(client, headers, "test.remote", ada).raise_for_status()

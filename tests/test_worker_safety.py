@@ -94,7 +94,9 @@ def test_excessive_python_nesting_fails_the_check(client):
             client, headers, "deep.py", b"-" * 90000 + b"1", "python-syntax"
         )
         entry = check_state(client, headers, check, "failed")
-        assert entry["result"]["diagnostic"] == "Invalid or excessively nested document."
+        assert (
+            entry["result"]["diagnostic"] == "Invalid or excessively nested document."
+        )
         assert client.get("/worker-ready").status_code == 200
 
 

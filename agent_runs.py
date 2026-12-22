@@ -271,7 +271,9 @@ def create(db, room, actor, body):
         "select id,settings from agent_runs where room=%s and actor=%s and nonce=%s",
         (room, actor, body.key),
     ).fetchone()
-    settings = body.model_dump(mode="json", exclude={"key", "task", "tools", "connected_tools"})
+    settings = body.model_dump(
+        mode="json", exclude={"key", "task", "tools", "connected_tools"}
+    )
     if body.connected_tools:
         settings["connected_tools"] = sorted(body.connected_tools)
     settings["tools"] = sorted(body.tools)

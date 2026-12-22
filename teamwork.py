@@ -199,9 +199,7 @@ def dispatch(db, room, run, key, agent):
         task=key,
         allow_provider=settings["allow_provider"],
         tools={
-            tool
-            for tool in settings["tools"]
-            if tool_catalog.approved(row[0], {tool})
+            tool for tool in settings["tools"] if tool_catalog.approved(row[0], {tool})
         },
         publish_findings=settings["publish_findings"]
         and "knowledge.publish" in row[0]["permissions"],
@@ -469,7 +467,18 @@ def routes(access):
             return [
                 dict(
                     zip(
-                        ("id", "run", "task", "agent", "wait", "rationale", "tasks", "state", "reviewer", "created"),
+                        (
+                            "id",
+                            "run",
+                            "task",
+                            "agent",
+                            "wait",
+                            "rationale",
+                            "tasks",
+                            "state",
+                            "reviewer",
+                            "created",
+                        ),
                         row,
                     )
                 )

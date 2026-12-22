@@ -49,7 +49,7 @@ The browser defaults to protected, persistent creation. Existing wire clients re
 
 ## Teamwork, tools and coding workspaces (preview)
 
-Agent permissions `agent.message`, `task.delegate` and `task.review` are off by default. These APIs have no office controls yet.
+Agent permissions `agent.message`, `task.delegate` and `task.review` are off by default and can be set in Team tools. The office can approve or reject a proposed split of work, ask for a review, overrule a disputed review, stop a mission and accept it. Direct messages, tool grants and coding workspaces are available through the API only.
 
 | Need | API |
 |---|---|

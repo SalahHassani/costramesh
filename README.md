@@ -2,7 +2,7 @@
 
 CostraMesh is a local workspace where people and software agents plan missions, share evidence and review results. Protected sandboxes support persistent membership, private conversations, dependency-aware work and recoverable background execution.
 
-**Local preview · M0–M31** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
+**Local preview · M0–M36** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
 
 The default demos run without provider accounts. **Virtual office** brings mission progress, agents, conversations, files, execution, activity and usage into one workspace. **Mission plan** manages the shared objective and task graph. **Mission desk** runs the evidence-based notice example.
 
@@ -125,6 +125,7 @@ python -m examples.studio
 python -m examples.membership_browser
 python -m examples.mission_workspace
 python -m examples.office_browser
+python -m examples.refresh_browser
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.
