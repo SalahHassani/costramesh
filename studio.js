@@ -106,7 +106,7 @@
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
      languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
      permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),token_budget:allowance.valueAsNumber,
-     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens}:{})
+     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens,model_languages:profile.model_languages||{}}:{})
     })
     await refresh()
    }))
@@ -145,7 +145,7 @@
   if(ticket!==generation)return
   const picker=field('Conversation','select'),feed=element('div'),text=field('Message','textarea')
   const title=field('Conversation title'),visibility=field('Visibility','select'),peers=field('Participants','select')
-  const replying=field('Replying agent','select')
+  const replying=field('Replying agent','select'),language=field('Reply language tag')
   for(const agent of agents.filter(agent=>agent.owner===nameTag&&agent.permissions.includes('conversation.reply')&&agent.provider!=='external')){
    replying.add(new Option(agent.name,agent.id))
   }
@@ -171,12 +171,12 @@
    if(!picker.value)throw Error('Open a conversation first.')
    await workspaceRequest('/conversations/'+picker.value+'/messages','POST',{key:crypto.randomUUID(),text:text.value})
    text.value='';await load()
-  }),replying,action('Request agent reply',async()=>{
+  }),replying,language,action('Request agent reply',async()=>{
    if(!picker.value||!replying.value)throw Error('Choose a conversation and an attached agent.')
    const agent=agents.find(item=>item.id===replying.value)
    if(agent.provider!=='deterministic'&&!confirm('Send recent conversation context to '+agent.provider+'? Hosted calls may incur charges.'))return
    const run=await workspaceRequest('/conversations/'+picker.value+'/reply','POST',{
-    key:crypto.randomUUID(),agent:agent.id,allow_external:agent.provider!=='deterministic'
+    key:crypto.randomUUID(),agent:agent.id,allow_external:agent.provider!=='deterministic',output_language:language.value.trim()||null
    })
    if(run.state!=='completed')throw Error('Reply '+run.state+'.')
    await load()

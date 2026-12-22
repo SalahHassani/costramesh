@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 import context_builder
 import conversations
+import languages
 import model_adapters
 import usage
 from agent_registry import provider_secret
@@ -31,6 +32,7 @@ class Request(BaseModel):
     agent: UUID
     preference: Literal["balanced", "economy", "quality"] = "balanced"
     model: str | None = Field(default=None, max_length=100)
+    output_language: languages.Tag | None = None
     allow_external: bool = False
 
 
@@ -48,11 +50,23 @@ def choose(config, requested, characters):
             filter(None, [config["model"], *config.get("alternative_models", [])])
         )
     )
+    if requested.output_language:
+        model_languages = config.get("model_languages", {})
+        models = [
+            model
+            for model in models
+            if languages.supports(
+                model_languages.get(model, config["languages"]),
+                [requested.output_language],
+            )
+        ]
     if provider == "external" or not models:
         raise HTTPException(409, "Select a model available through a server adapter.")
     if requested.model is not None:
         if requested.model not in models:
-            raise HTTPException(422, "Choose a configured model.")
+            raise HTTPException(
+                422, "Choose a configured model that supports the requested language."
+            )
         selected, reason = requested.model, "explicit model selection"
     elif requested.preference == "economy" or (
         requested.preference == "balanced" and characters < 700
@@ -141,12 +155,17 @@ def routes(access, store, policy):
                 )
             config, revision, name = agent
             context = context_builder.build(db, room, cid, actor, body.agent, config)
+            if body.output_language:
+                context.system += (
+                    "\nWrite the response in language " + body.output_language + "."
+                )
             route = choose(
                 config,
                 body,
                 len(context.system) + sum(len(m["content"]) for m in context.messages),
             )
             route["evidence"] = context.evidence
+            route["output_language"] = body.output_language
             allowance = (
                 0
                 if route["provider"] == "deterministic"

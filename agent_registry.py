@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 import access_control as acl
+import languages
 import vault
 from coding import protected
 
@@ -41,6 +42,7 @@ class Profile(BaseModel):
     provider: Provider = "deterministic"
     model: str = Field(default="", max_length=100)
     alternative_models: list[Tag] = Field(default_factory=list, max_length=8)
+    model_languages: dict[Tag, list[languages.Tag]] = Field(default_factory=dict, max_length=9)
     capabilities: list[Tag] = Field(default_factory=list, max_length=32)
     languages: list[Tag] = Field(default_factory=list, max_length=16)
     instructions: str = Field(default="", max_length=8000)

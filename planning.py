@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+import languages
 from agent_registry import Tag, member_is_human
 from coding import protected
 
@@ -47,6 +48,9 @@ class Mission(BaseModel):
     objective: str = Field(max_length=8000, pattern=r"\S")
     mode: Literal["manual", "hybrid", "automatic"] = "manual"
     constraints: str = Field(default="", max_length=4000)
+    source_language: languages.Tag | None = None
+    working_language: languages.Tag | None = None
+    output_language: languages.Tag | None = None
     affected: list[TaskKey] = Field(default_factory=list, max_length=100)
 
 
@@ -58,6 +62,10 @@ class Task(BaseModel):
     criteria: str = Field(max_length=2000, pattern=r"\S")
     depends_on: list[TaskKey] = Field(default_factory=list, max_length=25)
     capabilities: list[Tag] = Field(default_factory=list, max_length=24)
+    technologies: list[Tag] = Field(default_factory=list, max_length=16)
+    source_language: languages.Tag | None = None
+    working_language: languages.Tag | None = None
+    output_language: languages.Tag | None = None
     assignee: UUID | None = None
     priority: int = Field(default=0, ge=-10, le=10)
     retry_limit: int = Field(default=0, ge=0, le=3)
@@ -215,6 +223,10 @@ def worker_profile(db, room, actor):
 
 def eligible(db, room, actor):
     work = task_rows(db, room)
+    primary = mission(db, room) or {}
+    for item in work:
+        for field in ("source_language", "working_language", "output_language"):
+            item[field] = item.get(field) or primary.get(field)
     human = member_is_human(db, room, actor)
     profile = worker_profile(db, room, actor)
     if not human and not profile:
@@ -229,7 +241,21 @@ def eligible(db, room, actor):
             and not item["assignee"]
             or profile
             and item["assignee"] in (None, str(profile[0]))
-            and set(item["capabilities"]).issubset(profile[1]["capabilities"])
+            and languages.technologies(
+                profile[1]["capabilities"],
+                [*item["capabilities"], *item.get("technologies", [])],
+            )
+            and languages.supports(
+                profile[1]["languages"],
+                [
+                    item[field]
+                    for field in (
+                        "source_language",
+                        "working_language",
+                        "output_language",
+                    )
+                ],
+            )
         )
     ]
 

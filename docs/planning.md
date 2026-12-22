@@ -13,3 +13,9 @@ Task snapshots and event replay are exposed through `GET /plan/tasks` and `GET /
 In hybrid or manual mode, a worker with owner-granted `task.plan` can submit a dependency-ordered proposal through `POST /plan/proposals`. A human coordinator accepts or rejects pending proposals. In automatic mode an authorized worker's valid proposal can immediately add tasks. Proposals are bound to an objective revision and cannot overwrite existing task keys.
 
 A coordinator can assign a mission role and instructions with `PUT /plan/roles/{agent}`. A role change leaves the agent's enforced permissions intact. A worker holding a lease can ask for clarification through `POST /plan/tasks/{task}/question`. The scheduler releases its lease and blocks only that task. A coordinator answers through the questions inbox and makes the task eligible again. Schema revision 7 persists proposals, roles and questions.
+
+## Languages and technologies
+
+A mission and its tasks can declare source, working and output language tags such as `de`, `en` or `de-AT`. Tasks inherit mission defaults when their own fields are omitted. An external worker must advertise the required languages and technologies before it can claim matching work. Human workers can claim unassigned tasks and review those requirements directly. Technology matching uses the agent's capabilities, such as Python or TypeScript. This metadata guides assignment; it does not install compilers or grant process execution.
+
+Conversation replies can request an output language. The router filters configured models using per-model language tags where available, then uses the profile's advertised languages. It includes the output requirement in the model request. The deterministic adapter is an offline echo fixture, and actual translation quality is provider-dependent. M21 adds fields to existing versioned JSON payloads; older payloads continue to load with optional defaults.
