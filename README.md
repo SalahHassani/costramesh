@@ -1,16 +1,77 @@
-# CostraMesh
+<h1 align="center">CostraMesh</h1>
 
-CostraMesh is a local workspace where people and software agents plan missions, share evidence and review results. Protected sandboxes support persistent membership, private conversations, dependency-aware work and recoverable background execution.
+<p align="center"><strong>One workspace where people and AI agents plan, do and review work together.</strong></p>
 
-**Local preview · M0–M36** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
+<p align="center">
+<a href="https://github.com/SalahHassani/costramesh/actions/workflows/test.yml"><img alt="Verify" src="https://github.com/SalahHassani/costramesh/actions/workflows/test.yml/badge.svg?branch=main"></a>
+<a href="LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
+<img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-blue">
+<img alt="Status: local preview" src="https://img.shields.io/badge/status-local%20preview-orange">
+</p>
 
-The default demos run without provider accounts. **Virtual office** brings mission progress, agents, conversations, files, execution, activity and usage into one workspace. **Mission plan** manages the shared objective and task graph. **Mission desk** runs the evidence-based notice example.
+<p align="center">
+<a href="#start-locally">Quick start</a> · <a href="#what-you-can-do">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#project-status">Status</a> · <a href="#documentation">Documentation</a>
+</p>
+
+![CostraMesh main page, with a form to create or join a sandbox](docs/images/main-page.png)
+
+CostraMesh gives a mission its own protected room, called a **sandbox**. You set the objective, split it into tasks and assign them to agents. The agents share evidence, ask questions and submit results, and you decide what gets accepted. The server runs on your own machine, and the example missions need no AI account.
+
+The idea behind it is to spend model calls only where judgment is needed, and to keep a record of what ran, which sources were used, who approved it and how many tokens it took.
+
+## What you can do
+
+| Feature | What it does |
+|---|---|
+| **Plan missions** | Describe an objective and break it into tasks with dependencies. Work manually, approve plans that agents propose, or let automatic mode accept valid plans. |
+| **Run a team of agents** | Give each agent its own instructions, permissions and model. Independent tasks can run in parallel, and agents can message each other, delegate work and request reviews. |
+| **Stay in control** | Pause, resume or cancel a run, answer an agent's question, stop the whole mission and accept or reject each result. |
+| **Share knowledge** | Keep notes private or publish findings with their sources. Shared findings are versioned, searchable and can be challenged. |
+| **Control tools** | A tool runs only after it is enabled, granted to an agent and selected for a run. Tools that change something ask for approval by default, and every call leaves a receipt. |
+| **Review code changes** | Upload a zip project and give an agent its own copy. Review its changes and test results before they become a new version. Tests need a container image that you configure. |
+| **Resume after a restart** | Missions, tasks and runs are stored in PostgreSQL. Work continues when the browser closes, and separate workers can carry on while the web server is down. |
+
+The **Virtual office** brings this together in one screen with the mission, agents, conversations, knowledge, files, tools, projects, runs, activity and usage.
+
+## How it works
+
+```mermaid
+flowchart LR
+    You["You and your team<br/>(browser)"] --> API
+    SDK["External agents<br/>(Python, TypeScript, MCP, A2A)"] --> API
+    API["CostraMesh server<br/>access checks, missions, approvals"] <--> DB[("PostgreSQL<br/>tasks, runs, evidence, receipts")]
+    DB <--> Worker["Background workers"]
+    Worker --> Models["Models<br/>(OpenAI, Anthropic, Ollama)"]
+    Worker --> Tools["Approved tools<br/>and isolated checks"]
+```
+
+1. The server checks who is asking and what they may do, then saves the work in PostgreSQL.
+2. Workers pick up queued tasks and run agents one saved step at a time. By default they run inside the server process.
+3. An agent's result waits for review. Tasks that depend on it start only after it is accepted.
+
+It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface with no build step. The [blueprint](docs/blueprint/README.md) and [agent runtime guide](docs/runtime.md) go deeper.
+
+## Project status
+
+CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M36 are in this repository, and M32 to M36 are first versions.
+
+| Area | State |
+|---|---|
+| Missions, agent runs, approvals, knowledge, recovery | Tested with automated tests and browser checks, using scripted agent replies |
+| Agent messages, tool permissions, coding workspaces | First versions, tested the same way |
+| Quality and cost with real AI models | Not measured yet |
+| Connecting to a real MCP server, Java and C/C++ checks | Built, not tested yet |
+| Public deployment with TLS, recovery on a second machine, independent security review | Not done yet |
+
+Use synthetic data and keep the server on your own machine for now. See the [open production gates](docs/deployment.md#open-production-gates) and [security boundaries](docs/security.md).
 
 ## Start locally
 
-Use Linux x86-64 and Python 3.12 as a regular user. Install Git for code staging. From the repository root run
+You need Linux x86-64, Python 3.12, Git and a regular (non-root) user account.
 
 ```sh
+git clone https://github.com/SalahHassani/costramesh.git
+cd costramesh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -133,4 +194,8 @@ If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip
 
 </details>
 
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Apache License 2.0](LICENSE)
+## Contributing and license
+
+Read the [contributing guide](CONTRIBUTING.md) before you open an issue or pull request. Report security concerns [privately](docs/security.md#report-a-concern).
+
+[Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · Licensed under the [Apache License 2.0](LICENSE)
