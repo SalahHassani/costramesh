@@ -102,7 +102,7 @@ def inspect_document(profile_name, content):
             "passed": False,
             "diagnostic": f"Invalid Python syntax on line {exc.lineno or 0}.",
         }
-    except (ValueError, RecursionError):
+    except (ValueError, RecursionError, MemoryError):
         return {
             "passed": False,
             "diagnostic": "Invalid or excessively nested document.",

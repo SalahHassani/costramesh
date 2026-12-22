@@ -51,6 +51,7 @@ def run_model(route, secret, system, messages, limit):
                 route["provider"], model, secret, system, messages, limit
             )
             text = result.text.replace(secret, "[redacted]") if secret else result.text
+            text = text.replace("\x00", "")
             state = "completed" if text.strip() else "empty"
             receipt = asdict(result)
             del receipt["text"]
@@ -63,6 +64,10 @@ def run_model(route, secret, system, messages, limit):
         except model_adapters.UnknownOutcome:
             attempts.append({"model": model, "state": "indeterminate"})
             return "indeterminate", "", {"attempts": attempts}
+        except Exception:  # noqa: BLE001 - a hosted request may already be charged.
+            state = "failed" if route["provider"] == "deterministic" else "indeterminate"
+            attempts.append({"model": model, "state": state})
+            return state, "", {"attempts": attempts}
     return "failed", "", {"attempts": attempts}
 
 

@@ -236,6 +236,8 @@ def dispatch(store, policy):
         result = execution_profiles.check(job.profile, job.content, job.identifier)
     except HTTPException as error:
         result = {"passed": False, "diagnostic": str(error.detail)}
+    except Exception:  # noqa: BLE001 - untrusted input must end with a receipt.
+        result = {"passed": False, "diagnostic": "The check stopped unexpectedly."}
     with store.connect() as db:
         if not db.execute(
             "select 1 from rooms where id=%s for update", (job.room,)

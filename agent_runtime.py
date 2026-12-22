@@ -347,7 +347,7 @@ def submit(db, room, run, action, refs):
 
 
 def apply_action(db, room, run, principal, policy, output, refs):
-    action = actions.ADAPTER.validate_json(output)
+    action = actions.ADAPTER.validate_json(actions.document(output))
     if isinstance(action, actions.Tool):
         if (
             action.tool not in run["settings"]["tools"]
@@ -485,7 +485,7 @@ def finish(store, policy, step, state, output, receipt):
                         output,
                         step.context.evidence,
                     )
-            except ValueError:
+            except (ValueError, HTTPException):
                 run = runs.load(db, step.room, step.run)
                 block_task(
                     db,

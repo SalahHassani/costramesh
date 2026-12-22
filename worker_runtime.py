@@ -249,6 +249,10 @@ async def lane(store, policy, stop, start):
                 continue
         except psycopg.Error:
             LOG.warning("Background queue is temporarily unavailable.")
+        except Exception as error:
+            # One bad job must not stop the lane. Its lease decides what happens next.
+            # Log the type only, because messages can quote private input.
+            LOG.error("Background job failed: %s", type(error).__name__)
         try:
             await asyncio.wait_for(stop.wait(), timeout=idle_delay)
         except TimeoutError:

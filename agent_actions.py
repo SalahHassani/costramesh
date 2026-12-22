@@ -1,6 +1,7 @@
 """Validated, bounded actions understood by the task runtime."""
 
 import json
+import re
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -60,6 +61,33 @@ TOOLS: dict[ToolName, str] = {
     "inspect_json": "Validate a JSON document and describe its top-level structure.",
     "compare_text": "Compare text and other for exact equality.",
 }
+
+
+FENCE = re.compile(r"\s*```(?:json)?[ \t]*\n(.*?)\n?[ \t]*```\s*", re.DOTALL)
+
+
+def document(text: str) -> str:
+    """Return the JSON a model wrote. Refuse characters PostgreSQL cannot store."""
+    fenced = FENCE.fullmatch(text)
+    if fenced and "```" not in fenced[1]:
+        text = fenced[1]
+    try:
+        pending = [json.loads(text)]
+    except RecursionError as exc:
+        raise ValueError("The document is nested too deeply.") from exc
+    except json.JSONDecodeError:
+        if "\x00" in text:
+            raise
+        return text
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            pending.extend([*value, *value.values()])
+        elif isinstance(value, list):
+            pending.extend(value)
+        elif isinstance(value, str) and "\x00" in value:
+            raise ValueError("The document contains a null character.")
+    return text
 
 
 def perform(tool: Tool):

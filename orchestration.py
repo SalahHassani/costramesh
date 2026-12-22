@@ -208,7 +208,7 @@ def publish_plan(db, room, generation_id, text):
     mission = planning.mission(db, room)
     if not mission or mission["revision"] != revision:
         raise ValueError("The objective changed before the plan arrived.")
-    output = PlanOutput.model_validate_json(text)
+    output = PlanOutput.model_validate_json(agent_actions.document(text))
     existing = {item["key"] for item in planning.task_rows(db, room)}
     ordered = coordination.order_tasks(output.tasks, existing)
     known = {agent["id"] for agent in team_metadata(db, room)}
