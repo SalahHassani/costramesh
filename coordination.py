@@ -257,9 +257,12 @@ def routes(access):
                     "question": question,
                     "answer": answer,
                     "superseded": superseded,
+                    "agent": agent,
+                    "run": run,
+                    **details,
                 }
-                for eid, task, actor, question, answer, superseded in db.execute(
-                    """select id,task,actor,question,answer,superseded from work_questions
+                for eid, task, actor, question, answer, superseded, agent, run, details in db.execute(
+                    """select id,task,actor,question,answer,superseded,agent,run,details from work_questions
                     where room=%s order by created desc,id limit 100""",
                     (room,),
                 )
@@ -297,12 +300,30 @@ def routes(access):
             protected(db, room)
             row = db.execute(
                 """update work_questions set answer=%s,reviewer=%s
-                where room=%s and id=%s and answer is null and not superseded returning task""",
+                where room=%s and id=%s and answer is null and not superseded returning task,run""",
                 (body.answer, actor, room, question),
             ).fetchone()
             if not row:
                 raise HTTPException(409, "No unanswered question found.")
             task = row[0]
+            if row[1]:
+                import agent_runs
+
+                run = agent_runs.load(db, room, row[1])
+                if run["state"] != "waiting_for_human" or run["version"] < 1:
+                    raise HTTPException(409, "The agent no longer waits for this.")
+                agent_runs.note(
+                    db,
+                    room,
+                    run,
+                    {
+                        "kind": "human_instruction",
+                        "author": actor,
+                        "text": body.answer[:2000],
+                    },
+                )
+                agent_runs.set_task_state(db, room, run, "waiting")
+                agent_runs.transition(db, room, run, "ready", reason="")
             db.execute(
                 """update work_tasks set status='waiting',revision=revision+1
                 where room=%s and key=%s and status='blocked'""",

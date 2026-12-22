@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M32 · Agent communication and delegation (preview)
+
+- Added addressed agent and coordinator messages in one mission channel, delivered between model steps. Sending a message never starts a run.
+- Added structured agent questions, delegated subtasks checked against the task graph, and independent reviews that need a human decision when disputed.
+- Kept worker lanes available after an unexpected job failure. Schema revisions 16 and 17.
+
 ### M25–M31 · Autonomous workplace preview
 
 - Connected agent task execution to durable leases, model routing, shared evidence and human decisions.

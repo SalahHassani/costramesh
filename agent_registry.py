@@ -36,6 +36,9 @@ Permission = Literal[
     "knowledge.publish",
     "task.execute",
     "task.plan",
+    "task.delegate",
+    "task.review",
+    "agent.message",
 ]
 Tag = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]

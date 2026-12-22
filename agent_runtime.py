@@ -8,14 +8,17 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
+from pydantic import ValidationError
 
 import agent_actions as actions
+import agent_messages
 import agent_runs as runs
 import generation
 import knowledge
 import knowledge_index
 import model_router
 import planning
+import teamwork
 import tool_catalog
 import usage
 from agent_registry import provider_secret
@@ -32,6 +35,15 @@ class ModelStep:
     context: Context
     limit: int
     secret: str
+
+
+def referenced_evidence(run, review):
+    """Findings that teammates cited in delivered messages or a review packet."""
+    return [
+        item["id"]
+        for message in run["checkpoint"].get("inbox", [])
+        for item in message["evidence"]
+    ] + [item["id"] for item in (review or {}).get("evidence", [])]
 
 
 def build_context(db, room, run, task, config):
@@ -52,10 +64,19 @@ def build_context(db, room, run, task, config):
     match_text = task["title"] + " " + task["instructions"]
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{4,30}", match_text.casefold())))[:8]
     findings = []
+    review = teamwork.packet(db, room, run["task"])
     if terms and "knowledge.read" in config["permissions"]:
         findings = knowledge.search(
             db, room, run["actor"], " OR ".join(terms), 4, shared_only=True
         )
+    if "knowledge.read" in config["permissions"]:
+        known = {str(row["id"]) for row in findings}
+        for eid in referenced_evidence(run, review):
+            if eid not in known and len(findings) < 12:
+                known.add(eid)
+                findings += knowledge.search(
+                    db, room, run["actor"], eid, 1, shared_only=True
+                )
     evidence = [{"id": str(row["id"]), "version": row["version"]} for row in findings]
     evidence_context = [
         {
@@ -71,7 +92,12 @@ def build_context(db, room, run, task, config):
         filter(
             None,
             [
-                actions.protocol(settings["tools"], settings["publish_findings"]),
+                actions.protocol(
+                    settings["tools"],
+                    settings["publish_findings"],
+                    config["permissions"],
+                    review is not None,
+                ),
                 config["instructions"],
                 config["rules"],
                 f"Mission role: {role[0]}. {role[1]}" if role else "",
@@ -80,6 +106,7 @@ def build_context(db, room, run, task, config):
         )
     )
     journal = run["checkpoint"].get("journal", [])
+    team = {"agent.message", "task.delegate"}.intersection(config["permissions"])
     payload = {
         "objective": mission["objective"],
         "constraints": mission.get("constraints", ""),
@@ -92,6 +119,11 @@ def build_context(db, room, run, task, config):
         "dependency_results": dependencies,
         "shared_evidence": evidence_context,
         "recent_checkpoints": journal[-6:],
+        "messages": run["checkpoint"].get("inbox", []),
+        "teammates": agent_messages.teammates(db, room, run["agent"])
+        if team
+        else [],
+        "review": review,
         "model_steps_remaining": settings["max_steps"] - run["step_count"],
     }
     return Context(
@@ -206,10 +238,26 @@ def tool_step(db, room, run, principal, policy):
     runs.transition(db, room, run, "ready", pending_tool=None)
 
 
+def receive_messages(db, room, run, config):
+    if "agent.message" not in config["permissions"]:
+        return
+    received = agent_messages.deliver(db, room, run["agent"], run["id"])
+    if not received:
+        return
+    inbox = [*run["checkpoint"].get("inbox", []), *received]
+    checkpoint = {**run["checkpoint"], "inbox": inbox[-agent_messages.INBOX_LIMIT :]}
+    db.execute(
+        "update agent_runs set checkpoint=%s where room=%s and id=%s",
+        (Jsonb(checkpoint), room, run["id"]),
+    )
+    run["checkpoint"] = checkpoint
+
+
 def prepare_step(db, room, run, item, config):
     if run["step_count"] >= run["settings"]["max_steps"]:
         block_task(db, room, run, "failed", "Model step limit reached.")
         return None
+    receive_messages(db, room, run, config)
     context = build_context(db, room, run, item, config)
     language = item.get("output_language") or planning.mission(db, room).get(
         "output_language"
@@ -346,6 +394,100 @@ def submit(db, room, run, action, refs):
     )
 
 
+def send_message(db, room, run, principal, action):
+    if "agent.message" not in principal[7]["permissions"]:
+        raise ValueError("Messages need the agent.message permission.")
+    sent = db.execute(
+        "select count(*) from message_envelopes where room=%s and run=%s",
+        (room, run["id"]),
+    ).fetchone()[0]
+    if sent >= agent_messages.RUN_LIMIT:
+        raise ValueError("This run has already sent its limit of messages.")
+    body = agent_messages.Outgoing.model_validate(
+        action.model_dump(exclude={"action"})
+    )
+    result = agent_messages.send(
+        db,
+        room,
+        author=f"agent:{run['agent']}",
+        owner=run["actor"],
+        key=f"{run['id']}:{run['step_count']}",
+        body=body,
+        sender=run["agent"],
+        run=run["id"],
+        task=run["task"],
+    )
+    return {
+        "kind": "message_sent",
+        "cursor": result["cursor"],
+        "audience": body.audience,
+        "recipients": [str(agent) for agent in result["recipients"]],
+        "text": body.text[:400],
+    }
+
+
+def delegate(db, room, run, principal, action):
+    if "task.delegate" not in principal[7]["permissions"]:
+        raise ValueError("Delegation needs the task.delegate permission.")
+    did, state = teamwork.propose(db, room, run, action)
+    if state == "pending" and action.wait:
+        runs.set_task_state(db, room, run, "blocked")
+        runs.transition(
+            db,
+            room,
+            run,
+            "waiting_for_human",
+            reason="A coordinator must review the proposed delegation.",
+            delegation=str(did),
+        )
+        return None
+    return {"kind": "delegation_" + state, "id": str(did)}
+
+
+def ask_review(db, room, run, principal, action):
+    if "agent.message" not in principal[7]["permissions"]:
+        raise ValueError("Requesting a review needs the agent.message permission.")
+    if teamwork.packet(db, room, run["task"]):
+        raise ValueError("A review cannot request another review.")
+    evidence = agent_messages.references(db, room, action.evidence)
+    rid, key = teamwork.request_review(
+        db,
+        room,
+        run,
+        action.reviewer,
+        action.claim,
+        evidence,
+        f"agent:{run['agent']}",
+    )
+    if action.wait:
+        teamwork.depend(db, room, run, [key])
+    if planning.mission(db, room)["mode"] == "automatic":
+        teamwork.dispatch(db, room, run, key, action.reviewer)
+    return {"kind": "review_requested", "id": str(rid), "task": key}
+
+
+def problem(error):
+    """Describe a rejected request without repeating the model's input."""
+    if isinstance(error, HTTPException):
+        return str(error.detail)
+    if isinstance(error, ValidationError):
+        return error.errors(include_input=False)[0]["msg"]
+    return str(error)
+
+
+def cooperate(db, room, run, principal, action, apply):
+    """Apply a teamwork request. A refused one is recorded, and the run continues."""
+    try:
+        with db.transaction():
+            item = apply(db, room, run, principal, action)
+    except (ValueError, HTTPException) as error:
+        run.update(runs.load(db, room, run["id"]))
+        item = {"kind": action.action + "_rejected", "reason": problem(error)[:400]}
+    if item:
+        runs.note(db, room, run, item)
+        runs.transition(db, room, run, "ready")
+
+
 def apply_action(db, room, run, principal, policy, output, refs):
     action = actions.ADAPTER.validate_json(actions.document(output))
     if isinstance(action, actions.Tool):
@@ -377,12 +519,44 @@ def apply_action(db, room, run, principal, policy, output, refs):
             )
         return
     if isinstance(action, actions.Question):
+        db.execute(
+            "update work_questions set superseded=true where room=%s and task=%s and answer is null",
+            (room, run["task"]),
+        )
+        db.execute(
+            """insert into work_questions(room,id,task,actor,question,agent,run,details)
+            values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                room,
+                uuid4(),
+                run["task"],
+                run["actor"],
+                action.question,
+                run["agent"],
+                run["id"],
+                Jsonb(action.model_dump(exclude={"action", "question"})),
+            ),
+        )
         block_task(db, room, run, "waiting_for_human", action.question)
+        return
+    if isinstance(action, actions.Delegate):
+        cooperate(db, room, run, principal, action, delegate)
+        return
+    if isinstance(action, actions.RequestReview):
+        cooperate(db, room, run, principal, action, ask_review)
+        return
+    if isinstance(action, actions.Review):
+        teamwork.record_verdict(db, room, run, action)
         return
     if isinstance(action, actions.Blocked):
         block_task(db, room, run, "failed", action.reason)
         return
+    if isinstance(action, actions.Message):
+        cooperate(db, room, run, principal, action, send_message)
+        return
     if isinstance(action, actions.Submit):
+        if teamwork.packet(db, room, run["task"]):
+            raise ValueError("A review task needs a verdict.")
         submit(db, room, run, action, refs)
         return
     if isinstance(action, actions.Finding):

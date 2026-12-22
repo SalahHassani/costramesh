@@ -196,10 +196,14 @@ def save_task(db, room, actor, body):
     revision = db.execute(
         """insert into work_tasks(room,key,owner,body) values(%s,%s,%s,%s)
            on conflict(room,key) do update set body=excluded.body,
-             revision=work_tasks.revision+1 returning revision""",
+             revision=work_tasks.revision+1,status='waiting' returning revision""",
         (room, body.key, actor, Jsonb(spec)),
     ).fetchone()[0]
     if row:
+        db.execute(
+            "update work_questions set superseded=true where room=%s and task=%s and answer is null",
+            (room, body.key),
+        )
         db.execute("delete from wasm_jobs where room=%s and task=%s", (room, body.key))
     db.execute(
         "delete from work_dependencies where room=%s and task=%s", (room, body.key)
@@ -438,7 +442,9 @@ def routes(access):
             protected(db, room)
             expire_leases(db, room)
             current = db.execute(
-                "select 1 from work_leases where room=%s and actor=%s", (room, actor)
+                """select 1 from work_leases l where l.room=%s and l.actor=%s and not exists(
+                    select 1 from agent_runs r where r.room=l.room and r.work_token=l.token)""",
+                (room, actor),
             ).fetchone()
             if current:
                 raise HTTPException(409, "Complete or release the active task first.")

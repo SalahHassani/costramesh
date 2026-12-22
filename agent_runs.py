@@ -29,6 +29,7 @@ TRANSITIONS = {
         "waiting_for_tool",
         "waiting_for_human",
         "verifying",
+        "completed",
         "paused",
         "failed",
         "cancelled",
@@ -130,6 +131,10 @@ def present(run):
 def transition(db, room, run, next_state, **changes):
     if next_state not in TRANSITIONS.get(run["state"], set()):
         raise HTTPException(409, "That action is unavailable in the current run state.")
+    if run["state"] == "waiting_for_human":
+        from teamwork import leave_waiting
+
+        leave_waiting(db, room, run)
     checkpoint = {**run["checkpoint"], **changes}
     db.execute(
         """update agent_runs set state=%s,checkpoint=%s,version=version+1,
@@ -427,6 +432,9 @@ def control(db, room, rid, actor, body, policy):
     elif action == "accept" and state == "verifying":
         from artifact_checks import prerequisites
         from knowledge_index import current_evidence
+        from teamwork import check_acceptance
+
+        check_acceptance(db, room, run)
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
             if current_evidence(db, room, reference["id"]) != (
@@ -463,6 +471,12 @@ def control(db, room, rid, actor, body, policy):
     ):
         if action != "resume" and not body.message.strip():
             raise HTTPException(422, "Enter a response or revision instruction.")
+        if action == "answer":
+            db.execute(
+                """update work_questions set answer=%s,reviewer=%s
+                where room=%s and run=%s and answer is null and not superseded""",
+                (body.message, actor, room, rid),
+            )
         if body.message.strip():
             note(
                 db,

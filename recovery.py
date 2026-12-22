@@ -101,6 +101,11 @@ RUNTIME_TABLES = (
     "knowledge_vectors",
     "knowledge_consolidation",
     "artifact_checks",
+    "message_envelopes",
+    "message_recipients",
+    "agent_delegations",
+    "delegated_tasks",
+    "agent_reviews",
 )
 
 

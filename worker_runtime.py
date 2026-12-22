@@ -249,7 +249,7 @@ async def lane(store, policy, stop, start):
                 continue
         except psycopg.Error:
             LOG.warning("Background queue is temporarily unavailable.")
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001
             # One bad job must not stop the lane. Its lease decides what happens next.
             # Log the type only, because messages can quote private input.
             LOG.error("Background job failed: %s", type(error).__name__)

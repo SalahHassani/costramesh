@@ -24,6 +24,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
 
 import access_control as acl
+import agent_messages
 import agent_registry
 import agent_runs
 import artifact_checks
@@ -52,6 +53,7 @@ import signing
 import studio
 import task_stream
 import tasks
+import teamwork
 import usage
 import vault
 import wake
@@ -371,6 +373,8 @@ def access(authorization, action):
 
 app.include_router(agent_registry.routes(access))
 app.include_router(agent_runs.routes(access, policy))
+app.include_router(agent_messages.routes(access))
+app.include_router(teamwork.routes(access))
 app.include_router(orchestration.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))

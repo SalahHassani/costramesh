@@ -171,6 +171,13 @@ def routes(access):
         with access(authorization, "studio.write") as (db, room, actor):
             protected(db, room)
             require_thread(db, room, actor, cid)
+            if db.execute(
+                "select 1 from conversations where room=%s and id=%s and purpose='mission'",
+                (room, cid),
+            ).fetchone():
+                raise HTTPException(
+                    409, "Send addressed mission messages through /runtime/messages."
+                )
             return {
                 "cursor": append(db, room, cid, actor, body.key, body.kind, body.text)
             }

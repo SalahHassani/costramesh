@@ -10,6 +10,8 @@
 !access_control.py
 !agent_registry.py
 !agent_actions.py
+!agent_messages.py
+!teamwork.py
 !model_router.py
 !tool_catalog.py
 !agent_runs.py
