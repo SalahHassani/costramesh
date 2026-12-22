@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### M36 · Operations (preview)
+
+- Added a mission-wide stop, human mission acceptance, content-free operational state and a queue limit. Documented remote deployment settings and the open production gates. Schema revision 20.
+
 ### M35 · Benchmark missions (preview)
 
 - Added opt-in, budgeted benchmark missions that compare one agent with a team. No live model has been run.

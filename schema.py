@@ -11,6 +11,7 @@ import isolated_tools
 import knowledge
 import knowledge_index
 import membership
+import operations
 import orchestration
 import planning
 import teamwork
@@ -20,7 +21,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 19
+VERSION = 20
 
 
 def begin(db):
@@ -98,6 +99,9 @@ def migrate(db, previous):
     if previous < 19:
         db.execute(workspaces.SCHEMA)
         db.execute("update mesh_schema set revision=19")
+    if previous < 20:
+        db.execute(operations.SCHEMA)
+        db.execute("update mesh_schema set revision=20")
 
 
 def rollback_indexes(db):

@@ -47,3 +47,38 @@ With no origin list configured, browser WebSocket requests must match the reques
 Stop writers and workers before upgrading or restoring. Keep the database dump and vault key separate. New archives inventory the durable planner, knowledge-review, agent-runtime and artifact-check tables alongside earlier data. Restore clears heartbeat records and stops jobs that may have already been dispatched by the source installation. Compare current revocations with the source installation before reconnecting clients. Start the API first and then verify the workers. [Release and recovery instructions](release.md)
 
 Independent worker execution was exercised against a local PostgreSQL instance. Running across physical hosts, validating a public TLS deployment and reviewing a hostile repository execution environment remain release gates. The artifact checker supports fixed verification commands only.
+
+## Optional integrations
+
+Set these in the API and worker environments. Rooms and agents cannot change them.
+
+| Variable | Purpose |
+|---|---|
+| `MESH_WEB_HOSTS` | Comma-separated exact HTTPS hosts that `web.fetch` may read |
+| `MESH_MCP_SERVERS` | JSON such as `{"docs":{"url":"https://mcp.example.org/mcp","token_env":"DOCS_MCP_TOKEN"}}` |
+| `MESH_CHECK_CONTAINER` | `docker` or `podman`, on a dedicated worker host |
+| `MESH_PYTHON_RUN_IMAGE`, `MESH_NODE_RUN_IMAGE`, `MESH_TYPESCRIPT_RUN_IMAGE`, `MESH_JAVA_RUN_IMAGE`, `MESH_CPP_RUN_IMAGE` | Pinned image digests for workspace checks |
+
+A worker that starts containers controls its host's container service. Give it a separate host without other secrets, and never mount the container socket into the application containers.
+
+## TLS example (not yet exercised)
+
+Run a reverse proxy on the same host and keep port 8787 on loopback. This Caddy configuration obtains a certificate and forwards WebSockets.
+
+```
+mesh.example.org {
+    reverse_proxy 127.0.0.1:8787
+}
+```
+
+Set `MESH_BROWSER_ORIGINS=https://mesh.example.org`.
+
+## Durable and process-local state
+
+Missions, tasks, runs, messages, tool receipts, workspaces, checks and heartbeats are in PostgreSQL. Session tokens, WebSocket connections and connection limits belong to one API process and end with it. Run one API process. Several workers can share the database.
+
+Federation still covers only the existing peer links. Messages, tools, workspaces, knowledge and credentials are never sent to a peer.
+
+## Open production gates
+
+Not done: a real remote deployment with TLS, a second-host restore, an independent security review, several API processes, sustained load tests, and an owner recovery procedure. Do not call this version production-ready.

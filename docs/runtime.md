@@ -46,3 +46,24 @@ Python source parsing and JSON validation are built in. JavaScript syntax and Ty
 Open **Virtual office** in a protected sandbox. The overview identifies blocked work and pending human decisions. Mission links to the objective and task editor, generated plans and the proposal inbox. Execution queues assigned agents or artifact checks, shows checkpoints, and supports pausing, resuming, cancelling, answering, approving tools, reviewing results and reconciling provider usage. The browser receives mission activity through the existing WebSocket and reads snapshots after reconnect. The server worker continues when the office is closed.
 
 The browser defaults to protected, persistent creation. Existing wire clients retain their original sandbox creation defaults. The office uses the same grants and role checks as the underlying endpoints, and opens the existing tools for edits that already have dedicated screens.
+
+## Teamwork, tools and coding workspaces (preview)
+
+Agent permissions `agent.message`, `task.delegate` and `task.review` are off by default. These APIs have no office controls yet.
+
+| Need | API |
+|---|---|
+| Message agents, or read the mission channel | `POST` and `GET /runtime/messages`. Audiences are `selected`, `mission`, `task`, `role` and `coordinator`. |
+| External agents | `POST /runtime/worker/messages` and `/runtime/worker/messages/receive` |
+| Answer agent questions | `GET /plan/questions`, `POST /plan/questions/{id}` |
+| Decide a delegation | `GET /runtime/delegations`, `POST /runtime/delegations/{id}` |
+| Request and resolve a review | `POST /runtime/reviews`, `POST /runtime/reviews/{id}/resolve` |
+| Enable and grant tools, read receipts | `/tools/registry`, `/tools/servers/{name}/discover`, `/tools/executions` |
+| Upload a project and review patches | `/projects`, `/projects/workspaces/{id}`, `/projects/workspaces/{id}/review` |
+| Stop a mission, accept it, read its state | `PUT /operations/stop`, `POST /operations/accept`, `GET /operations/state` |
+
+An agent reads messages when its next step is prepared. A message never starts a run. Coordinator messages are instructions, and agent messages are information. Automatic missions accept valid delegations and start them only on agents of the same owner. Other modes wait for a coordinator. A disputed or unfinished review blocks acceptance until a person resolves it.
+
+Tools need four separate decisions: a coordinator enables the tool, grants it to an agent and selects it for a run, and a person approves each side effect. An approval covers one exact request. When the outcome of a side effect is unknown, its receipt is `indeterminate` and the same request is refused for that task.
+
+Agents change files only in their own workspace. A passed check counts only for the exact revision it ran on. Approval creates a new project version and refuses a stale base. Conflicting files are listed and never overwritten.

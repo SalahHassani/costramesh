@@ -315,7 +315,8 @@ def claim(store, policy):
         candidate = db.execute(
             """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
             join work_tasks t on t.room=a.room and t.key=a.task
-            where (a.state='waiting_for_tool'
+            where (not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
+                or a.state='running') and ((a.state='waiting_for_tool'
                 and not coalesce(a.checkpoint->'pending_tool' ? 'execution',false) and (
                 not coalesce((a.checkpoint->>'tool_review')::boolean,false)
                 or coalesce((a.checkpoint->>'tool_approved')::boolean,false))) or
@@ -323,7 +324,7 @@ def claim(store, policy):
               (a.state='ready' and (t.revision<>a.task_revision or not exists(
                 select 1 from work_dependencies d join work_tasks p
                   on p.room=d.room and p.key=d.requires
-                where d.room=a.room and d.task=a.task and p.status<>'completed')))
+                where d.room=a.room and d.task=a.task and p.status<>'completed'))))
             order by a.created,a.id limit 1 for update of r skip locked"""
         ).fetchone()
         if not candidate:

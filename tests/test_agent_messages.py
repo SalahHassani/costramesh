@@ -388,6 +388,8 @@ def test_revision_15_upgrade_keeps_conversations(desk):
             drop table registered_tools,tool_grants,tool_executions,workspace_checks,
               workspace_revisions,workspaces,project_versions,projects,code_blobs cascade;
             alter table conversations drop column purpose;
+            alter table primary_missions drop column halted,drop column accepted_revision,
+              drop column accepted_by,drop column accepted_note;
             update mesh_schema set revision=15"""
         )
     server.store.setup(server.store.url)

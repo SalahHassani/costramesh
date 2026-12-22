@@ -192,6 +192,9 @@ def save_task(db, room, actor, body):
             raise HTTPException(
                 422, "A required check references an unavailable shared file."
             )
+    db.execute(
+        "update primary_missions set accepted_revision=null where room=%s", (room,)
+    )
     spec = body.model_dump(mode="json", exclude={"key", "revision"})
     revision = db.execute(
         """insert into work_tasks(room,key,owner,body) values(%s,%s,%s,%s)
@@ -381,7 +384,7 @@ def routes(access):
             revision = body.revision + 1
             content = body.model_dump(exclude={"revision", "affected"})
             db.execute(
-                """insert into primary_missions values(%s,%s)
+                """insert into primary_missions(room,revision) values(%s,%s)
                 on conflict(room) do update set revision=excluded.revision""",
                 (room, revision),
             )

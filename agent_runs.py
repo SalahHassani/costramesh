@@ -280,6 +280,9 @@ def create(db, room, actor, body):
         if run["task"] != body.task or previous[1] != settings:
             raise HTTPException(409, "The run key already names a different request.")
         return present(run)
+    from operations import admit
+
+    admit(db, room)
     item = task(db, room, body.task)
     if item["status"] != "waiting" or not item.get("assignee"):
         raise HTTPException(

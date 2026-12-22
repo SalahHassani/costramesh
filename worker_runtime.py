@@ -100,7 +100,9 @@ def claim(store, policy):
         candidates = db.execute(
             """select j.room,j.run from generation_jobs j join generation_runs gr
                  on gr.room=j.room and gr.id=j.run
-            where j.expires is null or j.expires<=clock_timestamp()
+            where (j.expires is null or j.expires<=clock_timestamp())
+              and (j.context->>'intent' is distinct from 'mission_plan'
+                or not exists(select 1 from primary_missions h where h.room=j.room and h.halted))
             order by gr.created,j.run limit 32"""
         ).fetchall()
         for room, rid in candidates:

@@ -632,7 +632,7 @@ def claim(store, policy):
     with store.connect() as db:
         found = db.execute(
             """select r.id,x.id from tool_executions x join rooms r on r.id=x.room
-            where x.state='queued' or (x.state='running' and x.deadline<=clock_timestamp())
+            where (x.state='queued' and not exists(select 1 from primary_missions h where h.room=x.room and h.halted)) or (x.state='running' and x.deadline<=clock_timestamp())
             order by x.created,x.id limit 1 for update of r skip locked"""
         ).fetchone()
         if not found:
