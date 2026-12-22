@@ -1,0 +1,408 @@
+"""Primary mission revisions and transactional, dependency-aware work claims."""
+
+from typing import Annotated, Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Header, HTTPException, Query
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+from agent_registry import Tag, member_is_human
+from coding import protected
+
+SCHEMA = """
+create table primary_missions(
+ room bigint primary key references rooms on delete cascade, revision int not null);
+create table primary_mission_versions(
+ room bigint not null references primary_missions on delete cascade, revision int not null,
+ actor text not null, content jsonb not null, created timestamptz not null default now(),
+ primary key(room,revision));
+create table work_tasks(
+ room bigint not null references primary_missions on delete cascade, key text not null,
+ owner text not null, body jsonb not null, revision int not null default 1,
+ status text not null default 'waiting'
+   check(status in ('waiting','running','completed','failed','cancelled','blocked')),
+ result text, attempts int not null default 0,
+ primary key(room,key), foreign key(room,owner) references assignments(room,name));
+create table work_dependencies(
+ room bigint not null, task text not null, requires text not null,
+ primary key(room,task,requires),
+ foreign key(room,task) references work_tasks(room,key) on delete cascade,
+ foreign key(room,requires) references work_tasks(room,key) on delete cascade);
+create table work_leases(
+ room bigint not null, task text not null, token uuid not null,
+ actor text not null, expires timestamptz not null, attempt int not null,
+ primary key(room,task), foreign key(room,task) references work_tasks(room,key) on delete cascade,
+ foreign key(room,actor) references assignments(room,name));
+create table work_events(
+ room bigint not null references primary_missions on delete cascade, cursor bigserial,
+ task text, actor text not null, kind text not null, payload jsonb not null,
+ created timestamptz not null default clock_timestamp(), primary key(room,cursor));
+"""
+TaskKey = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
+
+
+class Mission(BaseModel):
+    revision: int = Field(ge=0)
+    objective: str = Field(max_length=8000, pattern=r"\S")
+    mode: Literal["manual", "hybrid", "automatic"] = "manual"
+    constraints: str = Field(default="", max_length=4000)
+    affected: list[TaskKey] = Field(default_factory=list, max_length=100)
+
+
+class Task(BaseModel):
+    key: TaskKey
+    revision: int = Field(default=0, ge=0)
+    title: str = Field(max_length=200, pattern=r"\S")
+    instructions: str = Field(max_length=6000, pattern=r"\S")
+    criteria: str = Field(max_length=2000, pattern=r"\S")
+    depends_on: list[TaskKey] = Field(default_factory=list, max_length=25)
+    capabilities: list[Tag] = Field(default_factory=list, max_length=24)
+    assignee: UUID | None = None
+    priority: int = Field(default=0, ge=-10, le=10)
+    retry_limit: int = Field(default=0, ge=0, le=3)
+
+
+class WorkResult(BaseModel):
+    lease: UUID
+    outcome: Literal["completed", "failed", "blocked"]
+    result: str = Field(max_length=12000, pattern=r"\S")
+
+
+def event(db, room, task, actor, kind, **payload):
+    db.execute(
+        "insert into work_events(room,task,actor,kind,payload) values(%s,%s,%s,%s,%s)",
+        (room, task, actor, kind, Jsonb(payload)),
+    )
+
+
+def mission(db, room):
+    row = db.execute(
+        """select m.revision,v.content from primary_missions m
+        join primary_mission_versions v using(room,revision) where m.room=%s""",
+        (room,),
+    ).fetchone()
+    return {**row[1], "revision": row[0]} if row else None
+
+
+def task_rows(db, room):
+    return [
+        {
+            "key": key,
+            **body,
+            "owner": owner,
+            "revision": rev,
+            "status": state,
+            "result": result,
+            "attempts": attempts,
+            "dependencies_satisfied": ready,
+        }
+        for key, body, owner, rev, state, result, attempts, ready in db.execute(
+            """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,
+              not exists(select 1 from work_dependencies d join work_tasks p
+               on p.room=d.room and p.key=d.requires
+               where d.room=t.room and d.task=t.key and p.status<>'completed')
+            from work_tasks t where t.room=%s order by (t.body->>'priority')::int desc,t.key""",
+            (room,),
+        )
+    ]
+
+
+def check_dependencies(db, room, key, dependencies):
+    existing = {
+        row[0]
+        for row in db.execute("select key from work_tasks where room=%s", (room,))
+    }
+    if set(dependencies) - existing or key in dependencies:
+        raise HTTPException(
+            422, "Choose existing dependencies and exclude the task itself."
+        )
+    graph: dict[str, list[str]] = {}
+    for task, dependency in db.execute(
+        "select task,requires from work_dependencies where room=%s and task<>%s",
+        (room, key),
+    ):
+        graph.setdefault(task, []).append(dependency)
+    todo, visited = list(dependencies), set()
+    while todo:
+        current = todo.pop()
+        if current == key:
+            raise HTTPException(422, "The dependency would create a cycle.")
+        if current not in visited:
+            todo.extend(graph.get(current, []))
+            visited.add(current)
+
+
+def save_task(db, room, actor, body):
+    if not mission(db, room):
+        raise HTTPException(409, "Set the sandbox objective before adding tasks.")
+    row = db.execute(
+        "select revision,status from work_tasks where room=%s and key=%s",
+        (room, body.key),
+    ).fetchone()
+    if (row and (row[0] != body.revision or row[1] not in ("waiting", "blocked"))) or (
+        not row and body.revision
+    ):
+        raise HTTPException(409, "This task changed or cannot be edited.")
+    if (
+        not row
+        and db.execute(
+            "select count(*) from work_tasks where room=%s", (room,)
+        ).fetchone()[0]
+        >= 200
+    ):
+        raise HTTPException(409, "Task limit reached.")
+    check_dependencies(db, room, body.key, body.depends_on)
+    if (
+        body.assignee
+        and not db.execute(
+            """select 1 from agents where room=%s and id=%s and shared
+          and config->'permissions' ? 'task.execute'""",
+            (room, body.assignee),
+        ).fetchone()
+    ):
+        raise HTTPException(422, "Choose a shared agent allowed to execute tasks.")
+    spec = body.model_dump(mode="json", exclude={"key", "revision"})
+    revision = db.execute(
+        """insert into work_tasks(room,key,owner,body) values(%s,%s,%s,%s)
+           on conflict(room,key) do update set body=excluded.body,
+             revision=work_tasks.revision+1 returning revision""",
+        (room, body.key, actor, Jsonb(spec)),
+    ).fetchone()[0]
+    db.execute(
+        "delete from work_dependencies where room=%s and task=%s", (room, body.key)
+    )
+    db.execute(
+        """insert into work_dependencies(room,task,requires)
+        select %s,%s,unnest(%s::text[])""",
+        (room, body.key, sorted(set(body.depends_on))),
+    )
+    event(
+        db,
+        room,
+        body.key,
+        actor,
+        "task.edited" if row else "task.created",
+        revision=revision,
+    )
+    return {"key": body.key, "revision": revision}
+
+
+def expire_leases(db, room):
+    for task, attempt in db.execute(
+        """delete from work_leases where room=%s and expires<=clock_timestamp()
+        returning task,attempt""",
+        (room,),
+    ).fetchall():
+        state = db.execute(
+            """update work_tasks set revision=revision+1,status=case
+                when attempts<=(body->>'retry_limit')::int then 'waiting' else 'failed' end
+                where room=%s and key=%s returning status""",
+            (room, task),
+        ).fetchone()[0]
+        event(
+            db, room, task, "system", "task.interrupted", attempt=attempt, status=state
+        )
+
+
+def worker_profile(db, room, actor):
+    return db.execute(
+        """select id,config from agents where room=%s and worker=%s and shared
+        and config->'permissions' ? 'task.execute'""",
+        (room, actor),
+    ).fetchone()
+
+
+def eligible(db, room, actor):
+    work = task_rows(db, room)
+    human = member_is_human(db, room, actor)
+    profile = worker_profile(db, room, actor)
+    if not human and not profile:
+        raise HTTPException(403, "The worker lacks permission to claim mission tasks.")
+    return [
+        item
+        for item in work
+        if item["status"] == "waiting"
+        and item["dependencies_satisfied"]
+        and (
+            human
+            and not item["assignee"]
+            or profile
+            and item["assignee"] in (None, str(profile[0]))
+            and set(item["capabilities"]).issubset(profile[1]["capabilities"])
+        )
+    ]
+
+
+def start_work(db, room, actor, task):
+    key = task["key"]
+    token = uuid4()
+    attempt = db.execute(
+        """update work_tasks set status='running',attempts=attempts+1,revision=revision+1
+        where room=%s and key=%s returning attempts""",
+        (room, key),
+    ).fetchone()[0]
+    expires = db.execute(
+        """insert into work_leases(room,task,token,actor,expires,attempt)
+        values(%s,%s,%s,%s,clock_timestamp()+interval '60 seconds',%s) returning expires""",
+        (room, key, token, actor, attempt),
+    ).fetchone()[0]
+    event(db, room, key, actor, "task.started", attempt=attempt)
+    return {
+        **task,
+        "status": "running",
+        "revision": task["revision"] + 1,
+        "attempts": attempt,
+        "lease": token,
+        "expires": expires,
+    }
+
+
+def routes(access):
+    router = APIRouter(prefix="/plan")
+
+    @router.get("/mission")
+    def current(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return mission(db, room)
+
+    @router.put("/mission")
+    def update(body: Mission, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            current = mission(db, room)
+            if (current["revision"] if current else 0) != body.revision:
+                raise HTTPException(409, "Reload the current objective.")
+            tasks = task_rows(db, room)
+            requested = set(body.affected)
+            if requested - {item["key"] for item in tasks}:
+                raise HTTPException(422, "An affected task does not exist.")
+            # Invalidate downstream work whenever an input task is re-opened.
+            affected = requested.copy()
+            while True:
+                downstream = {
+                    item["key"]
+                    for item in tasks
+                    if affected.intersection(item["depends_on"])
+                }
+                if downstream <= affected:
+                    break
+                affected.update(downstream)
+            revision = body.revision + 1
+            content = body.model_dump(exclude={"revision", "affected"})
+            db.execute(
+                """insert into primary_missions values(%s,%s)
+                on conflict(room) do update set revision=excluded.revision""",
+                (room, revision),
+            )
+            db.execute(
+                "insert into primary_mission_versions(room,revision,actor,content) values(%s,%s,%s,%s)",
+                (room, revision, actor, Jsonb(content)),
+            )
+            for key in sorted(affected):
+                db.execute(
+                    "delete from work_leases where room=%s and task=%s", (room, key)
+                )
+                db.execute(
+                    """update work_tasks set status='waiting',attempts=0,result=null,revision=revision+1
+                    where room=%s and key=%s and status<>'cancelled'""",
+                    (room, key),
+                )
+                event(
+                    db, room, key, actor, "task.invalidated", mission_revision=revision
+                )
+            event(
+                db,
+                room,
+                None,
+                actor,
+                "mission.revised",
+                revision=revision,
+                affected=sorted(affected),
+            )
+            return {**content, "revision": revision, "affected": sorted(affected)}
+
+    @router.get("/tasks")
+    def tasks(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return task_rows(db, room)
+
+    @router.put("/tasks")
+    def put_task(body: Task, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            return save_task(db, room, actor, body)
+
+    @router.post("/claim")
+    def claim(authorization: str = Header(), key: TaskKey | None = None):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            expire_leases(db, room)
+            current = db.execute(
+                "select 1 from work_leases where room=%s and actor=%s", (room, actor)
+            ).fetchone()
+            if current:
+                raise HTTPException(409, "Complete or release the active task first.")
+            for task in eligible(db, room, actor):
+                if key is None or task["key"] == key:
+                    return start_work(db, room, actor, task)
+            return None
+
+    @router.post("/tasks/{key}/result")
+    def result(key: TaskKey, body: WorkResult, authorization: str = Header()):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            if not member_is_human(db, room, actor) and not worker_profile(
+                db, room, actor
+            ):
+                raise HTTPException(403)
+            row = db.execute(
+                """delete from work_leases where room=%s and task=%s and actor=%s and token=%s
+                and expires>clock_timestamp() returning attempt""",
+                (room, key, actor, body.lease),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, "This task lease is no longer active.")
+            state = db.execute(
+                """update work_tasks set result=%s,revision=revision+1,status=case
+                when %s='failed' and attempts<=(body->>'retry_limit')::int then 'waiting'
+                else %s end where room=%s and key=%s returning status""",
+                (body.result, body.outcome, body.outcome, room, key),
+            ).fetchone()[0]
+            event(
+                db,
+                room,
+                key,
+                actor,
+                "task." + body.outcome,
+                attempt=row[0],
+                status=state,
+                result=body.result,
+            )
+            return {"status": state}
+
+    @router.get("/events")
+    def events(
+        authorization: str = Header(), after: int = Query(default=0, ge=0, lt=2**63)
+    ):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return [
+                {
+                    "cursor": cursor,
+                    "task": task,
+                    "actor": actor,
+                    "kind": kind,
+                    "payload": payload,
+                    "created": time,
+                }
+                for cursor, task, actor, kind, payload, time in db.execute(
+                    """select cursor,task,actor,kind,payload,created from work_events
+                    where room=%s and cursor>%s order by cursor limit 100""",
+                    (room, after),
+                )
+            ]
+
+    return router

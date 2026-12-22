@@ -11,6 +11,7 @@
 !agent_registry.py
 !conversations.py
 !knowledge.py
+!planning.py
 !invitations.py
 !membership.py
 !membership.js

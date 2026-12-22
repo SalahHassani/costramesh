@@ -4,8 +4,9 @@ import agent_registry
 import conversations
 import knowledge
 import membership
+import planning
 
-VERSION = 5
+VERSION = 6
 
 
 def begin(db):
@@ -40,6 +41,9 @@ def migrate(db, previous):
         db.execute(conversations.SCHEMA)
         db.execute(knowledge.SCHEMA)
         db.execute("update mesh_schema set revision=5")
+    if previous < 6:
+        db.execute(planning.SCHEMA)
+        db.execute("update mesh_schema set revision=6")
 
 
 def rollback_indexes(db):
