@@ -1,0 +1,96 @@
+import httpx
+from test_membership import create, key_join
+
+import model_adapters
+
+
+def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
+    room = create(client)
+    calls = []
+
+    def provider(request):
+        calls.append(request)
+        assert request.url == "https://api.openai.com/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer synthetic-key"
+        if len(calls) == 1:
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "Model answer"}}],
+                "usage": {
+                    "prompt_tokens": 25,
+                    "completion_tokens": 3,
+                    "prompt_tokens_details": {"cached_tokens": 2},
+                },
+            },
+        )
+
+    original = httpx.Client
+
+    def fake_client(*args, **kwargs):
+        return original(*args, transport=httpx.MockTransport(provider), **kwargs)
+
+    with client.websocket_connect("/stream") as ws:
+        headers, _ = key_join(ws, room, "Owner", room["api_key"], True)
+        agent = (
+            client.post(
+                "/agents",
+                headers=headers,
+                json={
+                    "name": "Ada",
+                    "provider": "openai",
+                    "model": "quality",
+                    "alternative_models": ["economy"],
+                    "permissions": ["conversation.reply"],
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        client.put(
+            f"/agents/{agent['id']}/credential",
+            headers={**headers, "X-Provider-Key": "synthetic-key"},
+        ).raise_for_status()
+        thread = (
+            client.post(
+                "/conversations",
+                headers=headers,
+                json={
+                    "title": "Conversation",
+                    "agents": [agent["id"]],
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        path = f"/conversations/{thread['id']}"
+        client.post(
+            path + "/messages", headers=headers, json={"key": "1", "text": "Question"}
+        ).raise_for_status()
+        request = {"key": "generation", "agent": agent["id"]}
+        assert (
+            client.post(path + "/reply", headers=headers, json=request).status_code
+            == 403
+        )
+        monkeypatch.setattr(model_adapters.httpx, "Client", fake_client)
+        request["allow_external"] = True
+        receipt = (
+            client.post(path + "/reply", headers=headers, json=request)
+            .raise_for_status()
+            .json()
+        )
+        assert receipt["state"] == "completed"
+        assert receipt["route"]["model"] == "economy"
+        assert receipt["receipt"]["model"] == "quality"
+        assert receipt["receipt"]["input_tokens"] == 25
+        assert receipt["receipt"]["cached_tokens"] == 2
+        assert (
+            client.post(path + "/reply", headers=headers, json=request).json()
+            == receipt
+        )
+        assert len(calls) == 2
+        assert (
+            client.get(path + "/messages", headers=headers).json()[-1]["text"]
+            == "Model answer"
+        )

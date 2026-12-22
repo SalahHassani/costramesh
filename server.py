@@ -28,6 +28,7 @@ import collaboration
 import conversations
 import coordination
 import federation
+import generation
 import grants
 import invitations
 import knowledge
@@ -324,6 +325,7 @@ app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(coordination.routes(access))
+app.include_router(generation.routes(access, store, policy))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))

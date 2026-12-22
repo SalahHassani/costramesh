@@ -81,6 +81,15 @@
    const form=element('section'),name=field('Agent name'),description=field('Description'),provider=field('Provider','select')
    const model=field('Model'),instructions=field('Instructions','textarea'),rules=field('Rules','textarea')
    const capabilities=field('Capabilities, separated by commas'),languages=field('Languages, separated by commas')
+   const alternatives=field('Alternative models, higher to lower cost')
+   alternatives.value=profile?.alternative_models?.join(', ')||''
+   const permissions=element('fieldset')
+   permissions.append(element('legend','Agent permissions'))
+   for(const permission of ['conversation.reply','knowledge.read','knowledge.publish','task.execute','task.plan']){
+    const label=element('label',' '+permission),box=element('input')
+    box.type='checkbox';box.value=permission;box.checked=profile?.permissions.includes(permission)||false
+    label.prepend(box);permissions.append(label)
+   }
    const shared=element('input'),label=element('label',' Share this profile with the sandbox')
    const split=value=>value.split(',').map(tag=>tag.trim()).filter(Boolean)
    provider.append(...['deterministic','external','openai','anthropic','ollama'].map(value=>new Option(value,value)))
@@ -89,12 +98,13 @@
    instructions.value=profile?.instructions||'';rules.value=profile?.rules||''
    capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
    shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
-   form.append(name,description,provider,model,instructions,rules,capabilities,languages,label,action(profile?'Save profile':'Register agent',async()=>{
+   form.append(name,description,provider,model,alternatives,instructions,rules,capabilities,languages,label,permissions,action(profile?'Save profile':'Register agent',async()=>{
     await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
      name:name.value,description:description.value,provider:provider.value,model:model.value,
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
-     languages:split(languages.value),shared:shared.checked,
-     ...(profile?{revision:profile.revision,permissions:profile.permissions,max_output_tokens:profile.max_output_tokens}:{})
+     languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
+     permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),
+     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens}:{})
     })
     await refresh()
    }))
@@ -133,6 +143,10 @@
   if(ticket!==generation)return
   const picker=field('Conversation','select'),feed=element('div'),text=field('Message','textarea')
   const title=field('Conversation title'),visibility=field('Visibility','select'),peers=field('Participants','select')
+  const replying=field('Replying agent','select')
+  for(const agent of agents.filter(agent=>agent.owner===nameTag&&agent.permissions.includes('conversation.reply')&&agent.provider!=='external')){
+   replying.add(new Option(agent.name,agent.id))
+  }
   visibility.append(new Option('Private','private'),new Option('Sandbox','sandbox'))
   peers.multiple=true
   for(const agent of agents)peers.add(new Option(agent.name,agent.id))
@@ -155,6 +169,15 @@
    if(!picker.value)throw Error('Open a conversation first.')
    await workspaceRequest('/conversations/'+picker.value+'/messages','POST',{key:crypto.randomUUID(),text:text.value})
    text.value='';await load()
+  }),replying,action('Request agent reply',async()=>{
+   if(!picker.value||!replying.value)throw Error('Choose a conversation and an attached agent.')
+   const agent=agents.find(item=>item.id===replying.value)
+   if(agent.provider!=='deterministic'&&!confirm('Send recent conversation context to '+agent.provider+'? Hosted calls may incur charges.'))return
+   const run=await workspaceRequest('/conversations/'+picker.value+'/reply','POST',{
+    key:crypto.randomUUID(),agent:agent.id,allow_external:agent.provider!=='deterministic'
+   })
+   if(run.state!=='completed')throw Error('Reply '+run.state+'.')
+   await load()
   }),element('h3','Open conversation'),title,visibility,peers,action('Create conversation',async()=>{
    await workspaceRequest('/conversations','POST',{title:title.value,visibility:visibility.value,agents:[...peers.selectedOptions].map(option=>option.value)})
    if(ticket===generation)await conversations()

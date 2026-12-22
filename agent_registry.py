@@ -40,6 +40,7 @@ class Profile(BaseModel):
     description: str = Field(default="", max_length=500)
     provider: Provider = "deterministic"
     model: str = Field(default="", max_length=100)
+    alternative_models: list[Tag] = Field(default_factory=list, max_length=8)
     capabilities: list[Tag] = Field(default_factory=list, max_length=32)
     languages: list[Tag] = Field(default_factory=list, max_length=16)
     instructions: str = Field(default="", max_length=8000)

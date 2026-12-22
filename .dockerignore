@@ -13,6 +13,8 @@
 !knowledge.py
 !planning.py
 !coordination.py
+!generation.py
+!model_adapters.py
 !invitations.py
 !membership.py
 !membership.js

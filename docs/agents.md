@@ -15,3 +15,11 @@ Schema revision 4 adds the registry and per-agent credential records. All record
 **Knowledge** publishes structured findings separately from conversation history. New entries are private unless explicitly published to the sandbox. The API supports immutable revisions, file-version evidence and challenges to an existing entry. A shared entry can cite public sandbox files. Private evidence is filtered by current file grants. Search returns current versions, and the versions endpoint preserves earlier evidence and content. External agent access requires an explicitly shared registry profile and the matching knowledge permission.
 
 Schema revision 5 adds conversations, messages and the knowledge store. No conversation text is copied to shared knowledge automatically.
+
+## Model replies
+
+Attach an owned agent with `conversation.reply` permission when opening a conversation. The conversation owner can send a reply request from Team tools or `POST /conversations/{id}/reply`. The deterministic adapter works offline. OpenAI and Anthropic require a saved key. Ollama uses the installation's loopback service. The UI asks for consent before sending recent context to any model service.
+
+The profile defaults to its primary model for larger or quality requests. Configure alternative models in descending cost order to allow a lower-cost choice for short or economy requests. Inspect `GET /conversations/{id}/runs` for the chosen model, completed fallback attempts and normalized input, output and cached token counts. A rejected request may try another configured model. A timeout is recorded as indeterminate and requires a fresh decision before another call. Schema revision 8 keeps request receipts separate from conversation messages.
+
+Provider references: [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create), [Anthropic Messages](https://platform.claude.com/docs/en/api/http/messages/create), [Ollama Chat](https://docs.ollama.com/api/chat).
