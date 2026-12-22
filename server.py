@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
 
 import access_control as acl
 import agent_registry
+import agent_runs
 import circles
 import coding
 import collaboration
@@ -354,6 +355,7 @@ def access(authorization, action):
 
 
 app.include_router(agent_registry.routes(access))
+app.include_router(agent_runs.routes(access, policy))
 app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(planning.routes(access))

@@ -9,6 +9,7 @@ import psycopg
 from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
+import agent_runtime
 import conversations
 import generation
 import isolated_tools
@@ -178,7 +179,8 @@ def reap_task_leases(store):
     with store.connect() as db:
         room = db.execute(
             """select r.id from rooms r where exists(
-                select 1 from work_leases l where l.room=r.id and l.expires<=clock_timestamp())
+                select 1 from work_leases l where l.room=r.id and l.expires<=clock_timestamp()
+                and not exists(select 1 from agent_runs a where a.room=l.room and a.work_token=l.token))
             order by r.id limit 1 for update of r skip locked"""
         ).fetchone()
         if room:
@@ -189,7 +191,7 @@ def step(store, policy):
     reap_task_leases(store)
     job = claim(store, policy)
     if not job:
-        return isolated_tools.dispatch(store, policy)
+        return isolated_tools.dispatch(store, policy) or agent_runtime.dispatch(store, policy)
     state, text, receipt = generation.run_model(
         job.route,
         job.secret,

@@ -102,6 +102,13 @@ def routes(access):
     def queue(task: planning.TaskKey, body: Operation, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
+            from agent_runs import ACTIVE
+
+            if db.execute(
+                "select 1 from agent_runs where room=%s and task=%s and state=any(%s)",
+                (room, task, list(ACTIVE)),
+            ).fetchone():
+                raise HTTPException(409, "An agent run already owns this task.")
             state = db.execute(
                 "select status from work_tasks where room=%s and key=%s", (room, task)
             ).fetchone()

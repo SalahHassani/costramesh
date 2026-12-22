@@ -1,6 +1,7 @@
 """Transactional migrations. Revision 1 is the unversioned M3 baseline."""
 
 import agent_registry
+import agent_runs
 import conversations
 import coordination
 import generation
@@ -11,7 +12,7 @@ import planning
 import usage
 import worker_runtime
 
-VERSION = 10
+VERSION = 11
 
 
 def begin(db):
@@ -62,6 +63,9 @@ def migrate(db, previous):
         db.execute(worker_runtime.SCHEMA)
         db.execute(isolated_tools.SCHEMA)
         db.execute("update mesh_schema set revision=10")
+    if previous < 11:
+        db.execute(agent_runs.SCHEMA)
+        db.execute("update mesh_schema set revision=11")
 
 
 def rollback_indexes(db):

@@ -26,10 +26,16 @@ class Allowance(BaseModel):
 
 def totals(db, room, agent=None):
     held, used, pending = db.execute(
-        """select coalesce(sum(reserved_tokens) filter (where state in ('running','queued','indeterminate')),0),
-            coalesce(sum(charged_tokens),0),count(*) filter (where state='indeterminate')
-        from generation_runs where room=%s and (%s::uuid is null or agent=%s)""",
-        (room, agent, agent),
+        """select coalesce(sum(reserved) filter (where state in ('running','queued','indeterminate')),0),
+            coalesce(sum(charged),0),count(*) filter (where state='indeterminate')
+        from (
+            select reserved_tokens as reserved,charged_tokens as charged,state,agent
+            from generation_runs where room=%s
+            union all
+            select s.reservation,s.charged,s.state,r.agent from agent_run_steps s
+            join agent_runs r on r.room=s.room and r.id=s.run where s.room=%s
+        ) spending where %s::uuid is null or agent=%s""",
+        (room, room, agent, agent),
     ).fetchone()
     return int(held), int(used), pending
 

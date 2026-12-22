@@ -9,6 +9,9 @@
 !plugins.py
 !access_control.py
 !agent_registry.py
+!agent_actions.py
+!agent_runs.py
+!agent_runtime.py
 !conversations.py
 !knowledge.py
 !planning.py

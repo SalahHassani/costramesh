@@ -11,6 +11,7 @@ from pathlib import Path
 import pgserver
 import psycopg
 
+import agent_runs
 import mission_log
 import planning
 import schema
@@ -92,15 +93,16 @@ WORKSPACE_TABLES = (
     "room_usage_budgets",
     "wasm_jobs",
 )
+AGENT_TABLES = ("agent_runs", "agent_run_steps")
 
 
-def workspace_inventory(db):
+def workspace_inventory(db, tables=WORKSPACE_TABLES):
     """Fingerprint durable workspace rows without exposing their contents."""
     from psycopg import sql
 
     digest = hashlib.sha256()
     counts = {}
-    for table in WORKSPACE_TABLES:
+    for table in tables:
         digest.update(table.encode() + b"\n")
         count = 0
         with db.cursor(name="workspace_inventory") as rows:
@@ -133,9 +135,16 @@ def backup(url, directory):
         assert row is not None
         snapshot = row[0]
         expected = inventory(db)
-        workspace_schema = db.execute("select to_regclass('generation_jobs')").fetchone()
+        workspace_schema = db.execute(
+            "select to_regclass('generation_jobs')"
+        ).fetchone()
         if workspace_schema and workspace_schema[0]:
-            expected["workspace"] = workspace_inventory(db)
+            agent_schema = db.execute("select to_regclass('agent_runs')").fetchone()
+            expected["workspace"] = workspace_inventory(
+                db,
+                WORKSPACE_TABLES
+                + (AGENT_TABLES if agent_schema and agent_schema[0] else ()),
+            )
         subprocess.run(
             [
                 BIN / "pg_dump",
@@ -181,7 +190,13 @@ def restore(directory, target):
         with psycopg.connect(url) as db:
             db.execute("drop table mesh_restore_pending")
             prior = schema.begin(db)
-            workspace = workspace_inventory(db) if manifest["format"] == 2 else None
+            workspace = None
+            if manifest["format"] == 2:
+                counts = manifest["inventory"]["workspace"]["tables"]
+                tables = WORKSPACE_TABLES + (
+                    AGENT_TABLES if "agent_runs" in counts else ()
+                )
+                workspace = workspace_inventory(db, tables)
             schema.migrate(db, prior)
             actual = inventory(db)
             if workspace is not None:
@@ -213,6 +228,16 @@ def restore(directory, target):
             """)
             db.execute("delete from generation_jobs")
             db.execute("delete from wasm_jobs")
+            active = db.execute(
+                "select room,id from agent_runs where state=any(%s)",
+                (list(agent_runs.ACTIVE),),
+            ).fetchall()
+            for room, rid in active:
+                run = agent_runs.load(db, room, rid)
+                agent_runs.cancel_for_revision(
+                    db, room, run["task"], "Agent run stopped during backup restore."
+                )
+                agent_runs.set_task_state(db, room, run, "waiting")
             db.execute("update work_leases set expires=now()")
             for (room,) in db.execute(
                 "select distinct room from work_leases"

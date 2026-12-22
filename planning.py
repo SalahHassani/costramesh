@@ -142,6 +142,13 @@ def check_dependencies(db, room, key, dependencies):
 
 
 def save_task(db, room, actor, body):
+    from agent_runs import ACTIVE
+
+    if db.execute(
+        "select 1 from agent_runs where room=%s and task=%s and state=any(%s)",
+        (room, body.key, list(ACTIVE)),
+    ).fetchone():
+        raise HTTPException(409, "Stop the active agent run before editing the task.")
     if not mission(db, room):
         raise HTTPException(409, "Set the sandbox objective before adding tasks.")
     row = db.execute(
@@ -200,7 +207,8 @@ def save_task(db, room, actor, body):
 
 def expire_leases(db, room):
     for task, attempt in db.execute(
-        """delete from work_leases where room=%s and expires<=clock_timestamp()
+        """delete from work_leases l where l.room=%s and l.expires<=clock_timestamp()
+        and not exists(select 1 from agent_runs r where r.room=l.room and r.work_token=l.token)
         returning task,attempt""",
         (room,),
     ).fetchall():
@@ -235,6 +243,11 @@ def eligible(db, room, actor):
         task
         for (task,) in db.execute("select task from wasm_jobs where room=%s", (room,))
     }
+    from agent_runs import ACTIVE
+
+    queued.update(task for (task,) in db.execute(
+        "select task from agent_runs where room=%s and state=any(%s)", (room, list(ACTIVE))
+    ))
     human = member_is_human(db, room, actor)
     profile = worker_profile(db, room, actor)
     if not human and not profile:
@@ -353,7 +366,10 @@ def routes(access):
                 "insert into primary_mission_versions(room,revision,actor,content) values(%s,%s,%s,%s)",
                 (room, revision, actor, Jsonb(content)),
             )
+            from agent_runs import cancel_for_revision
+
             for key in sorted(affected):
+                cancel_for_revision(db, room, key, "The mission revision reopened this task.")
                 db.execute(
                     "delete from work_leases where room=%s and task=%s", (room, key)
                 )

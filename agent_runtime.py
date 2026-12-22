@@ -1,0 +1,481 @@
+"""Advance one durable agent action on the existing background worker."""
+
+import json
+import re
+from dataclasses import dataclass
+from time import monotonic
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+
+import agent_actions as actions
+import agent_runs as runs
+import generation
+import knowledge
+import planning
+import usage
+from agent_registry import provider_secret
+from context_builder import Context
+
+
+@dataclass(frozen=True)
+class ModelStep:
+    room: int
+    run: UUID
+    fence: UUID
+    number: int
+    route: dict
+    context: Context
+    limit: int
+    secret: str
+
+
+def build_context(db, room, run, task, config):
+    mission = planning.mission(db, room)
+    role = db.execute(
+        "select role,instructions from mission_roles where room=%s and agent=%s",
+        (room, run["agent"]),
+    ).fetchone()
+    dependencies = [
+        {"task": name, "result": (result or "")[:1200]}
+        for name, result in db.execute(
+            """select d.requires,t.result from work_dependencies d join work_tasks t
+                 on t.room=d.room and t.key=d.requires
+            where d.room=%s and d.task=%s order by d.requires limit 6""",
+            (room, task["key"]),
+        )
+    ]
+    match_text = task["title"] + " " + task["instructions"]
+    terms = list(dict.fromkeys(re.findall(r"[^\W_]{4,30}", match_text.casefold())))[:8]
+    findings = []
+    if terms and "knowledge.read" in config["permissions"]:
+        findings = knowledge.search(
+            db, room, run["actor"], " OR ".join(terms), 4, shared_only=True
+        )
+    evidence = [{"id": str(row["id"]), "version": row["version"]} for row in findings]
+    evidence_context = [
+        {
+            **ref,
+            "title": row["title"],
+            "content": row["content"][:900],
+            "kind": row["kind"],
+        }
+        for ref, row in zip(evidence, findings, strict=True)
+    ]
+    settings = run["settings"]
+    system = "\n".join(
+        filter(
+            None,
+            [
+                actions.protocol(settings["tools"], settings["publish_findings"]),
+                config["instructions"],
+                config["rules"],
+                f"Mission role: {role[0]}. {role[1]}" if role else "",
+                settings["instructions"],
+            ],
+        )
+    )
+    journal = run["checkpoint"].get("journal", [])
+    payload = {
+        "objective": mission["objective"],
+        "constraints": mission.get("constraints", ""),
+        "task": task["title"],
+        "instructions": task["instructions"],
+        "completion_criteria": task["criteria"],
+        "required_output_language": task.get("output_language")
+        or mission.get("output_language"),
+        "dependency_results": dependencies,
+        "shared_evidence": evidence_context,
+        "recent_checkpoints": journal[-6:],
+        "model_steps_remaining": settings["max_steps"] - run["step_count"],
+    }
+    return Context(
+        system,
+        [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+        evidence,
+    )
+
+
+def block_task(db, room, run, state, reason):
+    runs.set_task_state(db, room, run, "blocked")
+    runs.transition(db, room, run, state, reason=reason)
+
+
+def own_task(db, room, run, item):
+    if item["revision"] != run["task_revision"]:
+        runs.cancel_for_revision(db, room, run["task"], "Task revision advanced.")
+        return False
+    if run["work_token"]:
+        renewed = db.execute(
+            """update work_leases set expires=clock_timestamp()+interval '180 seconds'
+            where room=%s and task=%s and token=%s returning token""",
+            (room, run["task"], run["work_token"]),
+        ).fetchone()
+        if not renewed:
+            block_task(db, room, run, "failed", "Task lease unavailable.")
+        return bool(renewed)
+    lease = planning.start_work(db, room, run["actor"], item)
+    db.execute(
+        "update agent_runs set work_token=%s,task_revision=%s where room=%s and id=%s",
+        (lease["lease"], lease["revision"], room, run["id"]),
+    )
+    db.execute(
+        """update work_leases set expires=clock_timestamp()+interval '180 seconds'
+        where room=%s and task=%s and token=%s""",
+        (room, run["task"], lease["lease"]),
+    )
+    run.update(work_token=lease["lease"], task_revision=lease["revision"])
+    return True
+
+
+def recover_step(db, room, run):
+    route = db.execute(
+        "select route from agent_run_steps where room=%s and run=%s and step=%s",
+        (room, run["id"], run["step_count"]),
+    ).fetchone()[0]
+    hosted = route["provider"] != "deterministic"
+    db.execute(
+        """update agent_run_steps set state=%s,receipt=%s where room=%s and run=%s and step=%s""",
+        (
+            "indeterminate" if hosted else "interrupted",
+            Jsonb({"reason": "Model step lease expired."}),
+            room,
+            run["id"],
+            run["step_count"],
+        ),
+    )
+    if run["directive"] == "cancel":
+        runs.set_task_state(db, room, run, "waiting")
+        runs.transition(
+            db, room, run, "cancelled", reason="Run stopped after interruption."
+        )
+    elif hosted:
+        block_task(
+            db, room, run, "indeterminate", "Provider outcome requires reconciliation."
+        )
+    elif run["directive"] == "pause":
+        block_task(db, room, run, "paused", "Paused after interruption.")
+    else:
+        runs.transition(
+            db, room, run, "ready", reason="Restarted an interrupted offline step."
+        )
+
+
+def tool_step(db, room, run, principal, policy):
+    tool = actions.Tool.model_validate(run["checkpoint"]["pending_tool"])
+    if tool.tool not in run["settings"]["tools"] or not policy.check(
+        principal[:4], "tool.invoke", room
+    ):
+        block_task(db, room, run, "failed", "Tool invocation was denied.")
+        return
+    request = tool.model_dump(mode="json")
+    previous = next(
+        (
+            item
+            for item in reversed(run["checkpoint"].get("journal", []))
+            if item.get("kind") == "tool_result" and item["request"] == request
+        ),
+        None,
+    )
+    result = previous["result"] if previous else actions.perform(tool)
+    runs.note(
+        db,
+        room,
+        run,
+        {
+            "kind": "tool_result",
+            "request": request,
+            "result": result,
+            "reused": previous is not None,
+        },
+    )
+    planning.event(
+        db,
+        room,
+        run["task"],
+        run["actor"],
+        "agent.tool.completed",
+        run=str(run["id"]),
+        tool=tool.tool,
+    )
+    runs.transition(db, room, run, "ready", pending_tool=None)
+
+
+def prepare_step(db, room, run, item, config):
+    if run["step_count"] >= run["settings"]["max_steps"]:
+        block_task(db, room, run, "failed", "Model step limit reached.")
+        return None
+    context = build_context(db, room, run, item, config)
+    language = item.get("output_language") or planning.mission(db, room).get(
+        "output_language"
+    )
+    request = generation.Request(
+        key=str(run["id"]),
+        agent=run["agent"],
+        preference=run["settings"]["preference"],
+        output_language=language,
+    )
+    try:
+        route = generation.choose(
+            config, request, len(context.system) + len(context.messages[0]["content"])
+        )
+        secret = (
+            provider_secret(db, room, run["agent"], route["provider"])
+            if route["provider"] in ("openai", "anthropic")
+            else ""
+        )
+        limit = config["max_output_tokens"]
+        reserved = (
+            0 if route["provider"] == "deterministic" else context.allowance(limit)
+        )
+        usage.reserve(
+            db, room, run["agent"], reserved, config.get("token_budget", 30000)
+        )
+    except HTTPException as error:
+        block_task(db, room, run, "failed", str(error.detail))
+        return None
+    route["evidence"] = context.evidence
+    fence = uuid4()
+    number = run["step_count"] + 1
+    runs.transition(db, room, run, "running")
+    db.execute(
+        """update agent_runs set fence=%s,deadline=clock_timestamp()+interval '150 seconds',
+        step_count=%s where room=%s and id=%s""",
+        (fence, number, room, run["id"]),
+    )
+    db.execute(
+        """insert into agent_run_steps(room,run,step,state,route,reservation)
+        values(%s,%s,%s,'running',%s,%s)""",
+        (room, run["id"], number, Jsonb(route), reserved),
+    )
+    return ModelStep(room, run["id"], fence, number, route, context, limit, secret)
+
+
+def claim(store, policy):
+    with store.connect() as db:
+        candidate = db.execute(
+            """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
+            join work_tasks t on t.room=a.room and t.key=a.task
+            where a.state='waiting_for_tool' or
+              (a.state='running' and a.deadline<=clock_timestamp()) or
+              (a.state='ready' and (t.revision<>a.task_revision or not exists(
+                select 1 from work_dependencies d join work_tasks p
+                  on p.room=d.room and p.key=d.requires
+                where d.room=a.room and d.task=a.task and p.status<>'completed')))
+            order by a.created,a.id limit 1 for update of r skip locked"""
+        ).fetchone()
+        if not candidate:
+            return False
+        room, rid = candidate
+        run = runs.load(db, room, rid)
+        due = db.execute(
+            "select deadline<=clock_timestamp() from agent_runs where room=%s and id=%s",
+            (room, rid),
+        ).fetchone()[0]
+        if run["state"] not in ("ready", "waiting_for_tool") and not (
+            run["state"] == "running" and due
+        ):
+            return False
+        item = runs.task(db, room, run["task"])
+        if item["revision"] != run["task_revision"]:
+            runs.cancel_for_revision(db, room, run["task"], "Task revision advanced.")
+            return True
+        if run["state"] == "running":
+            recover_step(db, room, run)
+            return True
+        principal = runs.authorized(db, room, run, policy)
+        if not principal:
+            runs.set_task_state(db, room, run, "waiting")
+            runs.transition(
+                db, room, run, "cancelled", reason="Run authorization changed."
+            )
+            return True
+        if not own_task(db, room, run, item):
+            return True
+        if run["state"] == "waiting_for_tool":
+            tool_step(db, room, run, principal, policy)
+            return True
+        return prepare_step(db, room, run, item, principal[7]) or True
+
+
+def submit(db, room, run, action, refs):
+    seen = {ref["id"]: ref["version"] for ref in run["checkpoint"].get("evidence", [])}
+    seen.update({ref["id"]: ref["version"] for ref in refs})
+    selected = [str(eid) for eid in dict.fromkeys(action.evidence)]
+    if not set(selected).issubset(seen):
+        raise ValueError(
+            "Submission referenced evidence outside the authorized context."
+        )
+    verification = []
+    for eid in selected:
+        latest = db.execute(
+            """select max(v.version) from knowledge_versions v join knowledge_entries e
+                on e.room=v.room and e.id=v.entry where v.room=%s and v.entry=%s and e.visibility='sandbox'""",
+            (room, eid),
+        ).fetchone()
+        if latest[0] != seen[eid]:
+            raise ValueError("Submission referenced evidence that has changed.")
+        verification.append({"id": eid, "version": seen[eid]})
+    runs.set_task_state(db, room, run, "blocked")
+    runs.transition(
+        db,
+        room,
+        run,
+        "verifying",
+        submission={
+            "summary": action.summary,
+            "limitations": action.limitations,
+            "evidence": verification,
+        },
+        verification={
+            "structured_submission": True,
+            "references_current": True,
+            "human_review": "pending",
+        },
+    )
+
+
+def apply_action(db, room, run, principal, policy, output, refs):
+    action = actions.ADAPTER.validate_json(output)
+    if isinstance(action, actions.Tool):
+        if action.tool not in run["settings"]["tools"] or not policy.check(
+            principal[:4], "tool.invoke", room
+        ):
+            raise ValueError("Model requested an unauthorized tool.")
+        runs.transition(
+            db,
+            room,
+            run,
+            "waiting_for_tool",
+            pending_tool=action.model_dump(mode="json"),
+        )
+        return
+    if isinstance(action, actions.Question):
+        block_task(db, room, run, "waiting_for_human", action.question)
+        return
+    if isinstance(action, actions.Blocked):
+        block_task(db, room, run, "failed", action.reason)
+        return
+    if isinstance(action, actions.Submit):
+        submit(db, room, run, action, refs)
+        return
+    if isinstance(action, actions.Finding):
+        if not run["settings"]["publish_findings"] or not policy.check(
+            principal[:4], "studio.write", room
+        ):
+            raise ValueError("Model requested unauthorized publication.")
+        eid = uuid4()
+        entry = knowledge.Entry(
+            title=action.title, content=action.content, visibility="sandbox"
+        )
+        db.execute(
+            "insert into knowledge_entries(room,id,owner,visibility) values(%s,%s,%s,'sandbox')",
+            (room, eid, run["actor"]),
+        )
+        knowledge.publish(db, room, run["actor"], eid, 1, "sandbox", entry)
+        item = {"kind": "finding", "id": str(eid), "title": action.title}
+        refs = [*refs, {"id": str(eid), "version": 1}]
+        planning.event(
+            db,
+            room,
+            run["task"],
+            run["actor"],
+            "agent.knowledge.published",
+            run=str(run["id"]),
+            entry=str(eid),
+        )
+    else:
+        item = {"kind": "progress", "text": action.note}
+    runs.note(db, room, run, item)
+    combined = {
+        ref["id"]: ref for ref in [*run["checkpoint"].get("evidence", []), *refs]
+    }
+    runs.transition(db, room, run, "ready", evidence=list(combined.values())[-24:])
+
+
+def finish(store, policy, step, state, output, receipt):
+    with store.connect() as db:
+        if not db.execute(
+            "select 1 from rooms where id=%s for update", (step.room,)
+        ).fetchone():
+            return
+        charged = (
+            receipt["input_tokens"] + receipt["output_tokens"]
+            if "input_tokens" in receipt
+            else None
+        )
+        changed = db.execute(
+            """update agent_run_steps set state=%s,receipt=%s,charged=%s
+               where room=%s and run=%s and step=%s and state in ('running','indeterminate')
+               returning step""",
+            (state, Jsonb(receipt), charged, step.room, step.run, step.number),
+        ).fetchone()
+        if not changed:
+            return
+        run = runs.load(db, step.room, step.run)
+        if run["state"] != "running" or run["fence"] != step.fence:
+            return
+        principal = runs.authorized(db, step.room, run, policy)
+        if run["directive"] == "cancel" or not principal:
+            runs.set_task_state(db, step.room, run, "waiting")
+            runs.transition(
+                db,
+                step.room,
+                run,
+                "cancelled",
+                reason="Run stopped before applying output.",
+            )
+        elif state == "indeterminate":
+            block_task(
+                db,
+                step.room,
+                run,
+                "indeterminate",
+                "Provider outcome requires reconciliation.",
+            )
+        elif run["directive"] == "pause":
+            block_task(
+                db, step.room, run, "paused", "Paused before applying model output."
+            )
+        elif state != "completed":
+            block_task(
+                db, step.room, run, "failed", "No usable response from the model."
+            )
+        else:
+            try:
+                with db.transaction():
+                    apply_action(
+                        db,
+                        step.room,
+                        run,
+                        principal,
+                        policy,
+                        output,
+                        step.context.evidence,
+                    )
+            except ValueError:
+                run = runs.load(db, step.room, step.run)
+                block_task(
+                    db,
+                    step.room,
+                    run,
+                    "failed",
+                    "The model returned an invalid or unauthorized action.",
+                )
+
+
+def dispatch(store, policy):
+    step = claim(store, policy)
+    if isinstance(step, ModelStep):
+        started = monotonic()
+        state, text, receipt = generation.run_model(
+            step.route,
+            step.secret,
+            step.context.system,
+            step.context.messages,
+            step.limit,
+        )
+        receipt["latency_ms"] = round((monotonic() - started) * 1000)
+        finish(store, policy, step, state, text, receipt)
+    return bool(step)

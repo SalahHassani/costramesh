@@ -1,0 +1,17 @@
+# Agent task runtime
+
+An autonomous run advances one assigned mission task through a series of persisted actions. It uses the existing task graph, work lease, agent profile, model adapters and room token budget. The browser can disconnect while a run is active.
+
+## Run a task
+
+1. In a protected room, set an objective and create a shared agent with `task.execute`. Configure its model. Give the agent `knowledge.read` or `knowledge.publish` only if the task needs those permissions.
+2. Assign a task with instructions and completion criteria to the agent. Its languages and capabilities must match the task.
+3. Call `POST /runtime/runs` as a human coordinator who owns the agent. Include a stable request `key`, the `task` key, approved text `tools`, and `allow_provider: true` if you intend to use a model service. The request returns a durable run ID. It reserves no work outside this task.
+4. Read `GET /runtime/runs/{id}` to inspect checkpoints and provider receipts. Use `POST /runtime/runs/{id}/control` with the current `version` to pause, resume, cancel, answer a question, review a submission, retry a failed step, or reconcile charges.
+5. A submitted result enters verification. Evidence references must identify still-current shared findings available during the run. A human accepts the result against the task's completion criteria or requests a revision. Dependent tasks wait for acceptance.
+
+The runtime sends the configured model a bounded task packet with objective, criteria, role, dependency outputs, recent checkpoints and explicitly permitted shared findings. The model returns one validated JSON action. At this stage the available tools are pure text operations. A model can never register a tool or change its own permissions.
+
+## Recovery and accounting
+
+Schema revision 11 adds agent runs and per-step receipts. A model claim and token reservation commit before provider I/O. The worker checks the room, member key, profile revision, credential version, task revision and step fence before applying output. Process interruptions retry offline steps within the step limit. An interrupted provider call stays indeterminate until a coordinator reconciles its token charge. The documented configured model adapters are required for unscripted reasoning. The deterministic provider echo exists for offline integration checks.
