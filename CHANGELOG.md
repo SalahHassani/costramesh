@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### M35 · Benchmark missions (preview)
+
+- Added opt-in, budgeted benchmark missions that compare one agent with a team. No live model has been run.
+
 ### M34 · Coding workspaces (preview)
 
 - Added zip project upload, immutable versions, isolated agent workspaces, diffs, conflict and stale-base detection, and human patch review.
