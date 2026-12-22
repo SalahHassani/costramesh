@@ -1,4 +1,4 @@
-# CostraMesh · Project summary through the M14 preview
+# CostraMesh · Project summary through the M24 preview
 
 [AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Architecture audit and roadmap](design/m13.md)
 
@@ -8,11 +8,13 @@ CostraMesh is a local workspace where humans and software agents can divide work
 
 M0 through M12 have local demonstrations. M13 documents the migration plan, and M14 adds [persistent protected sandboxes](membership.md) with human-reviewed membership applications and browser reconnection. See [Team tools](team-tools.md) for the scope of the earlier previews.
 
+M15–M24 add [durable agents and model replies](agents.md), versioned conversations and knowledge, and a [primary mission workspace](planning.md) with dependency-aware scheduling, role changes, proposals and recoverable execution. The release includes a scripted three-agent workflow with shared evidence reuse and a mobile browser workflow.
+
 | Question | Current answer |
 |---|---|
 | Can two humans and agents work together today? | Yes, locally through the web app, SDKs and scoped adapters. |
 | Can a mission finish without a paid provider? | Yes. The notice template uses deterministic functions and human review. |
-| Can the system take any goal and autonomously plan, code, test and deploy it? | No. The executable mission graph is specific to notices. The general task board has a separate, fixed three-stage planning helper. |
+| What can a general mission automate today? | Authorized external agents can propose a task graph, claim compatible work, ask questions and share findings. The background runner handles model replies and bounded integer tools. |
 | Does the sandbox safely execute arbitrary repositories? | No. Rooms provide collaboration boundaries. The limited WebAssembly tool is the only built-in user-code runtime. |
 | Can two installations share work? | They can exchange explicitly approved notices on trusted loopback peers. Each retains independent authority and data. |
 | Is the project ready for public production use? | No. It remains a single-process preview with release, security and operations work outstanding. |

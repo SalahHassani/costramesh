@@ -64,6 +64,61 @@ def inventory(db):
     }
 
 
+WORKSPACE_TABLES = (
+    "rooms",
+    "assignments",
+    "member_keys",
+    "sandbox_invites",
+    "membership_requests",
+    "agents",
+    "agent_credentials",
+    "conversations",
+    "conversation_agents",
+    "conversation_messages",
+    "knowledge_entries",
+    "knowledge_versions",
+    "knowledge_evidence",
+    "primary_missions",
+    "primary_mission_versions",
+    "work_tasks",
+    "work_dependencies",
+    "work_events",
+    "work_leases",
+    "mission_roles",
+    "plan_proposals",
+    "work_questions",
+    "generation_runs",
+    "generation_jobs",
+    "room_usage_budgets",
+    "wasm_jobs",
+)
+
+
+def workspace_inventory(db):
+    """Fingerprint durable workspace rows without exposing their contents."""
+    from psycopg import sql
+
+    digest = hashlib.sha256()
+    counts = {}
+    for table in WORKSPACE_TABLES:
+        digest.update(table.encode() + b"\n")
+        count = 0
+        with db.cursor(name="workspace_inventory") as rows:
+            rows.execute(
+                sql.SQL("""
+                select to_jsonb(t) - array['created','expires','heartbeat','sent']::text[] as payload
+                from {} as t order by payload
+            """).format(sql.Identifier(table))
+            )
+            for (row,) in rows:
+                digest.update(
+                    json.dumps(row, sort_keys=True, default=str).encode() + b"\n"
+                )
+                count += 1
+        counts[table] = count
+    return {"tables": counts, "digest": digest.hexdigest()}
+
+
 def checksum(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -78,6 +133,9 @@ def backup(url, directory):
         assert row is not None
         snapshot = row[0]
         expected = inventory(db)
+        workspace_schema = db.execute("select to_regclass('generation_jobs')").fetchone()
+        if workspace_schema and workspace_schema[0]:
+            expected["workspace"] = workspace_inventory(db)
         subprocess.run(
             [
                 BIN / "pg_dump",
@@ -91,7 +149,11 @@ def backup(url, directory):
             ],
             check=True,
         )
-    manifest = {"format": 1, "sha256": checksum(archive), "inventory": expected}
+    manifest = {
+        "format": 2 if "workspace" in expected else 1,
+        "sha256": checksum(archive),
+        "inventory": expected,
+    }
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return expected
 
@@ -99,7 +161,7 @@ def backup(url, directory):
 def restore(directory, target):
     archive = directory / "database.dump"
     manifest = json.loads((directory / "manifest.json").read_text())
-    if manifest["format"] != 1 or checksum(archive) != manifest["sha256"]:
+    if manifest["format"] not in (1, 2) or checksum(archive) != manifest["sha256"]:
         raise ValueError("Backup integrity check failed")
     with local(target, fresh=True) as url:
         with psycopg.connect(url) as db:
@@ -119,8 +181,11 @@ def restore(directory, target):
         with psycopg.connect(url) as db:
             db.execute("drop table mesh_restore_pending")
             prior = schema.begin(db)
+            workspace = workspace_inventory(db) if manifest["format"] == 2 else None
             schema.migrate(db, prior)
             actual = inventory(db)
+            if workspace is not None:
+                actual["workspace"] = workspace
             if actual != manifest["inventory"]:
                 raise ValueError("Restored data differs from snapshot")
             # A request used after the snapshot must never be executable again.
@@ -149,9 +214,13 @@ def restore(directory, target):
             db.execute("delete from generation_jobs")
             db.execute("delete from wasm_jobs")
             db.execute("update work_leases set expires=now()")
-            for (room,) in db.execute("select distinct room from work_leases").fetchall():
+            for (room,) in db.execute(
+                "select distinct room from work_leases"
+            ).fetchall():
                 planning.expire_leases(db, room)
-            db.execute("update membership_requests set state='rejected' where state='requested'")
+            db.execute(
+                "update membership_requests set state='rejected' where state='requested'"
+            )
             db.execute(
                 "update outbound_requests set state='cancelled' where state in ('pending','approved')"
             )

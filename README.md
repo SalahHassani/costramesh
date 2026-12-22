@@ -2,7 +2,7 @@
 
 CostraMesh is a local workspace where people and software agents share tasks, compare evidence and review results. When two sources disagree, a person can resolve the conflict and see how that decision shaped the final output.
 
-**Local preview · M0–M14** · [Project status](docs/project-summary.md) · [Architecture and migration plan](docs/design/m13.md) · [Developer handoff](HANDOFF.md) · [Next steps](#recommended-next-steps)
+**Local preview · M0–M24** · [Project status](docs/project-summary.md) · [Architecture and migration plan](docs/design/m13.md) · [Developer handoff](HANDOFF.md) · [Next steps](#recommended-next-steps)
 
 The default demos run without model calls or provider accounts. The mission engine currently prepares event notices. The general task board also supports plans, handoffs, file revisions and human approval.
 

@@ -54,7 +54,21 @@ def test_recovery(client, tmp_path):
 
     import recovery
 
-    room = client.post("/sandboxes", json={"security": "key", "name": "Alex"}).json()
+    room = client.post(
+        "/sandboxes", json={"security": "key", "name": "Alex", "persistent": True}
+    ).json()
+    request = (
+        client.post(
+            "/membership/requests",
+            json={
+                "code": room["invitation_code"],
+                "name": "Applicant",
+            },
+        )
+        .raise_for_status()
+        .json()
+    )
+
     archive = tmp_path / "archive"
     target = tmp_path / "restored"
     with (
@@ -63,6 +77,15 @@ def test_recovery(client, tmp_path):
     ):
         h, _ = key_join(ws, room, "Alex", room["api_key"], True)
         auth = {**h, "X-Owner": room["owner"]}
+        client.put(
+            "/plan/mission",
+            headers=h,
+            json={
+                "revision": 0,
+                "objective": "Keep the work after restore",
+            },
+        ).raise_for_status()
+        client.post("/agents", headers=h, json={"name": "Ada"}).raise_for_status()
         token = client.post("/keys", headers=auth, json={"name": "Reader"}).json()[
             "api_key"
         ]
@@ -102,6 +125,8 @@ def test_recovery(client, tmp_path):
         before = recovery.backup(server.store.url, archive)
         assert before["messages"] == before["versions"] == before["missions"] == 1
         assert before["bytes"] == 1048576
+        assert before["workspace"]["tables"]["agents"] == 1
+        assert before["workspace"]["tables"]["membership_requests"] == 1
         client.post(
             "/missions/" + s["id"],
             headers=h,
@@ -130,6 +155,14 @@ def test_recovery(client, tmp_path):
                 "cancelled",
             )
             assert not db.execute("select * from reader_jobs").fetchall()
+            assert not db.execute("select * from sandbox_invites").fetchall()
+            assert db.execute(
+                "select state from membership_requests where id=%s", (request["id"],)
+            ).fetchone() == ("rejected",)
+            assert db.execute("select name from agents").fetchone() == ("Ada",)
+            assert db.execute(
+                "select content->>'objective' from primary_mission_versions"
+            ).fetchone() == ("Keep the work after restore",)
             assert db.execute(
                 "select kind from mission_events order by revision desc limit 1"
             ).fetchone() == ("mission.cancelled",)

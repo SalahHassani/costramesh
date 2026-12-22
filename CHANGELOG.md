@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M15–M24 · Mission collaboration preview
+
+- Added durable agents, owner-managed provider credentials, private conversations and published knowledge with evidence and revision history.
+- Added a general primary mission, dependency-aware work claims, mission roles, structured proposals and human clarification.
+- Added explicit text-model routing, local token allowances, language and technology requirements, durable reply jobs and scheduled Wasmtime integer tools.
+- Added the browser mission workspace and activity replay, a three-agent acceptance test and backup verification for the new durable state.
+
 ### M13–M14 · Persistent protected sandboxes
 
 - Recorded the architecture audit and migration plan for the collaboration platform.

@@ -70,3 +70,9 @@ PG_LOCAL_DIR="$HOME/mesh-drill/restored-01" python -m uvicorn server:app --port 
 ## Reproduce
 
 Run the [README checks](../README.md#verify). The recovery drill is also available separately with `python -m pytest -qs tests/test_release.py`. Use `python -m examples.upgrade` for the M3 baseline, `node examples/conformance.mjs` for protocol checks and `python -m examples.load` for the read benchmark. The live probes create disposable rooms and close them on normal completion.
+
+## M24 local release checks
+
+The mission workspace uses schema revision 10. New embedded backups verify digests and row counts for the durable workspace before applying restore safety rules. Restores also accept the earlier format. Save the vault key separately. Restore retires invitations and pending applications, fences work leases and cancels queued tools. Queued or interrupted hosted replies are indeterminate after restore because the source installation may have dispatched them after the snapshot.
+
+The verification suite includes a provider-free three-agent mission with dependency ordering, language and technology matching, shared evidence retrieval, and a human review inbox. Mocked provider contracts cover routing and usage. The browser checks exercise two independent sessions and a mobile mission setup. The execution profile covers text replies and sandboxed integer tools. Public deployment, arbitrary repository execution, live quality and spending measurements, and second-host disaster recovery remain open release gates.

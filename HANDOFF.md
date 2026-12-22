@@ -1,6 +1,6 @@
 # CostraMesh · AI developer handoff
 
-**Checkpoint** — Local previews through M14 are on main. Read [the M13 audit](docs/design/m13.md), [M14 membership guide](docs/membership.md) and [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
+**Checkpoint** — Local previews through M24 are on main. Read [the M13 audit](docs/design/m13.md), [M14 membership guide](docs/membership.md) and [the project summary](docs/project-summary.md) for product intent, delivery evidence and remaining work. This file is a continuation guide, not authorization to start a new milestone or publish anything.
 
 ## First ten minutes
 

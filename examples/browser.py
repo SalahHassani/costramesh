@@ -67,9 +67,11 @@ with sync_playwright() as pw:
     a.select_option("#kind", "fact")
     a.fill("#note", "Release on Friday")
     a.fill("#source", "Approved task")
-    a.click("#memoryForm button")
+    with a.expect_response(lambda response: response.url == url + "/memory") as saved:
+        a.click("#memoryForm button")
+    assert saved.value.ok, saved.value.status
     b.get_by_text("Memory", exact=True).click()
-    b.get_by_text("Approve fact", exact=True).click()
+    b.locator("#notes").get_by_role("button", name="Approve fact").click(timeout=15000)
     a.get_by_text("Approved by Bob", exact=False).wait_for()
     a.click("#planner summary")
     a.fill("#goal", "Publish release notes")
@@ -78,7 +80,7 @@ with sync_playwright() as pw:
         "Build · Publish release notes", exact=True
     ).wait_for()
     assert b.get_by_role("button", name="Accept").count() == 3
-    a.get_by_text("Activity", exact=True).click()
+    a.locator("#resources").get_by_text("Activity", exact=True).click()
     a.locator("#activity").get_by_text("Created a plan").wait_for()
     a.on("dialog", lambda d: d.accept())
     a.click("#plugins summary")
