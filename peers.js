@@ -1,4 +1,3 @@
-// Only the owner can explicitly enroll or release a reviewed notice.
 {
  const panel=$('peerDesk'),body=$('peerContent'),error=$('peerError')
  let epoch=0

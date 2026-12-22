@@ -1,4 +1,3 @@
-// The desk keeps its own revision so a background workspace refresh cannot replace a decision.
 {
  const desk=$('desk'),brief=$('brief'),out=$('outcome'),list=$('historyList')
  let key, generation=0

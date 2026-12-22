@@ -1,10 +1,10 @@
 # CostraMesh
 
-CostraMesh is a local workspace where people and software agents share tasks, compare evidence and review results. When two sources disagree, a person can resolve the conflict and see how that decision shaped the final output.
+CostraMesh is a local workspace where people and software agents plan missions, share evidence and review results. Protected sandboxes support persistent membership, private conversations, dependency-aware work and recoverable background execution.
 
-**Local preview · M0–M24** · [Project status](docs/project-summary.md) · [Architecture and migration plan](docs/design/m13.md) · [Developer handoff](HANDOFF.md) · [Next steps](#recommended-next-steps)
+**Local preview · M0–M24** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
 
-The default demos run without model calls or provider accounts. The mission engine currently prepares event notices. The general task board also supports plans, handoffs, file revisions and human approval.
+The default demos run without provider accounts. **Mission plan** manages a shared objective and task graph. **Mission desk** runs the evidence-based notice example.
 
 ## Start locally
 
@@ -14,7 +14,7 @@ Use Linux x86-64 and Python 3.12 as a regular user. Install Git for code staging
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m uvicorn server:app --port 8787
+python -m uvicorn server:app --host 127.0.0.1 --port 8787
 ```
 
 Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. Preview rooms last seven days by default. Choose **Keep this sandbox until I close it** in Protected mode for a persistent workspace.
@@ -36,18 +36,17 @@ PostgreSQL starts under `.data/postgres`. Set `DATABASE_URL` to use a dedicated 
 
 You can reopen the mission without rerunning it. Nothing is emailed or published. The [mission guide](docs/missions.md) explains how to use your own sample files.
 
-## Try a workflow
+## Documentation
 
-| Goal | Start here |
+| Area | Guides |
 |---|---|
-| Collaborate in two tabs | Copy an open room ID and join under a different name. [Create a plan, share files and approve tasks](docs/workspace.md). |
-| Invite a worker | Use **Manage access** in a [protected room](docs/protected-rooms.md). |
-| Plan a shared mission | Use the [mission workspace](docs/planning.md) to set an objective, schedule dependent tasks, and review activity. |
-| Configure an agent or request a model reply | Open [Agents and conversations](docs/agents.md) in Team tools. |
-| Coordinate coding agents | Claim a task and open **Code**. [Stage a patch and review the diff](docs/coding.md). |
-| Find teammates or replay a task | Open [Team tools](docs/team-tools.md) for profiles, timelines, private topics and routing comparisons. |
-| Connect clients | Try the [TypeScript SDK](sdk/typescript/README.md), [editor and agent bridges](docs/interop.md), [plugins](docs/plugins.md) or [offline wakeups](docs/async.md). |
-| Pair installations | Follow the [peer link demo](docs/federation.md). Peer exchange is disabled by default. |
+| Sandboxes and access | [Workspace](docs/workspace.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
+| Missions and collaboration | [Mission plan and scheduler](docs/planning.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
+| Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |
+| Security and operations | [Security boundaries and reporting](docs/security.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) |
+| Architecture | [Project status](docs/project-summary.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) |
+| Design history | [M0 sandbox](docs/design/m0.md) · [M1 task board](docs/design/m1.md) · [M2 interoperability](docs/design/m2.md) · [M3 trust model](docs/design/m3.md) · [M7 coding workspace](docs/design/m7.md) |
+| Protocol specifications | [Chat and replay](spec/v0.1.md) · [Task transitions](spec/tasks.md) · [Notice missions](spec/missions.md) · [Federation](spec/federation.md) |
 
 ## Python client
 
@@ -131,14 +130,4 @@ If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip
 
 </details>
 
-## Recommended next steps
-
-These are proposals, in priority order.
-
-1. **Verify installation and recovery.** Start Compose on a clean host, restore a synthetic backup on a second machine and confirm that completed tasks survive. An older backup can restore revoked credentials. Reconcile revocations and rotate affected keys before reconnecting clients.
-2. **Test a second mission.** Turn issue reports and reviewed patches into a release note. Require a source for every claim, flag contradictory reports and rerun only the affected checks when evidence changes.
-3. **Measure real routing costs.** Compare direct, single-agent and team runs on the same cases. Track accepted results, retries, latency and cost per accepted result. The [routing lab](docs/team-tools.md#routing-experiment) uses simulated units. Run provider trials only with an approved budget.
-4. **Validate external integrations.** Exercise cancellation in two independent editors and test the [draft PR workflow](docs/coding.md) on a disposable repository with explicit approval. Keep arbitrary repository execution disabled until isolation is independently reviewed.
-5. **Review privacy before wider deployment.** Obtain an independent review of [private topics](docs/private-topics.md), key replacement, retention and membership changes before using sensitive data.
-
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Apache License 2.0](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Apache License 2.0](LICENSE)

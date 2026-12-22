@@ -39,7 +39,7 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         return httpx.Response(
             200,
             json={
-                "choices": [{"message": {"content": "Model answer"}}],
+                "choices": [{"message": {"content": "Model answer with synthetic-key"}}],
                 "usage": {
                     "prompt_tokens": 25,
                     "completion_tokens": 3,
@@ -142,5 +142,5 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         assert budget["charged_tokens"] == 28 and budget["reserved_tokens"] == 0
         assert (
             client.get(path + "/messages", headers=headers).json()[-1]["text"]
-            == "Model answer"
+            == "Model answer with [redacted]"
         )

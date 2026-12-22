@@ -1,12 +1,12 @@
-# M4 · Local release candidate review
+# Local release and operations
 
 [Open the local report](http://127.0.0.1:8787/release) · [Install](../README.md) · [Mission guide](missions.md) · [Trust model](design/m3.md) · [Governance](../CONTRIBUTING.md)
 
-**Decision** — Keep the Linux single-process preview. Keep chat at 0.1 and the notice extension at v1. A public 1.0 freeze needs independent implementation evidence and operational review. The dashboard reads /ready once per visit. All performance numbers there are historical measurements.
+The local preview uses one application process on Linux with PostgreSQL schema revision 10. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
 
 ## Storage decision
 
-Keep shared state, event history and immutable file versions in PostgreSQL behind server.StorageBackend. There is one authority for grant checks and ordered replay. The embedded and external database modes use the same schema. The preview limits uploads to 5 MiB each, 50 MiB and 500 versions per room. Rooms initially last seven days. These limits bound a single room, not total disk consumption. The operator can see the data.
+Keep shared state, event history and immutable file versions in PostgreSQL behind server.StorageBackend. There is one authority for grant checks and ordered replay. The embedded and external database modes use the same schema. The preview limits uploads to 5 MiB each, 50 MiB and 500 versions per room. Preview rooms initially last seven days. Persistent protected sandboxes stay open until the owner closes them. These limits bound a single room, not total disk consumption. The operator can see the data.
 
 Per-device storage makes replay dependent on device availability. A hybrid store adds cross-store cleanup, backup and authorization work. Replicating histories to every client complicates revocation. None is needed for the measured fixture. Revisit object storage if retained attachment bytes dominate database size, restore misses its objective or the room limit increases. Compare database plus backup storage, download traffic, restore time and staffing cost before migrating. No cloud pricing or production cost was measured.
 
@@ -25,7 +25,7 @@ Per-device storage makes replay dependent on device availability. A hybrid store
 
 The [wire client](../examples/conformance.mjs) uses Node fetch and WebSocket directly without importing either SDK. It was authored here. A second team still needs to implement a client from the [versioned vectors](../spec/fixtures-v0.1.json) and specifications alone. For another server, expose its test instance on loopback port 8787 with the same readiness and disposable-room APIs. Run the probe and record its version, failures and resolved incompatibilities. Never submit production credentials to a fixture.
 
-## Local measurements
+## Historical M4 measurements
 
 Provisional objectives chosen before the drill were at least 20 requests/s and p95 below 250 ms with eight simultaneous readers, plus a verified restore within 60 seconds with no lost snapshot data in the checked inventory. These are engineering targets for a small demo.
 
@@ -46,7 +46,7 @@ The second recovery drill used one synthetic 1 MiB pseudo-random file, one prote
 
 1. Stop writers and disconnect clients. Keep the previous application revision and dependency pins. Save a database backup and independently protect the vault root key if configured. Use a private operator directory outside the checkout.
 2. Run the new application with the same database configuration. Startup serializes schema work with a transaction advisory lock. The old unversioned schema becomes revision 1. Revision 2 adds room replay and owner mission indexes. Allow downtime for index creation. Newer revisions fail closed.
-3. Check GET /ready for HTTP 200 and schema 2. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
+3. Check `GET /ready` for HTTP 200 and schema 10. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
 4. For rollback, stop the new service. The additive indexes are compatible with M3. To remove them on the embedded profile, run `python -m recovery rollback-indexes .data/postgres` before restarting M3. Only revision 2 is accepted. Starting M4 again reapplies revision 2. For revision 3 and later, use a separately verified pre-upgrade backup before running an older server. For data corruption use a separately verified restore instead.
 
 The upgrade example exports only Python source from commit 9ab8ea5 into a temporary directory, creates a protected room through that version's API, then compares file and mission inventory after migration and repeated setup. Use a full clone. No published v0.4 tag is assumed.
@@ -58,7 +58,7 @@ Use the activated project environment, with DATABASE_URL unset, for embedded dat
 ```sh
 python -m recovery backup .data/postgres --archive "$HOME/mesh-drill/snapshot-01"
 python -m recovery restore "$HOME/mesh-drill/restored-01" --archive "$HOME/mesh-drill/snapshot-01"
-PG_LOCAL_DIR="$HOME/mesh-drill/restored-01" python -m uvicorn server:app --port 8788
+PG_LOCAL_DIR="$HOME/mesh-drill/restored-01" python -m uvicorn server:app --host 127.0.0.1 --port 8788
 ```
 
 - The dump and inventory use the same exported PostgreSQL snapshot. The archive is sensitive and unencrypted. Store it encrypted at rest with limited access. The checksum detects damage. Only restore trusted archives from a controlled source. A database dump can execute SQL during restoration.

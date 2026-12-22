@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation and security
+
+- Indexed the documentation from the README and removed redundant handoff files.
+- Redacted submitted values in request validation errors and provider keys in generated replies.
+- Disabled framing of the browser UI and caching of authenticated HTTP responses.
+
 ### M15–M24 · Mission collaboration preview
 
 - Added durable agents, owner-managed provider credentials, private conversations and published knowledge with evidence and revision history.

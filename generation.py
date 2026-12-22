@@ -95,13 +95,14 @@ def run_model(route, secret, system, messages, limit):
             result = model_adapters.complete(
                 route["provider"], model, secret, system, messages, limit
             )
-            state = "completed" if result.text.strip() else "empty"
+            text = result.text.replace(secret, "[redacted]") if secret else result.text
+            state = "completed" if text.strip() else "empty"
             receipt = asdict(result)
             del receipt["text"]
             receipt.update(
                 model=model, attempts=[*attempts, {"model": model, "state": state}]
             )
-            return state, result.text[:8000], receipt
+            return state, text[:8000], receipt
         except model_adapters.Rejected:
             attempts.append({"model": model, "state": "rejected"})
         except model_adapters.UnknownOutcome:

@@ -1,4 +1,3 @@
-// The dialog holds only the current authenticated room's in-memory drafts.
 const openCodeTask=(()=>{
  const desk=$('codeDesk'),body=$('codeBody'),error=$('codeError')
  let selected='',epoch=0

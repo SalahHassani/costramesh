@@ -1,6 +1,6 @@
 # CostraMesh · Project summary through the M24 preview
 
-[AI handoff](../HANDOFF.md) · [Run locally](../README.md) · [Architecture audit and roadmap](design/m13.md)
+[Run locally](../README.md#start-locally) · [Documentation](../README.md#documentation) · [Architecture audit and roadmap](design/m13.md)
 
 ## Where the project stands
 
