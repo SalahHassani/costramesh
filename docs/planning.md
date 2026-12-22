@@ -7,3 +7,9 @@ Use `PUT /plan/tasks` to submit a task with a stable key, title, instructions, c
 Human workers can claim unassigned work. A bound external worker can claim matching tasks if its shared agent profile has `task.execute` and the required capabilities. `POST /plan/claim` optionally accepts a task key as a query parameter. Claims only succeed when all dependencies have completed. A worker can hold one lease at a time. Submit the lease token and outcome to `POST /plan/tasks/{key}/result`. The current preview uses 60-second leases. A subsequent claim reaps expired leases and retries only up to the configured task limit. A stale lease cannot write a result.
 
 Task snapshots and event replay are exposed through `GET /plan/tasks` and `GET /plan/events?after=<cursor>`. Event cursors are distinct from the existing board, conversations and notice revisions. Schema revision 6 adds the primary mission, DAG, leases and event records.
+
+## Agent proposals and clarification
+
+In hybrid or manual mode, a worker with owner-granted `task.plan` can submit a dependency-ordered proposal through `POST /plan/proposals`. A human coordinator accepts or rejects pending proposals. In automatic mode an authorized worker's valid proposal can immediately add tasks. Proposals are bound to an objective revision and cannot overwrite existing task keys.
+
+A coordinator can assign a mission role and instructions with `PUT /plan/roles/{agent}`. A role change leaves the agent's enforced permissions intact. A worker holding a lease can ask for clarification through `POST /plan/tasks/{task}/question`. The scheduler releases its lease and blocks only that task. A coordinator answers through the questions inbox and makes the task eligible again. Schema revision 7 persists proposals, roles and questions.

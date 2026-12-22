@@ -309,6 +309,10 @@ def routes(access):
                     where room=%s and key=%s and status<>'cancelled'""",
                     (room, key),
                 )
+                db.execute(
+                    "update work_questions set superseded=true where room=%s and task=%s and answer is null",
+                    (room, key),
+                )
                 event(
                     db, room, key, actor, "task.invalidated", mission_revision=revision
                 )

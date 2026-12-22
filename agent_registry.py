@@ -28,7 +28,7 @@ create table agent_credentials(
 """
 Provider = Literal["deterministic", "external", "openai", "anthropic", "ollama"]
 Permission = Literal[
-    "conversation.reply", "knowledge.read", "knowledge.publish", "task.execute"
+    "conversation.reply", "knowledge.read", "knowledge.publish", "task.execute", "task.plan"
 ]
 Tag = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]

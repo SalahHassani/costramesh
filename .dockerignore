@@ -12,6 +12,7 @@
 !conversations.py
 !knowledge.py
 !planning.py
+!coordination.py
 !invitations.py
 !membership.py
 !membership.js

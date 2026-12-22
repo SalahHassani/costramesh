@@ -1,0 +1,299 @@
+"""Structured agent proposals, mission responsibilities and clarification."""
+
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Header, HTTPException
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
+
+import planning
+from agent_registry import member_is_human
+from coding import protected
+
+SCHEMA = """
+create table mission_roles(
+ room bigint not null references primary_missions on delete cascade, agent uuid not null,
+ role text not null, instructions text not null, revision int not null default 1,
+ primary key(room,agent), foreign key(room,agent) references agents on delete cascade);
+create table plan_proposals(
+ room bigint not null references primary_missions on delete cascade, id uuid not null,
+ actor text not null, nonce text not null, mission_revision int not null, body jsonb not null,
+ state text not null, reviewer text, created timestamptz not null default now(),
+ primary key(room,id), unique(room,actor,nonce));
+create table work_questions(
+ room bigint not null, id uuid not null, task text not null, actor text not null,
+ question text not null, answer text, reviewer text, superseded boolean not null default false, created timestamptz not null default now(),
+ primary key(room,id), foreign key(room,task) references work_tasks on delete cascade);
+create unique index work_unanswered_question on work_questions(room,task) where answer is null and not superseded;
+"""
+
+
+class Role(BaseModel):
+    role: str = Field(max_length=80, pattern=r"\S")
+    instructions: str = Field(default="", max_length=4000)
+    revision: int = Field(default=0, ge=0)
+
+
+class Proposal(BaseModel):
+    key: str = Field(min_length=1, max_length=100)
+    rationale: str = Field(max_length=4000, pattern=r"\S")
+    tasks: list[planning.Task] = Field(min_length=1, max_length=12)
+
+
+class Review(BaseModel):
+    action: Literal["accept", "reject"]
+
+
+class Question(BaseModel):
+    lease: UUID
+    question: str = Field(max_length=4000, pattern=r"\S")
+
+
+class Answer(BaseModel):
+    answer: str = Field(max_length=4000, pattern=r"\S")
+
+
+def shared_worker(db, room, actor, permission):
+    return db.execute(
+        """select id from agents where room=%s and worker=%s and shared
+        and config->'permissions' ? %s""",
+        (room, actor, permission),
+    ).fetchone()
+
+
+def accept_tasks(db, room, actor, tasks):
+    items = {task.key: task for task in tasks}
+    if len(items) != len(tasks) or any(task.revision for task in tasks):
+        raise HTTPException(422, "Proposals must contain unique new task keys.")
+    while items:
+        ready = [
+            task for task in items.values() if not items.keys() & set(task.depends_on)
+        ]
+        if not ready:
+            raise HTTPException(422, "The proposal contains a dependency cycle.")
+        for task in ready:
+            planning.save_task(db, room, actor, task)
+            del items[task.key]
+
+
+def routes(access):
+    router = APIRouter(prefix="/plan")
+
+    @router.get("/roles")
+    def roles(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, actor):
+            protected(db, room)
+            return [
+                {
+                    "agent": agent,
+                    "role": role,
+                    "instructions": instructions,
+                    "revision": revision,
+                }
+                for agent, role, instructions, revision in db.execute(
+                    """select m.agent,m.role,m.instructions,m.revision
+                    from mission_roles m join agents g on g.room=m.room and g.id=m.agent
+                    where m.room=%s and (g.shared or g.owner=%s or g.worker=%s) order by g.name,g.id""",
+                    (room, actor, actor),
+                )
+            ]
+
+    @router.put("/roles/{agent}")
+    def set_role(agent: UUID, body: Role, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            if (
+                not planning.mission(db, room)
+                or not db.execute(
+                    "select 1 from agents where room=%s and id=%s and shared",
+                    (room, agent),
+                ).fetchone()
+            ):
+                raise HTTPException(404)
+            current = db.execute(
+                "select revision from mission_roles where room=%s and agent=%s",
+                (room, agent),
+            ).fetchone()
+            if (current[0] if current else 0) != body.revision:
+                raise HTTPException(409, "Reload the current responsibility.")
+            revision = body.revision + 1
+            db.execute(
+                """insert into mission_roles values(%s,%s,%s,%s,%s)
+                on conflict(room,agent) do update set role=excluded.role,
+                instructions=excluded.instructions,revision=excluded.revision""",
+                (room, agent, body.role, body.instructions, revision),
+            )
+            planning.event(
+                db,
+                room,
+                None,
+                actor,
+                "agent.role_changed",
+                agent=str(agent),
+                revision=revision,
+            )
+            return {"revision": revision}
+
+    @router.get("/proposals")
+    def inbox(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return [
+                {
+                    "id": eid,
+                    "author": actor,
+                    "state": state,
+                    "mission_revision": revision,
+                    **body,
+                }
+                for eid, actor, state, revision, body in db.execute(
+                    """select id,actor,state,mission_revision,body from plan_proposals
+                    where room=%s order by created desc,id limit 100""",
+                    (room,),
+                )
+            ]
+
+    @router.post("/proposals")
+    def propose(body: Proposal, authorization: str = Header()):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            current = planning.mission(db, room)
+            if not current:
+                raise HTTPException(409, "Create the mission first.")
+            human = member_is_human(db, room, actor)
+            if not human and not shared_worker(db, room, actor, "task.plan"):
+                raise HTTPException(403)
+            previous = db.execute(
+                "select id,state from plan_proposals where room=%s and actor=%s and nonce=%s",
+                (room, actor, body.key),
+            ).fetchone()
+            if previous:
+                return {"id": previous[0], "state": previous[1]}
+            automatic = not human and current["mode"] == "automatic"
+            if automatic:
+                accept_tasks(db, room, actor, body.tasks)
+            state = "accepted" if automatic else "pending"
+            eid = uuid4()
+            db.execute(
+                """insert into plan_proposals(room,id,actor,nonce,mission_revision,body,state)
+                values(%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    room,
+                    eid,
+                    actor,
+                    body.key,
+                    current["revision"],
+                    Jsonb(body.model_dump(mode="json", exclude={"key"})),
+                    state,
+                ),
+            )
+            planning.event(
+                db, room, None, actor, "plan.proposed", proposal=str(eid), state=state
+            )
+            return {"id": eid, "state": state}
+
+    @router.post("/proposals/{proposal}")
+    def review(proposal: UUID, body: Review, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            row = db.execute(
+                "select state,mission_revision,body from plan_proposals where room=%s and id=%s",
+                (room, proposal),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404)
+            state, revision, content = row
+            if state != "pending":
+                raise HTTPException(409, "This proposal has already been reviewed.")
+            if body.action == "accept":
+                current = planning.mission(db, room)
+                if current is None or current["revision"] != revision:
+                    raise HTTPException(
+                        409, "The proposal describes a previous objective revision."
+                    )
+                accept_tasks(
+                    db,
+                    room,
+                    actor,
+                    [planning.Task.model_validate(item) for item in content["tasks"]],
+                )
+            state = "accepted" if body.action == "accept" else "rejected"
+            db.execute(
+                "update plan_proposals set state=%s,reviewer=%s where room=%s and id=%s",
+                (state, actor, room, proposal),
+            )
+            planning.event(
+                db, room, None, actor, "plan." + state, proposal=str(proposal)
+            )
+            return {"state": state}
+
+    @router.get("/questions")
+    def questions(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return [
+                {
+                    "id": eid,
+                    "task": task,
+                    "author": actor,
+                    "question": question,
+                    "answer": answer,
+                    "superseded": superseded,
+                }
+                for eid, task, actor, question, answer, superseded in db.execute(
+                    """select id,task,actor,question,answer,superseded from work_questions
+                    where room=%s order by created desc,id limit 100""",
+                    (room,),
+                )
+            ]
+
+    @router.post("/tasks/{task}/question")
+    def ask(task: planning.TaskKey, body: Question, authorization: str = Header()):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            if not member_is_human(db, room, actor) and not planning.worker_profile(
+                db, room, actor
+            ):
+                raise HTTPException(403)
+            if not db.execute(
+                """delete from work_leases where room=%s and task=%s and actor=%s and token=%s
+                and expires>clock_timestamp() returning task""",
+                (room, task, actor, body.lease),
+            ).fetchone():
+                raise HTTPException(409, "This task lease is no longer active.")
+            eid = uuid4()
+            db.execute(
+                """insert into work_questions(room,id,task,actor,question) values(%s,%s,%s,%s,%s)""",
+                (room, eid, task, actor, body.question),
+            )
+            db.execute(
+                "update work_tasks set status='blocked',revision=revision+1 where room=%s and key=%s",
+                (room, task),
+            )
+            planning.event(db, room, task, actor, "task.question", question=str(eid))
+            return {"id": eid, "status": "blocked"}
+
+    @router.post("/questions/{question}")
+    def answer(question: UUID, body: Answer, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            row = db.execute(
+                """update work_questions set answer=%s,reviewer=%s
+                where room=%s and id=%s and answer is null and not superseded returning task""",
+                (body.answer, actor, room, question),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, "No unanswered question found.")
+            task = row[0]
+            db.execute(
+                """update work_tasks set status='waiting',revision=revision+1
+                where room=%s and key=%s and status='blocked'""",
+                (room, task),
+            )
+            planning.event(
+                db, room, task, actor, "task.answered", question=str(question)
+            )
+            return {"task": task, "answered": True}
+
+    return router
