@@ -15,3 +15,9 @@ The runtime sends the configured model a bounded task packet with objective, cri
 ## Recovery and accounting
 
 Schema revision 11 adds agent runs and per-step receipts. A model claim and token reservation commit before provider I/O. The worker checks the room, member key, profile revision, credential version, task revision and step fence before applying output. Process interruptions retry offline steps within the step limit. An interrupted provider call stays indeterminate until a coordinator reconciles its token charge. The documented configured model adapters are required for unscripted reasoning. The deterministic provider echo exists for offline integration checks.
+
+## Planner and team dispatch
+
+For hybrid and automatic missions, `POST /runtime/plans` sends the current objective, constraints, task keys and public team capabilities to a selected owner-controlled planner. The planner needs `task.plan`. A generated graph is checked for duplicate keys, missing prerequisites, cycles and unknown agents before entering the existing proposal inbox. Hybrid plans require human review. Automatic missions can opt in to accepting a validated plan at submission. A plan for a superseded objective cannot be published.
+
+Use `GET /runtime/plans/{key}` to follow a submitted request and `POST /runtime/team` to queue a set of approved tasks. Team dispatch matches languages and technologies, considers active load and completed work, and uses the selected owner-controlled agents. Independent tasks may run in parallel. Tasks waiting for verified prerequisites do not consume model calls. The planner uses the existing generation queue, and task execution uses work leases. Schema revision 12 connects planning requests to model receipts and proposals.

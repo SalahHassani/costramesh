@@ -40,6 +40,7 @@ import knowledge
 import membership
 import mission_log
 import missions
+import orchestration
 import outbound
 import planning
 import plugins
@@ -356,6 +357,7 @@ def access(authorization, action):
 
 app.include_router(agent_registry.routes(access))
 app.include_router(agent_runs.routes(access, policy))
+app.include_router(orchestration.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(planning.routes(access))

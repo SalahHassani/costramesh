@@ -62,10 +62,17 @@ def shared_worker(db, room, actor, permission):
     ).fetchone()
 
 
-def accept_tasks(db, room, actor, tasks):
+def order_tasks(tasks, existing):
     items = {task.key: task for task in tasks}
-    if len(items) != len(tasks) or any(task.revision for task in tasks):
+    if (
+        len(items) != len(tasks)
+        or any(task.revision for task in tasks)
+        or items.keys() & existing
+    ):
         raise HTTPException(422, "Proposals must contain unique new task keys.")
+    if any(set(task.depends_on) - (items.keys() | existing) for task in tasks):
+        raise HTTPException(422, "The proposal references a missing dependency.")
+    ordered = []
     while items:
         ready = [
             task for task in items.values() if not items.keys() & set(task.depends_on)
@@ -73,8 +80,18 @@ def accept_tasks(db, room, actor, tasks):
         if not ready:
             raise HTTPException(422, "The proposal contains a dependency cycle.")
         for task in ready:
-            planning.save_task(db, room, actor, task)
+            ordered.append(task)
             del items[task.key]
+    return ordered
+
+
+def accept_tasks(db, room, actor, tasks):
+    existing = {
+        key
+        for (key,) in db.execute("select key from work_tasks where room=%s", (room,))
+    }
+    for task in order_tasks(tasks, existing):
+        planning.save_task(db, room, actor, task)
 
 
 def routes(access):

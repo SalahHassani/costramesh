@@ -13,6 +13,7 @@ import agent_runtime
 import conversations
 import generation
 import isolated_tools
+import orchestration
 import planning
 from agent_registry import provider_secret
 
@@ -43,7 +44,8 @@ class Job:
 def authorized(db, room, run, policy):
     row = db.execute(
         """select a.name,a.powers,a.role,r.security,k.digest,g.revision,g.name,g.id,c.id,
-                  j.actor_digest,j.revision,j.credential_digest,sha256(secret.ciphertext)
+                  j.actor_digest,j.revision,j.credential_digest,sha256(secret.ciphertext),
+                  coalesce(j.context->>'intent','reply')
         from generation_runs gr join generation_jobs j on gr.room=j.room and gr.id=j.run
         join rooms r on r.id=gr.room
         join conversations c on c.room=gr.room and c.id=gr.conversation and c.owner=gr.actor
@@ -53,7 +55,9 @@ def authorized(db, room, run, policy):
         join assignments a on a.room=r.id and a.name=c.owner
         join member_keys k on k.room=a.room and k.name=a.name
         where gr.room=%s and gr.id=%s and a.human and k.expires>now() and r.expires>now()
-          and g.config->'permissions' ? 'conversation.reply'""",
+          and (case when j.context->>'intent'='mission_plan'
+              then g.shared and g.config->'permissions' ? 'task.plan'
+              else g.config->'permissions' ? 'conversation.reply' end)""",
         (room, run),
     ).fetchone()
     if (
@@ -61,7 +65,11 @@ def authorized(db, room, run, policy):
         and row[4] == row[9]
         and row[5] == row[10]
         and row[11] == row[12]
-        and policy.check(row[:4], "studio.write", room)
+        and policy.check(
+            row[:4],
+            "mission.manage" if row[13] == "mission_plan" else "studio.write",
+            room,
+        )
     ):
         return row[6:9]
     return None
@@ -168,10 +176,20 @@ def finish(store, policy, job, state, text, receipt):
         if not access and state != "indeterminate":
             state = "cancelled"
         if access and state == "completed":
-            name, _, cid = access
-            receipt["cursor"] = conversations.append(
-                db, room, cid, "agent:" + name, str(rid), "assistant", text
-            )
+            if job.context.get("intent") == "mission_plan":
+                try:
+                    with db.transaction():
+                        receipt["proposal"] = orchestration.publish_plan(
+                            db, room, rid, text
+                        )
+                except (ValueError, HTTPException):
+                    state = "failed"
+                    receipt["reason"] = "The plan was invalid or its objective changed."
+            else:
+                name, _, cid = access
+                receipt["cursor"] = conversations.append(
+                    db, room, cid, "agent:" + name, str(rid), "assistant", text
+                )
         finalize(db, room, rid, state, receipt)
 
 
@@ -191,7 +209,9 @@ def step(store, policy):
     reap_task_leases(store)
     job = claim(store, policy)
     if not job:
-        return isolated_tools.dispatch(store, policy) or agent_runtime.dispatch(store, policy)
+        return isolated_tools.dispatch(store, policy) or agent_runtime.dispatch(
+            store, policy
+        )
     state, text, receipt = generation.run_model(
         job.route,
         job.secret,
@@ -203,7 +223,7 @@ def step(store, policy):
     return True
 
 
-async def run(store, policy, stop):
+async def lane(store, policy, stop):
     while not stop.is_set():
         try:
             if await asyncio.to_thread(step, store, policy):
@@ -214,3 +234,9 @@ async def run(store, policy, stop):
             await asyncio.wait_for(stop.wait(), timeout=0.25)
         except TimeoutError:
             pass
+
+
+async def run(store, policy, stop, concurrency=2):
+    async with asyncio.TaskGroup() as workers:
+        for _ in range(concurrency):
+            workers.create_task(lane(store, policy, stop))

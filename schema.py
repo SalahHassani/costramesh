@@ -8,11 +8,12 @@ import generation
 import isolated_tools
 import knowledge
 import membership
+import orchestration
 import planning
 import usage
 import worker_runtime
 
-VERSION = 11
+VERSION = 12
 
 
 def begin(db):
@@ -66,6 +67,9 @@ def migrate(db, previous):
     if previous < 11:
         db.execute(agent_runs.SCHEMA)
         db.execute("update mesh_schema set revision=11")
+    if previous < 12:
+        db.execute(orchestration.SCHEMA)
+        db.execute("update mesh_schema set revision=12")
 
 
 def rollback_indexes(db):

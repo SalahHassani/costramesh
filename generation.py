@@ -111,6 +111,68 @@ def run_model(route, secret, system, messages, limit):
     return "failed", "", {"attempts": attempts}
 
 
+def enqueue(db, room, cid, actor, body, config, revision, context, *, intent="reply"):
+    route = choose(
+        config,
+        body,
+        len(context.system) + sum(len(m["content"]) for m in context.messages),
+    )
+    route["evidence"] = context.evidence
+    route["intent"] = intent
+    route["output_language"] = body.output_language
+    allowance = (
+        0
+        if route["provider"] == "deterministic"
+        else context.allowance(config["max_output_tokens"])
+    )
+    usage.reserve(db, room, body.agent, allowance, config.get("token_budget", 30000))
+    provider = route["provider"]
+    if provider != "deterministic" and not body.allow_external:
+        raise HTTPException(
+            403,
+            "Confirm sending selected conversation context to the provider.",
+        )
+    credential = db.execute(
+        "select sha256(ciphertext) from agent_credentials where room=%s and agent=%s",
+        (room, body.agent),
+    ).fetchone()
+    if provider in ("openai", "anthropic") and not credential:
+        raise HTTPException(409, "Configure the agent's provider key first.")
+    assignment = db.execute(
+        """select k.digest from member_keys k join assignments a using(room,name)
+        where a.room=%s and a.name=%s and a.human and k.expires>now()""",
+        (room, actor),
+    ).fetchone()
+    if not assignment:
+        raise HTTPException(403)
+    rid = uuid4()
+    db.execute(
+        """insert into generation_runs(room,id,conversation,agent,actor,nonce,state,route,reserved_tokens)
+        values(%s,%s,%s,%s,%s,%s,'queued',%s,%s)""",
+        (room, rid, cid, body.agent, actor, body.key, Jsonb(route), allowance),
+    )
+    db.execute(
+        """insert into generation_jobs(room,run,revision,actor_digest,credential_digest,context)
+        values(%s,%s,%s,%s,%s,%s)""",
+        (
+            room,
+            rid,
+            revision,
+            assignment[0],
+            credential[0] if credential else None,
+            Jsonb(
+                {
+                    "system": context.system,
+                    "intent": intent,
+                    "messages": context.messages,
+                    "limit": config["max_output_tokens"],
+                }
+            ),
+        ),
+    )
+    return record((rid, "queued", route, None))
+
+
 def routes(access):
     router = APIRouter(prefix="/conversations")
 
@@ -159,64 +221,6 @@ def routes(access):
                 context.system += (
                     "\nWrite the response in language " + body.output_language + "."
                 )
-            route = choose(
-                config,
-                body,
-                len(context.system) + sum(len(m["content"]) for m in context.messages),
-            )
-            route["evidence"] = context.evidence
-            route["output_language"] = body.output_language
-            allowance = (
-                0
-                if route["provider"] == "deterministic"
-                else context.allowance(config["max_output_tokens"])
-            )
-            usage.reserve(
-                db, room, body.agent, allowance, config.get("token_budget", 30000)
-            )
-            provider = route["provider"]
-            if provider != "deterministic" and not body.allow_external:
-                raise HTTPException(
-                    403,
-                    "Confirm sending selected conversation context to the provider.",
-                )
-            credential = db.execute(
-                "select sha256(ciphertext) from agent_credentials where room=%s and agent=%s",
-                (room, body.agent),
-            ).fetchone()
-            if provider in ("openai", "anthropic") and not credential:
-                raise HTTPException(409, "Configure the agent's provider key first.")
-            assignment = db.execute(
-                """select k.digest from member_keys k join assignments a using(room,name)
-                where a.room=%s and a.name=%s and a.human and k.expires>now()""",
-                (room, actor),
-            ).fetchone()
-            if not assignment:
-                raise HTTPException(403)
-            rid = uuid4()
-            db.execute(
-                """insert into generation_runs(room,id,conversation,agent,actor,nonce,state,route,reserved_tokens)
-                values(%s,%s,%s,%s,%s,%s,'queued',%s,%s)""",
-                (room, rid, cid, body.agent, actor, body.key, Jsonb(route), allowance),
-            )
-            db.execute(
-                """insert into generation_jobs(room,run,revision,actor_digest,credential_digest,context)
-                values(%s,%s,%s,%s,%s,%s)""",
-                (
-                    room,
-                    rid,
-                    revision,
-                    assignment[0],
-                    credential[0] if credential else None,
-                    Jsonb(
-                        {
-                            "system": context.system,
-                            "messages": context.messages,
-                            "limit": config["max_output_tokens"],
-                        }
-                    ),
-                ),
-            )
-            return record((rid, "queued", route, None))
+            return enqueue(db, room, cid, actor, body, config, revision, context)
 
     return router
