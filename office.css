@@ -124,3 +124,6 @@
 }
 
 .officeWorker { padding: 8px 11px; background: #e8eff7; color: #294762; border-radius: 8px; }
+.diffAdd { background: #e3f5e9; color: #1b5236; }
+.diffRemove { background: #fcece6; color: #7f331f; }
+#officePanel [hidden] { display: none; }

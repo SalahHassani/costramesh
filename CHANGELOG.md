@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Office screens for agent work
+
+- Added screens for agent messages, tool access, tool approvals and receipts, and coding projects with workspace review. A run can now select granted tools from the office.
+
 ### Sandbox access and office fixes
 
 - A refresh returns to the same sandbox. Persistent sandboxes are remembered on the device by default and listed on the landing page. A refused connection no longer deletes the saved owner token.

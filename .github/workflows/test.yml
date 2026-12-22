@@ -52,3 +52,4 @@ jobs:
           .venv/bin/python -m examples.office_browser
           .venv/bin/python -m examples.membership_browser
           .venv/bin/python -m examples.refresh_browser
+          .venv/bin/python -m examples.office_work_browser

@@ -1,6 +1,6 @@
 (()=>{
  const modal=$('virtualOffice'), rail=$('officeRail'), panel=$('officePanel'), error=$('officeError')
- const pages=['Overview','Mission','Agents','Conversations','Knowledge','Files','Execution','Activity','Usage','Settings']
+ const pages=['Overview','Mission','Agents','Conversations','Knowledge','Files','Tools','Projects','Execution','Activity','Usage','Settings']
  const labels={ready:'Queued',running:'Running',waiting_for_tool:'Awaiting tool',waiting_for_human:'Awaiting answer',verifying:'Ready for review',indeterminate:'Needs reconciliation'}
  let tab='Overview', turn=0, refresh=null, debounce, sequence=0
  const drafts=new Map()
@@ -170,9 +170,247 @@
    },'No visible agents.')
   })
  }
- async function conversations(view){
-  const threads=await request('/conversations')
+ async function agentMessages(view){
+  const feed=list()
+  panel.append(typed('h3','Agent messages'))
+  if(manageMission){
+   const [agents,roles,tasks]=await Promise.all([request('/agents'),request('/plan/roles'),request('/plan/tasks')])
+   if(view!==turn)return
+   const reachable=agents.filter(agent=>agent.shared&&(!agent.permissions||['task.execute','agent.message'].every(item=>agent.permissions.includes(item))))
+   const compose=typed('details','','officeCard')
+   compose.append(typed('summary','Write to agents'))
+   if(!reachable.length)compose.append(typed('p','No shared agent accepts messages. Give one the agent.message permission in Team tools.'))
+   else{
+    const audience=field(compose,'Send to',{type:'select',options:[['mission','Everyone working on the mission'],['selected','Selected agents'],['task','The agent on a task'],['role','Agents with a role']]})
+    const chosen=typed('fieldset');chosen.append(typed('legend','Agents'))
+    const boxes=reachable.map(agent=>[agent.id,field(chosen,agent.name,{type:'checkbox'})])
+    compose.append(chosen)
+    const task=field(compose,'Task',{type:'select',options:tasks.filter(item=>item.assignee).map(item=>[item.key,item.title])})
+    const role=field(compose,'Role',{type:'select',options:[...new Set(roles.map(item=>item.role))].map(item=>[item,item])})
+    const kind=field(compose,'Type',{type:'select',options:[['message','Message'],['instruction','Instruction'],['question','Question'],['progress_request','Ask for progress']]})
+    const text=field(compose,'Message to agents',{type:'textarea'})
+    text.maxLength=2000
+    const show=()=>{
+     chosen.hidden=audience.value!=='selected'
+     task.parentElement.hidden=audience.value!=='task'
+     role.parentElement.hidden=audience.value!=='role'
+    }
+    audience.onchange=show;show()
+    compose.append(typed('p','Agents read messages before their next step. A message never starts a run.','officeMuted'),action('Send to agents',async()=>{
+     if(!text.value.trim())throw Error('Enter a message.')
+     const to=audience.value==='selected'?boxes.filter(([,input])=>input.checked).map(([id])=>id):[]
+     if(audience.value==='selected'&&!to.length)throw Error('Select at least one agent.')
+     const target={task:task.value,role:role.value}[audience.value]||''
+     await request('/runtime/messages','POST',{key:crypto.randomUUID(),text:text.value,kind:kind.value,audience:audience.value,to,target})
+     text.value='';await refresh?.()
+    },true))
+   }
+   panel.append(compose)
+  }
+  panel.append(feed)
+  await source(view,()=>request('/runtime/messages?newest=true&limit=50'),items=>write(feed,items,message=>{
+   const node=card(message.author.name,message.kind)
+   node.append(typed('p',message.text))
+   const names=message.recipients.map(item=>item.name+' ('+state(item.state).toLowerCase()+')')
+   node.append(typed('p','To '+(names.join(', ')||'the coordinator'),'officeMuted'))
+   node.append(typed('p',[message.task,message.reply_to&&'Reply to message '+message.reply_to,message.evidence.length&&message.evidence.length+' cited findings',time(message.created)].filter(Boolean).join(' · '),'officeMuted'))
+   return node
+  },'Agents have not exchanged any messages yet.'))
+ }
+ async function tools(view){
+  const approvals=list(),catalog=list(),receipts=list()
+  const profiles=await request('/agents')
   if(view!==turn)return
+  const mine=profiles.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions?.includes('task.execute'))
+  const names=new Map(profiles.map(agent=>[agent.id,agent.name]))
+  const named=agent=>names.get(agent)||'Another agent'
+  const connections=row()
+  panel.append(typed('p','A tool runs only when it is enabled, granted to the agent and selected for the run. Tools that change something also ask for approval.','officeMuted'),
+   connections,typed('h3','Waiting for approval'),approvals,typed('h3','Available tools'),catalog,typed('h3','Tool receipts'),receipts)
+  function toolCard(tool){
+   const node=card(tool.name,tool.available?(tool.enabled?'enabled':'disabled'):'unavailable')
+   node.append(typed('p',tool.description),typed('p',[tool.server,tool.risk,tool.requires_approval?'needs approval':'no approval needed'].join(' · '),'officeMuted'))
+   const path='/tools/registry/'+encodeURIComponent(tool.id)
+   for(const grant of tool.grants){
+    const line=row()
+    line.append(typed('span',named(grant.agent)+(grant.version!==tool.version?' · outdated grant':'')+(grant.skip_approval?' · runs without approval in automatic missions':'')))
+    if(manageMission)line.append(action('Remove '+named(grant.agent),async()=>{await request(path+'/grants/'+grant.agent,'DELETE');await refresh?.()}))
+    node.append(line)
+   }
+   if(!manageMission)return node
+   const change=typed('details')
+   change.open=expanded.has(tool.id)
+   change.addEventListener('toggle',()=>{if(change.isConnected){if(change.open)expanded.add(tool.id);else expanded.delete(tool.id)}})
+   change.append(typed('summary','Change access'))
+   if(tool.server!=='built-in'){
+    const effect=field(change,'This tool can change something outside CostraMesh',{type:'checkbox',value:tool.side_effect})
+    const set=enabled=>request(path,'PUT',{enabled,version:tool.version,side_effect:effect.checked}).then(()=>refresh?.())
+    change.append(action(tool.enabled?'Save setting':'Enable tool',()=>set(true),!tool.enabled))
+    if(tool.enabled)change.append(action('Disable and remove access',()=>set(false)))
+   }
+   if(tool.enabled&&tool.available){
+    const open=mine.filter(agent=>!tool.grants.some(grant=>grant.agent===agent.id&&grant.version===tool.version))
+    if(open.length){
+     const agent=field(change,'Agent',{type:'select',options:open.map(item=>[item.id,item.name])})
+     const skip=tool.side_effect?field(change,'Run without approval in automatic missions',{type:'checkbox'}):null
+     change.append(action('Allow agent',async()=>{
+      await request(path+'/grants','PUT',{agent:agent.value,version:tool.version,skip_approval:!!skip?.checked});await refresh?.()
+     },true))
+    }else change.append(typed('p',mine.length?'All your shared agents can use this tool.':'Share an agent with the task.execute permission first.','officeMuted'))
+   }
+   node.append(change);return node
+  }
+  let previous=''
+  await source(view,()=>Promise.all([request('/tools/registry'),request('/tools/executions'),request('/runtime/runs')]),([registry,executions,runs])=>{
+   if(panel.contains(document.activeElement)&&document.activeElement.matches('select,input'))return
+   const revision=JSON.stringify([registry,executions,runs.map(run=>[run.id,run.version])])
+   if(revision===previous)return
+   previous=revision
+   connections.replaceChildren()
+   if(manageMission){
+    if(!registry.servers.length)connections.append(typed('p','No MCP server is connected. The operator adds one when starting CostraMesh.','officeMuted'))
+    for(const server of registry.servers)connections.append(action('Find tools on '+server,async()=>{await request('/tools/servers/'+server+'/discover','POST');await refresh?.()}))
+   }
+   const waiting=runs.filter(run=>run.state==='waiting_for_tool'&&run.checkpoint.tool_review&&!run.checkpoint.tool_approved)
+   write(approvals,waiting,run=>{
+    const node=card(run.checkpoint.pending_tool.tool,'waiting')
+    node.append(typed('p',named(run.agent)+' · '+run.task,'officeMuted'),typed('pre',JSON.stringify(run.checkpoint.pending_tool.arguments??run.checkpoint.pending_tool,null,2)))
+    if(manageMission){
+     const decide=command=>request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version}).then(()=>refresh?.())
+     const controls=row()
+     controls.append(action('Approve request',()=>decide('approve_tool'),true),action('Reject request',()=>decide('reject_tool')))
+     node.append(controls)
+    }
+    return node
+   },'No tool request is waiting.')
+   write(catalog,registry.tools,toolCard,'No tools.')
+   write(receipts,executions,item=>{
+    const node=card(item.tool,item.state)
+    node.append(typed('p',[named(item.agent),item.task,item.approver&&'approved by '+item.approver,time(item.finished||item.created)].filter(Boolean).join(' · '),'officeMuted'))
+    if(item.error)node.append(typed('p',item.error))
+    const detail=typed('details')
+    detail.open=expanded.has(item.id)
+    detail.addEventListener('toggle',()=>{if(detail.isConnected){if(detail.open)expanded.add(item.id);else expanded.delete(item.id)}})
+    detail.append(typed('summary','Request and result'),typed('pre',JSON.stringify({input:item.input,output:item.output},null,2)))
+    node.append(detail);return node
+   },'No tool has run yet.')
+  })
+ }
+ async function download(path,name){
+  const blob=await (await api(path)).blob(),url=URL.createObjectURL(blob),link=typed('a')
+  link.href=url;link.download=name;link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),1000)
+ }
+ async function projects(view,selection){
+  if(selection){await workspaceDetail(view,selection);return}
+  const [runtimes,agents,tasks]=await Promise.all([request('/projects/runtimes'),request('/agents'),request('/plan/tasks')])
+  if(view!==turn)return
+  const cards=list(),desks=list()
+  const mine=agents.filter(agent=>agent.owner===nameTag&&agent.shared),names=new Map(agents.map(agent=>[agent.id,agent.name]))
+  if(manageMission){
+   if(!runtimes.some(item=>item.configured))panel.append(typed('p','Test containers are not set up on this server. Agents can edit code, but changes cannot be checked or approved until the operator adds a runtime image.','officeWorker'))
+   const upload=typed('details','','officeCard')
+   upload.append(typed('summary','Add a project'))
+   const name=field(upload,'Project name'),file=field(upload,'Zip archive, up to 5 MiB',{type:'file'})
+   name.maxLength=80;file.accept='.zip'
+   upload.append(action('Upload project',async()=>{
+    if(!name.value.trim()||!file.files.length)throw Error('Enter a name and choose a zip archive.')
+    await api('/projects?name='+encodeURIComponent(name.value.trim()),{method:'POST',body:file.files[0]})
+    name.value=file.value='';upload.open=false;await refresh?.()
+   },true))
+   panel.append(upload)
+  }
+  panel.append(typed('h3','Projects'),cards,typed('h3','Agent workspaces'),desks)
+  let previous=''
+  await source(view,()=>Promise.all([request('/projects'),request('/projects/workspaces')]),([items,open])=>{
+   const revision=JSON.stringify([items,open])
+   if(revision===previous)return
+   previous=revision
+   write(cards,items,project=>{
+    const node=card(project.name,'version '+project.version)
+    node.append(typed('p','Added by '+project.owner,'officeMuted'),action('Download version '+project.version,()=>download('/projects/'+project.id+'/export?version='+project.version,project.name+'-v'+project.version+'.zip')))
+    if(manageMission){
+     const start=typed('details')
+     start.append(typed('summary','Give an agent a workspace'))
+     const assigned=tasks.filter(task=>!['completed','cancelled'].includes(task.status))
+     if(!mine.length||!assigned.length)start.append(typed('p','Add an open mission task and a shared agent first.','officeMuted'))
+     else{
+      const task=field(start,'Task',{type:'select',options:assigned.map(item=>[item.key,item.title])})
+      const agent=field(start,'Agent',{type:'select',options:mine.map(item=>[item.id,item.name])})
+      const match=()=>{const owner=assigned.find(item=>item.key===task.value)?.assignee;if(mine.some(item=>item.id===owner))agent.value=owner}
+      task.onchange=match;match()
+      const profile=field(start,'Test command',{type:'select',options:runtimes.map(item=>[item.id,item.id+' · '+item.command+(item.configured?'':' · not set up')])})
+      start.append(action('Open workspace',async()=>{
+       const made=await request('/projects/'+project.id+'/workspaces','POST',{task:task.value,agent:agent.value,profile:profile.value})
+       await navigate('Projects',made.id)
+      },true))
+     }
+     node.append(start)
+    }
+    return node
+   },'No projects yet.')
+   write(desks,open,item=>{
+    const node=card(names.get(item.agent)||'Another agent',item.state)
+    const project=items.find(entry=>entry.id===item.project)
+    node.append(typed('p',[project?.name,item.task,'revision '+item.revision].filter(Boolean).join(' · '),'officeMuted'),action('Review workspace',()=>navigate('Projects',item.id)))
+    return node
+   },'No agent has a workspace yet.')
+  })
+ }
+ async function workspaceDetail(view,wid){
+  const summary=list(),controls=typed('section','','officeCard'),changes=list(),checks=list(),history=list()
+  const path='/projects/workspaces/'+wid
+  let current
+  panel.append(action('Back to projects',()=>navigate('Projects')),summary)
+  if(manageMission){
+   const note=field(controls,'Review note',{type:'textarea',value:drafts.get(wid)||''}),buttons=row()
+   note.maxLength=2000;note.oninput=()=>drafts.set(wid,note.value)
+   const decide=choice=>async()=>{
+    if(['reject','request_changes'].includes(choice)&&!note.value.trim())throw Error('Explain the decision in the note.')
+    await request(path+'/review','POST',{action:choice,digest:current.digest,note:note.value})
+    drafts.delete(wid);note.value='';await refresh?.()
+   }
+   buttons.append(action('Run tests',async()=>{await request(path+'/checks','POST');await refresh?.()}),action('Approve changes',decide('approve'),true),
+    action('Request changes',decide('request_changes')),action('Update to latest version',decide('rebase')),action('Reject workspace',decide('reject')))
+   controls.append(buttons);panel.append(controls)
+  }
+  panel.append(typed('h3','Changes'),changes,typed('h3','Test results'),checks,typed('h3','History'),history)
+  let previous=''
+  await source(view,()=>request(path),item=>{
+   const revision=JSON.stringify(item)
+   if(revision===previous)return
+   previous=revision;current=item
+   controls.hidden=item.state!=='open'
+   const node=card(item.task,item.state)
+   node.append(typed('p','Revision '+item.head+' · based on project version '+item.base+' · '+item.profile,'officeMuted'))
+   if(item.state==='open')node.append(typed('p',item.verified_by?'This exact revision passed its tests.':'This revision has not passed its tests yet.'))
+   if(item.state==='open'&&item.stale)node.append(typed('p',item.conflicts.length?'The project changed in the same files: '+item.conflicts.join(', ')+'.':'The project has a newer version. Update the workspace before approving.'))
+   if(item.note)node.append(typed('p','Review note · '+item.note))
+   summary.replaceChildren(node)
+   write(changes,item.changes,change=>{
+    const entry=card(change.path,change.change),code=typed('pre')
+    for(const line of change.diff.split('\n'))code.append(typed('span',line+'\n',line.startsWith('+')?'diffAdd':line.startsWith('-')?'diffRemove':''))
+    entry.append(code);return entry
+   },'No changes yet.')
+   write(checks,item.checks,check=>{
+    const entry=card('Revision '+check.revision,check.state)
+    if(check.result){
+     entry.append(typed('p',check.result.diagnostic))
+     if(check.result.output)entry.append(typed('pre',check.result.output))
+    }
+    return entry
+   },'No tests have run.')
+   write(history,item.history.slice().reverse(),entry=>{
+    const line=card('Revision '+entry.revision);line.append(typed('p',entry.message),typed('p',time(entry.created),'officeMuted'));return line
+   },'')
+  })
+ }
+ async function conversations(view){
+  const threads=(await request('/conversations')).filter(thread=>thread.title!=='Mission channel')
+  if(view!==turn)return
+  await agentMessages(view)
+  if(view!==turn)return
+  panel.append(typed('h3','Conversations'))
   const grid=list(),messages=list()
   if(!$('openStudio').hidden)panel.append(action('Open conversation tools',()=>openLegacy('openStudio','studioNav','Conversations')))
   panel.append(grid,messages)
@@ -345,8 +583,8 @@
   worker.setAttribute('role','status')
   panel.append(worker)
   if(manageMission){
-   const [tasks,catalog,profiles,files]=await Promise.all([
-    request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),
+   const [tasks,catalog,profiles,files,registry]=await Promise.all([
+    request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),request('/tools/registry'),
    ])
    if(view!==turn)return
    const queue=typed('details','','officeCard')
@@ -358,11 +596,21 @@
    const publish=field(queue,'Allow shared findings',{type:'checkbox'})
    const tools=typed('fieldset');tools.append(typed('legend','Tools for this run'))
    const allowed=catalog.map(item=>[item.id,field(tools,item.description,{type:'checkbox'})])
-   queue.append(tools,action('Start agent run',async()=>{
+   const connected=typed('fieldset');let granted=[]
+   const offer=()=>{
+    const agent=tasks.find(item=>item.key===task.value)?.assignee
+    connected.replaceChildren(typed('legend','Granted tools for this run'))
+    granted=registry.tools.filter(tool=>tool.enabled&&tool.available&&tool.grants.some(grant=>grant.agent===agent&&grant.version===tool.version))
+     .map(tool=>[tool.id,field(connected,tool.id+' · '+tool.description,{type:'checkbox'})])
+    connected.hidden=!granted.length
+   }
+   task.onchange=offer;offer()
+   queue.append(tools,connected,action('Start agent run',async()=>{
     if(!task.value)throw Error('Choose a waiting assigned task.')
     await request('/runtime/runs','POST',{
      key:crypto.randomUUID(),task:task.value,allow_provider:consent.checked,publish_findings:publish.checked,
      tools:allowed.filter(([,input])=>input.checked).map(([id])=>id),
+     connected_tools:granted.filter(([,input])=>input.checked).map(([id])=>id),
     })
     await refresh()
    },true))
@@ -432,7 +680,7 @@
   }))
   frame.append(buttons);panel.append(frame)
  }
- const views={Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,
+ const views={Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
   Execution:execution,Activity:activity,Usage:usage,Settings:settings}
  async function navigate(next,selection){
   const view=++turn
@@ -457,5 +705,5 @@
  window.addEventListener('mesh-room-ended',()=>{drafts.clear();expanded.clear();modal.close()})
  window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
- setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Execution'].includes(tab))refresh().catch(reportOffice)},4000)
+ setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Conversations','Tools','Projects','Execution'].includes(tab))refresh().catch(reportOffice)},4000)
 })()

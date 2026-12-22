@@ -38,12 +38,15 @@ def test_send_is_idempotent_and_records_recipients(desk):
     assert first.status_code == 201
     assert post(client, headers, **body).json() == first.json()
     assert post(client, headers, **{**body, "text": "Other"}).status_code == 409
-    [message] = client.get("/runtime/messages", headers=headers).json()
+    post(client, headers, key="two", text="Later", to=[ada])
+    listed = client.get("/runtime/messages?newest=true&limit=1", headers=headers).json()
+    assert [item["text"] for item in listed] == ["Later"]
+    message = client.get("/runtime/messages", headers=headers).json()[0]
     assert message["author"] == {"type": "person", "name": "Owner"}
     assert [(row["name"], row["state"]) for row in message["recipients"]] == [
         ("Ada", "pending")
     ]
-    [event] = team.events(client, headers, "agent.message.sent")
+    event = team.events(client, headers, "agent.message.sent")[0]
     assert event["payload"]["recipients"] == [ada]
     assert "marker" not in json.dumps(event)
     assert client.get("/runtime/runs", headers=headers).json() == []

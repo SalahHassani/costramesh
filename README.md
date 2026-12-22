@@ -126,6 +126,7 @@ python -m examples.membership_browser
 python -m examples.mission_workspace
 python -m examples.office_browser
 python -m examples.refresh_browser
+python -m examples.office_work_browser
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.

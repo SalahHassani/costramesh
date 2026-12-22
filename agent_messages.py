@@ -377,6 +377,7 @@ def routes(access):
         authorization: str = Header(),
         after: int = Query(default=0, ge=0, lt=2**63),
         limit: int = Query(default=50, ge=1, le=100),
+        newest: bool = False,
     ):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
@@ -401,7 +402,7 @@ def routes(access):
                     "created": created,
                 }
                 for cursor, cid, author, kind, text, created, sender, name, run, task, audience, correlation, reply_to, evidence, states in db.execute(
-                    """select m.cursor,m.conversation,m.author,m.kind,m.text,m.created,e.sender,g.name,
+                    f"""select m.cursor,m.conversation,m.author,m.kind,m.text,m.created,e.sender,g.name,
                         e.run,e.task,e.audience,e.correlation,e.reply_to,e.evidence,
                         coalesce((select jsonb_agg(jsonb_build_object('agent',r.agent,'name',n.name,
                             'state',r.state,'delivered',r.delivered) order by n.name,r.agent)
@@ -410,7 +411,7 @@ def routes(access):
                           '[]'::jsonb)
                     from message_envelopes e join conversation_messages m using(room,conversation,cursor)
                     left join agents g on g.room=e.room and g.id=e.sender
-                    where e.room=%s and e.cursor>%s order by e.cursor limit %s""",
+                    where e.room=%s and e.cursor>%s order by e.cursor {"desc" if newest else "asc"} limit %s""",
                     (room, after, limit),
                 )
             ]
