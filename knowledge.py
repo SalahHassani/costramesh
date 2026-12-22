@@ -4,9 +4,11 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException, Query
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 import grants
+import knowledge_index
 from coding import protected
 
 SCHEMA = """
@@ -43,6 +45,7 @@ class Version(BaseModel):
     )
     language: str = Field(default="", max_length=35)
     evidence: list[Evidence] = Field(default_factory=list, max_length=20)
+    details: knowledge_index.Details = Field(default_factory=knowledge_index.Details)
 
 
 class Entry(Version):
@@ -90,19 +93,54 @@ def read_evidence(db, room, actor, eid, version, rights=None):
     ]
 
 
-def search(db, room, actor, query, limit=20, *, shared_only=False):
+def search(
+    db,
+    room,
+    actor,
+    query,
+    limit=20,
+    *,
+    shared_only=False,
+    category="",
+    language="",
+    task="",
+):
     versions = db.execute(
-        """with latest as (
-            select distinct on (v.entry) v.entry,v.version,v.title,v.content,v.kind,
-                v.language,e.owner,e.visibility,e.challenges,v.created
-            from knowledge_versions v join knowledge_entries e on e.room=v.room and e.id=v.entry
-            where v.room=%s and (e.visibility='sandbox' or (not %s and e.owner=%s))
-            order by v.entry,v.version desc
-        )
-        select * from latest where %s='' or
-            to_tsvector('simple',title||' '||content) @@ websearch_to_tsquery('simple',%s)
-        order by created desc,entry limit %s""",
-        (room, shared_only, actor, query, query, limit),
+        """with request as (select %s::text as raw, websearch_to_tsquery('simple',%s) as query)
+        select e.id,v.version,v.title,v.content,v.kind,v.language,e.owner,e.visibility,
+          e.challenges,v.details,a.decision
+        from knowledge_entries e join lateral (
+            select version,title,content,kind,language,created,details from knowledge_versions n
+            where n.room=e.room and n.entry=e.id order by n.version desc limit 1
+        ) v on true
+        left join lateral(select decision from knowledge_assessments r
+            where r.room=e.room and r.entry=e.id and r.version=v.version
+            order by sequence desc limit 1) a on true
+        cross join request req where e.room=%s and (e.visibility='sandbox' or (not %s and e.owner=%s))
+          and a.decision is distinct from 'invalidate'
+          and (not v.details ? 'expires' or (v.details->>'expires')::timestamptz>now())
+          and (%s='' or v.details->>'category'=%s)
+          and (%s='' or lower(v.language)=lower(%s))
+          and (%s='' or v.details->'tasks' ? %s)
+          and (req.raw='' or e.id::text=req.raw or
+               to_tsvector('simple',v.title||' '||v.content||' '||coalesce(v.details->>'summary','')) @@ req.query)
+        order by (e.id::text=req.raw) desc,
+          ts_rank(to_tsvector('simple',v.title||' '||v.content||' '||coalesce(v.details->>'summary','')),req.query) desc,
+          v.created desc,e.id limit %s""",
+        (
+            query,
+            query,
+            room,
+            shared_only,
+            actor,
+            category,
+            category,
+            language,
+            language,
+            task,
+            task,
+            limit,
+        ),
     ).fetchall()
     rights = grants.rights(db, room, actor) if versions else {}
     return [
@@ -116,9 +154,11 @@ def search(db, room, actor, query, limit=20, *, shared_only=False):
             "owner": owner,
             "visibility": visibility,
             "challenges": challenge,
+            "details": details,
+            "review": review,
             "evidence": read_evidence(db, room, actor, eid, version, rights),
         }
-        for eid, version, title, content, kind, language, owner, visibility, challenge, _ in versions
+        for eid, version, title, content, kind, language, owner, visibility, challenge, details, review in versions
     ]
 
 
@@ -134,11 +174,32 @@ def publish(db, room, actor, eid, version, visibility, body):
             ).fetchone()
         ):
             raise HTTPException(422, "Evidence is unavailable for this visibility.")
+    if body.details.tasks:
+        known = {
+            key
+            for (key,) in db.execute(
+                "select key from work_tasks where room=%s and key=any(%s)",
+                (room, body.details.tasks),
+            )
+        }
+        if set(body.details.tasks) - known:
+            raise HTTPException(422, "A linked mission task does not exist.")
     db.execute(
-        """insert into knowledge_versions(room,entry,version,title,content,kind,language)
-        values(%s,%s,%s,%s,%s,%s,%s)""",
-        (room, eid, version, body.title, body.content, body.kind, body.language),
+        """insert into knowledge_versions(room,entry,version,title,content,kind,language,details)
+        values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            room,
+            eid,
+            version,
+            body.title,
+            body.content,
+            body.kind,
+            body.language,
+            Jsonb(body.details.model_dump(mode="json", exclude_none=True)),
+        ),
     )
+    if visibility == "sandbox":
+        knowledge_index.dirty(db, room)
     for item in body.evidence:
         db.execute(
             """insert into knowledge_evidence values(%s,%s,%s,%s,%s) on conflict do nothing""",
@@ -155,11 +216,23 @@ def routes(access):
         authorization: str = Header(),
         q: str = Query(default="", max_length=200),
         limit: int = Query(default=20, ge=1, le=50),
+        category: str = Query(default="", max_length=64),
+        language: str = Query(default="", max_length=35),
+        task: str = Query(default="", max_length=48),
     ):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
             permitted(db, room, actor, "knowledge.read")
-            return search(db, room, actor, q, limit)
+            return search(
+                db,
+                room,
+                actor,
+                q,
+                limit,
+                category=category,
+                language=language,
+                task=task,
+            )
 
     @router.post("", status_code=201)
     def create(body: Entry, authorization: str = Header()):
@@ -206,7 +279,7 @@ def routes(access):
             permitted(db, room, actor, "knowledge.read")
             find_entry(db, room, actor, eid)
             rows = db.execute(
-                """select version,title,content,kind,language,created from knowledge_versions
+                """select version,title,content,kind,language,created,details from knowledge_versions
                 where room=%s and entry=%s and version<%s order by version desc limit 25""",
                 (room, eid, before),
             ).fetchall()
@@ -219,9 +292,10 @@ def routes(access):
                     "kind": k,
                     "language": language,
                     "created": at,
+                    "details": details,
                     "evidence": read_evidence(db, room, actor, eid, v, rights),
                 }
-                for v, t, c, k, language, at in rows
+                for v, t, c, k, language, at, details in rows
             ]
 
     return router

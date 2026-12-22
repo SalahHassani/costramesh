@@ -15,6 +15,7 @@
 !orchestration.py
 !conversations.py
 !knowledge.py
+!knowledge_index.py
 !planning.py
 !coordination.py
 !generation.py

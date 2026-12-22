@@ -158,10 +158,7 @@ def test_agent_tool_clarification_and_review(client, monkeypatch):
 
 
 def test_run_rejects_cross_room_and_noncoordinator(client, monkeypatch):
-    async def paused(store, policy, stop):
-        await stop.wait()
-
-    monkeypatch.setattr(worker_runtime, "run", paused)
+    monkeypatch.setattr("agent_runtime.dispatch", lambda store, policy: False)
     room, other = create(client), create(client, "Other")
     application = apply(client, room, "Member")
     with (

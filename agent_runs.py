@@ -357,6 +357,16 @@ def control(db, room, rid, actor, body, policy):
         else:
             note(db, room, run, {"kind": "usage_reconciled", "actor": actor})
     elif action == "accept" and state == "verifying":
+        from knowledge_index import current_evidence
+
+        for reference in run["checkpoint"]["submission"]["evidence"]:
+            if current_evidence(db, room, reference["id"]) != (
+                reference["version"],
+                True,
+            ):
+                raise HTTPException(
+                    409, "Evidence changed. Ask the agent to revise the submission."
+                )
         set_task_state(
             db, room, run, "completed", run["checkpoint"]["submission"]["summary"]
         )

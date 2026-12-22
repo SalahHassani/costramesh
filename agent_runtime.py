@@ -13,6 +13,7 @@ import agent_actions as actions
 import agent_runs as runs
 import generation
 import knowledge
+import knowledge_index
 import planning
 import usage
 from agent_registry import provider_secret
@@ -58,7 +59,7 @@ def build_context(db, room, run, task, config):
         {
             **ref,
             "title": row["title"],
-            "content": row["content"][:900],
+            "content": (row["details"].get("summary") or row["content"])[:900],
             "kind": row["kind"],
         }
         for ref, row in zip(evidence, findings, strict=True)
@@ -309,12 +310,8 @@ def submit(db, room, run, action, refs):
         )
     verification = []
     for eid in selected:
-        latest = db.execute(
-            """select max(v.version) from knowledge_versions v join knowledge_entries e
-                on e.room=v.room and e.id=v.entry where v.room=%s and v.entry=%s and e.visibility='sandbox'""",
-            (room, eid),
-        ).fetchone()
-        if latest[0] != seen[eid]:
+        latest = knowledge_index.current_evidence(db, room, eid)
+        if latest != (seen[eid], True):
             raise ValueError("Submission referenced evidence that has changed.")
         verification.append({"id": eid, "version": seen[eid]})
     runs.set_task_state(db, room, run, "blocked")

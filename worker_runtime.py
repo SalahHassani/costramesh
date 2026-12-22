@@ -13,6 +13,7 @@ import agent_runtime
 import conversations
 import generation
 import isolated_tools
+import knowledge_index
 import orchestration
 import planning
 from agent_registry import provider_secret
@@ -209,8 +210,10 @@ def step(store, policy):
     reap_task_leases(store)
     job = claim(store, policy)
     if not job:
-        return isolated_tools.dispatch(store, policy) or agent_runtime.dispatch(
-            store, policy
+        return (
+            isolated_tools.dispatch(store, policy)
+            or agent_runtime.dispatch(store, policy)
+            or knowledge_index.consolidate(store)
         )
     state, text, receipt = generation.run_model(
         job.route,

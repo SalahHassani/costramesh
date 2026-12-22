@@ -37,6 +37,7 @@ import grants
 import invitations
 import isolated_tools
 import knowledge
+import knowledge_index
 import membership
 import mission_log
 import missions
@@ -360,6 +361,7 @@ app.include_router(agent_runs.routes(access, policy))
 app.include_router(orchestration.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
+app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))

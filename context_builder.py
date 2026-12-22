@@ -67,7 +67,7 @@ def build(db, room, cid, actor, agent, config):
             notes = []
             seen = set()
             for item in related:
-                snippet = item["content"][:900]
+                snippet = (item["details"].get("summary") or item["content"])[:900]
                 if snippet in seen:
                     continue
                 seen.add(snippet)
