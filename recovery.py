@@ -12,6 +12,7 @@ import pgserver
 import psycopg
 
 import mission_log
+import planning
 import schema
 
 BIN = Path(pgserver.__file__).parent / "pginstall" / "bin"
@@ -139,6 +140,17 @@ def restore(directory, target):
                 db.execute("delete from peer_links")
             db.execute("delete from invitations")
             db.execute("delete from sandbox_invites")
+            # An older snapshot cannot establish whether a queued hosted call was sent later.
+            db.execute("""
+                update generation_runs set state=case when route->>'provider'='deterministic'
+                    then 'cancelled' else 'indeterminate' end
+                where state in ('queued','running')
+            """)
+            db.execute("delete from generation_jobs")
+            db.execute("delete from wasm_jobs")
+            db.execute("update work_leases set expires=now()")
+            for (room,) in db.execute("select distinct room from work_leases").fetchall():
+                planning.expire_leases(db, room)
             db.execute("update membership_requests set state='rejected' where state='requested'")
             db.execute(
                 "update outbound_requests set state='cancelled' where state in ('pending','approved')"

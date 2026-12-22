@@ -1,9 +1,26 @@
 import json
+import time
 
 import httpx
 from test_membership import create, key_join
 
 import model_adapters
+
+
+def wait_for_run(client, path, headers, rid):
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline:
+        run = next(
+            run
+            for run in client.get(path + "/runs", headers=headers)
+            .raise_for_status()
+            .json()
+            if run["id"] == rid
+        )
+        if run["state"] not in ("queued", "running"):
+            return run
+        time.sleep(0.1)
+    raise AssertionError("Generation did not reach a terminal state")
 
 
 def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
@@ -109,6 +126,8 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
             .raise_for_status()
             .json()
         )
+        assert receipt["state"] == "queued"
+        receipt = wait_for_run(client, path, headers, receipt["id"])
         assert receipt["state"] == "completed"
         assert receipt["route"]["model"] == "economy"
         assert receipt["receipt"]["model"] == "quality"

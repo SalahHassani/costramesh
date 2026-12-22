@@ -177,6 +177,8 @@ def save_task(db, room, actor, body):
              revision=work_tasks.revision+1 returning revision""",
         (room, body.key, actor, Jsonb(spec)),
     ).fetchone()[0]
+    if row:
+        db.execute("delete from wasm_jobs where room=%s and task=%s", (room, body.key))
     db.execute(
         "delete from work_dependencies where room=%s and task=%s", (room, body.key)
     )
@@ -208,6 +210,8 @@ def expire_leases(db, room):
                 where room=%s and key=%s returning status""",
             (room, task),
         ).fetchone()[0]
+        if state == "failed":
+            db.execute("delete from wasm_jobs where room=%s and task=%s", (room, task))
         event(
             db, room, task, "system", "task.interrupted", attempt=attempt, status=state
         )
@@ -227,6 +231,10 @@ def eligible(db, room, actor):
     for item in work:
         for field in ("source_language", "working_language", "output_language"):
             item[field] = item.get(field) or primary.get(field)
+    queued = {
+        task
+        for (task,) in db.execute("select task from wasm_jobs where room=%s", (room,))
+    }
     human = member_is_human(db, room, actor)
     profile = worker_profile(db, room, actor)
     if not human and not profile:
@@ -236,6 +244,7 @@ def eligible(db, room, actor):
         for item in work
         if item["status"] == "waiting"
         and item["dependencies_satisfied"]
+        and item["key"] not in queued
         and (
             human
             and not item["assignee"]
@@ -336,6 +345,9 @@ def routes(access):
                     (room, key),
                 )
                 db.execute(
+                    "delete from wasm_jobs where room=%s and task=%s", (room, key)
+                )
+                db.execute(
                     "update work_questions set superseded=true where room=%s and task=%s and answer is null",
                     (room, key),
                 )
@@ -379,6 +391,24 @@ def routes(access):
                 if key is None or task["key"] == key:
                     return start_work(db, room, actor, task)
             return None
+
+    @router.post("/tasks/{key}/heartbeat")
+    def heartbeat(key: TaskKey, lease: UUID, authorization: str = Header()):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            if not member_is_human(db, room, actor) and not worker_profile(
+                db, room, actor
+            ):
+                raise HTTPException(403)
+            row = db.execute(
+                """update work_leases set expires=clock_timestamp()+interval '60 seconds'
+                where room=%s and task=%s and actor=%s and token=%s and expires>clock_timestamp()
+                returning expires""",
+                (room, key, actor, lease),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, "This task lease is no longer active.")
+            return {"expires": row[0]}
 
     @router.post("/tasks/{key}/result")
     def result(key: TaskKey, body: WorkResult, authorization: str = Header()):

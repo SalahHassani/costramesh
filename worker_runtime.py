@@ -1,0 +1,214 @@
+"""Durable background model dispatch and recovery with fenced job leases."""
+
+import asyncio
+import logging
+from dataclasses import dataclass
+from uuid import UUID, uuid4
+
+import psycopg
+from fastapi import HTTPException
+from psycopg.types.json import Jsonb
+
+import conversations
+import generation
+import isolated_tools
+import planning
+from agent_registry import provider_secret
+
+SCHEMA = """
+create table generation_jobs(
+ room bigint not null, run uuid not null, revision int not null, actor_digest bytea not null,
+ credential_digest bytea, context jsonb not null, attempts int not null default 0,
+ lease uuid, expires timestamptz, primary key(room,run),
+ foreign key(room,run) references generation_runs(room,id) on delete cascade);
+create index generation_job_due on generation_jobs(expires,room);
+update generation_runs set state='indeterminate'
+ where state='running' and route->>'provider'<>'deterministic';
+update generation_runs set state='cancelled' where state='running';
+"""
+LOG = logging.getLogger(__name__)
+
+
+@dataclass
+class Job:
+    room: int
+    run: UUID
+    lease: UUID
+    route: dict
+    context: dict
+    secret: str
+
+
+def authorized(db, room, run, policy):
+    row = db.execute(
+        """select a.name,a.powers,a.role,r.security,k.digest,g.revision,g.name,g.id,c.id,
+                  j.actor_digest,j.revision,j.credential_digest,sha256(secret.ciphertext)
+        from generation_runs gr join generation_jobs j on gr.room=j.room and gr.id=j.run
+        join rooms r on r.id=gr.room
+        join conversations c on c.room=gr.room and c.id=gr.conversation and c.owner=gr.actor
+        join agents g on g.room=gr.room and g.id=gr.agent and g.owner=gr.actor
+        join conversation_agents ca on ca.room=c.room and ca.conversation=c.id and ca.agent=g.id
+        left join agent_credentials secret on secret.room=g.room and secret.agent=g.id
+        join assignments a on a.room=r.id and a.name=c.owner
+        join member_keys k on k.room=a.room and k.name=a.name
+        where gr.room=%s and gr.id=%s and a.human and k.expires>now() and r.expires>now()
+          and g.config->'permissions' ? 'conversation.reply'""",
+        (room, run),
+    ).fetchone()
+    if (
+        row
+        and row[4] == row[9]
+        and row[5] == row[10]
+        and row[11] == row[12]
+        and policy.check(row[:4], "studio.write", room)
+    ):
+        return row[6:9]
+    return None
+
+
+def finalize(db, room, run, state, receipt):
+    charged = (
+        receipt.get("input_tokens", 0) + receipt.get("output_tokens", 0)
+        if "input_tokens" in receipt
+        else None
+    )
+    db.execute(
+        """update generation_runs set state=%s,receipt=%s,charged_tokens=%s
+        where room=%s and id=%s""",
+        (state, Jsonb(receipt), charged, room, run),
+    )
+    db.execute("delete from generation_jobs where room=%s and run=%s", (room, run))
+
+
+def claim(store, policy):
+    with store.connect() as db:
+        candidates = db.execute(
+            """select j.room,j.run from generation_jobs j join generation_runs gr
+                 on gr.room=j.room and gr.id=j.run
+            where j.expires is null or j.expires<=clock_timestamp()
+            order by gr.created,j.run limit 32"""
+        ).fetchall()
+        for room, rid in candidates:
+            if not db.execute(
+                "select 1 from rooms where id=%s for update skip locked", (room,)
+            ).fetchone():
+                continue
+            row = db.execute(
+                """select j.context,j.attempts,gr.route,gr.agent
+                from generation_jobs j join generation_runs gr on gr.room=j.room and gr.id=j.run
+                where j.room=%s and j.run=%s and (j.expires is null or j.expires<=clock_timestamp())""",
+                (room, rid),
+            ).fetchone()
+            if not row:
+                return None
+            context, attempts, route, agent = row
+            provider = route["provider"]
+            if attempts and provider != "deterministic":
+                finalize(
+                    db,
+                    room,
+                    rid,
+                    "indeterminate",
+                    {"reason": "worker interrupted after dispatch"},
+                )
+                return None
+            if attempts >= 2 or not authorized(db, room, rid, policy):
+                finalize(
+                    db,
+                    room,
+                    rid,
+                    "cancelled",
+                    {"reason": "dispatch authorization expired"},
+                )
+                return None
+            try:
+                secret = (
+                    provider_secret(db, room, agent, provider)
+                    if provider in ("openai", "anthropic")
+                    else ""
+                )
+            except HTTPException:
+                finalize(
+                    db,
+                    room,
+                    rid,
+                    "failed",
+                    {"reason": "provider credential unavailable"},
+                )
+                return None
+            lease = uuid4()
+            db.execute(
+                """update generation_jobs set lease=%s,attempts=attempts+1,
+                   expires=clock_timestamp()+interval '150 seconds' where room=%s and run=%s""",
+                (lease, room, rid),
+            )
+            db.execute(
+                "update generation_runs set state='running' where room=%s and id=%s",
+                (room, rid),
+            )
+            return Job(room, rid, lease, route, context, secret)
+    return None
+
+
+def finish(store, policy, job, state, text, receipt):
+    with store.connect() as db:
+        room, rid = job.room, job.run
+        if not db.execute(
+            "select 1 from rooms where id=%s for update", (room,)
+        ).fetchone():
+            return
+        if not db.execute(
+            """select 1 from generation_jobs where room=%s and run=%s and lease=%s
+               and expires>clock_timestamp()""",
+            (room, rid, job.lease),
+        ).fetchone():
+            return
+        access = authorized(db, room, rid, policy)
+        if not access and state != "indeterminate":
+            state = "cancelled"
+        if access and state == "completed":
+            name, _, cid = access
+            receipt["cursor"] = conversations.append(
+                db, room, cid, "agent:" + name, str(rid), "assistant", text
+            )
+        finalize(db, room, rid, state, receipt)
+
+
+def reap_task_leases(store):
+    with store.connect() as db:
+        room = db.execute(
+            """select r.id from rooms r where exists(
+                select 1 from work_leases l where l.room=r.id and l.expires<=clock_timestamp())
+            order by r.id limit 1 for update of r skip locked"""
+        ).fetchone()
+        if room:
+            planning.expire_leases(db, room[0])
+
+
+def step(store, policy):
+    reap_task_leases(store)
+    job = claim(store, policy)
+    if not job:
+        return isolated_tools.dispatch(store, policy)
+    state, text, receipt = generation.run_model(
+        job.route,
+        job.secret,
+        job.context["system"],
+        job.context["messages"],
+        job.context["limit"],
+    )
+    finish(store, policy, job, state, text, receipt)
+    return True
+
+
+async def run(store, policy, stop):
+    while not stop.is_set():
+        try:
+            if await asyncio.to_thread(step, store, policy):
+                continue
+        except psycopg.Error:
+            LOG.warning("Background queue is temporarily unavailable.")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=0.25)
+        except TimeoutError:
+            pass

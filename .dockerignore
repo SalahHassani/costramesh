@@ -16,6 +16,8 @@
 !generation.py
 !context_builder.py
 !usage.py
+!worker_runtime.py
+!isolated_tools.py
 !languages.py
 !model_adapters.py
 !invitations.py

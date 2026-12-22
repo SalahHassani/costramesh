@@ -13,7 +13,6 @@ import conversations
 import languages
 import model_adapters
 import usage
-from agent_registry import provider_secret
 from coding import protected
 
 SCHEMA = """
@@ -111,7 +110,7 @@ def run_model(route, secret, system, messages, limit):
     return "failed", "", {"attempts": attempts}
 
 
-def routes(access, store, policy):
+def routes(access):
     router = APIRouter(prefix="/conversations")
 
     @router.get("/{cid}/runs")
@@ -143,7 +142,7 @@ def routes(access, store, policy):
             if row:
                 return record(row)
             agent = db.execute(
-                """select g.config,g.revision,g.name from conversation_agents ca
+                """select g.config,g.revision from conversation_agents ca
                 join agents g on g.room=ca.room and g.id=ca.agent
                 where ca.room=%s and ca.conversation=%s and g.id=%s and g.owner=%s
                   and g.config->'permissions' ? 'conversation.reply'""",
@@ -153,7 +152,7 @@ def routes(access, store, policy):
                 raise HTTPException(
                     403, "Choose an attached agent you own with reply permission."
                 )
-            config, revision, name = agent
+            config, revision = agent
             context = context_builder.build(db, room, cid, actor, body.agent, config)
             if body.output_language:
                 context.system += (
@@ -180,11 +179,12 @@ def routes(access, store, policy):
                     403,
                     "Confirm sending selected conversation context to the provider.",
                 )
-            secret = (
-                provider_secret(db, room, body.agent, provider)
-                if provider in ("openai", "anthropic")
-                else ""
-            )
+            credential = db.execute(
+                "select sha256(ciphertext) from agent_credentials where room=%s and agent=%s",
+                (room, body.agent),
+            ).fetchone()
+            if provider in ("openai", "anthropic") and not credential:
+                raise HTTPException(409, "Configure the agent's provider key first.")
             assignment = db.execute(
                 """select k.digest from member_keys k join assignments a using(room,name)
                 where a.room=%s and a.name=%s and a.human and k.expires>now()""",
@@ -195,49 +195,27 @@ def routes(access, store, policy):
             rid = uuid4()
             db.execute(
                 """insert into generation_runs(room,id,conversation,agent,actor,nonce,state,route,reserved_tokens)
-                values(%s,%s,%s,%s,%s,%s,'running',%s,%s)""",
+                values(%s,%s,%s,%s,%s,%s,'queued',%s,%s)""",
                 (room, rid, cid, body.agent, actor, body.key, Jsonb(route), allowance),
             )
-        state, text, receipt = run_model(
-            route, secret, context.system, context.messages, config["max_output_tokens"]
-        )
-        with store.connect() as db:
-            if not db.execute(
-                "select 1 from rooms where id=%s for update", (room,)
-            ).fetchone():
-                raise HTTPException(404)
-            current = db.execute(
-                """select a.name,a.powers,a.role,r.security,k.digest,g.revision
-                from rooms r join assignments a on r.id=a.room
-                join member_keys k using(room,name) join agents g on g.room=r.id and g.owner=a.name
-                where r.id=%s and a.name=%s and g.id=%s and r.expires>now() and k.expires>now()""",
-                (room, actor, body.agent),
-            ).fetchone()
-            if state != "indeterminate" and (
-                not current
-                or current[4] != assignment[0]
-                or current[5] != revision
-                or not policy.check(current[:4], "studio.write", room)
-            ):
-                state = "cancelled"
-            if state == "completed":
-                receipt["cursor"] = conversations.append(
-                    db, room, cid, "agent:" + name, str(rid), "assistant", text
-                )
-            return record(
-                db.execute(
-                    """update generation_runs set state=%s,receipt=%s,charged_tokens=%s
-                where room=%s and id=%s returning id,state,route,receipt""",
-                    (
-                        state,
-                        Jsonb(receipt),
-                        receipt.get("input_tokens", 0) + receipt.get("output_tokens", 0)
-                        if "input_tokens" in receipt
-                        else None,
-                        room,
-                        rid,
+            db.execute(
+                """insert into generation_jobs(room,run,revision,actor_digest,credential_digest,context)
+                values(%s,%s,%s,%s,%s,%s)""",
+                (
+                    room,
+                    rid,
+                    revision,
+                    assignment[0],
+                    credential[0] if credential else None,
+                    Jsonb(
+                        {
+                            "system": context.system,
+                            "messages": context.messages,
+                            "limit": config["max_output_tokens"],
+                        }
                     ),
-                ).fetchone()
+                ),
             )
+            return record((rid, "queued", route, None))
 
     return router

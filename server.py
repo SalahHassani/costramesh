@@ -31,6 +31,7 @@ import federation
 import generation
 import grants
 import invitations
+import isolated_tools
 import knowledge
 import membership
 import mission_log
@@ -47,6 +48,7 @@ import tasks
 import usage
 import vault
 import wake
+import worker_runtime
 
 POWERS = [
     "message",
@@ -219,9 +221,13 @@ async def lifespan(app):
         store.expire()
         task = asyncio.create_task(sweep())
         sender = asyncio.create_task(wake.run(store, policy))
+        worker_stop = asyncio.Event()
+        worker = asyncio.create_task(worker_runtime.run(store, policy, worker_stop))
         try:
             yield
         finally:
+            worker_stop.set()
+            await worker
             sender.cancel()
             with suppress(asyncio.CancelledError):
                 await sender
@@ -325,8 +331,9 @@ app.include_router(agent_registry.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(planning.routes(access))
+app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
-app.include_router(generation.routes(access, store, policy))
+app.include_router(generation.routes(access))
 app.include_router(usage.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
