@@ -1,0 +1,119 @@
+#virtualOffice {
+ width: min(1120px, calc(100vw - 32px));
+ height: min(820px, calc(100dvh - 32px));
+ max-width: none;
+ max-height: none;
+ padding: 0;
+ border: 1px solid #c8d7ea;
+ border-radius: 18px;
+ background: #f3f6fa;
+ color: #172941;
+ overflow: hidden;
+}
+#virtualOffice::backdrop { background: #15284099; }
+#officeShell {
+ display: grid;
+ grid-template-columns: minmax(134px, 185px) minmax(0, 1fr);
+ grid-template-rows: auto minmax(0, 1fr);
+ height: 100%;
+}
+#officeHeader {
+ grid-column: 1 / -1;
+ display: flex;
+ justify-content: space-between;
+ align-items: center;
+ gap: 12px;
+ padding: 14px 18px;
+ background: #122541;
+ color: #f3f8ff;
+}
+#officeHeader h2 { margin: 0; font-size: 19px; }
+#officeHeader small { color: #c4d6ef; }
+#officeHeader button { background: #214063; color: #fff; border-color: #506b8a; }
+#officeRail {
+ display: grid;
+ align-content: start;
+ gap: 4px;
+ padding: 12px 9px;
+ overflow: auto;
+ border-right: 1px solid #d5e0ed;
+ background: #e8eff7;
+}
+#officeRail button { text-align: left; background: transparent; border: 1px solid transparent; }
+#officeRail button[aria-current=page] {
+ background: #f9fcff;
+ color: #123f93;
+ border-color: #bed0e9;
+ font-weight: 650;
+}
+#officeContent { min-width: 0; overflow: auto; padding: 18px clamp(12px, 3vw, 32px) 28px; }
+#officeContent h2 { margin: 4px 0 16px; }
+#officePanel { display: grid; align-content: start; gap: 14px; }
+#officePanel h3 { margin: 0; line-height: 1.3; }
+#officePanel p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#officeError { color: #8c231e; }
+#officeError:empty { display: none; }
+.officeHero {
+ display: grid;
+ gap: 10px;
+ padding: clamp(14px, 3vw, 25px);
+ background: linear-gradient(110deg, #17385e, #1d5681);
+ color: #fff;
+ border-radius: 14px;
+}
+.officeHero small { color: #c9e6f4; }
+.officeHero h3 { font-size: clamp(20px, 3vw, 32px); overflow-wrap: anywhere; }
+.officeRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.officeMetrics, .officeCards { display: grid; gap: 10px; }
+.officeMetrics { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.officeMetric, .officeCard, .officeEmpty {
+ min-width: 0;
+ padding: 13px;
+ background: white;
+ border: 1px solid #d7e2ee;
+ border-radius: 12px;
+}
+.officeMetric { display: grid; gap: 3px; }
+.officeMetric strong { font-size: 24px; }
+.officeMetric span, .officeMuted, .officeEmpty { color: #465f77; }
+.officeCard { display: grid; gap: 9px; }
+.officeCard > .officeRow:first-child { justify-content: space-between; }
+.officeCard h3 { overflow-wrap: anywhere; }
+.officeCard details { min-width: 0; }
+.officeCard summary { cursor: pointer; font-weight: 600; }
+.officeCard pre { overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.officeCard dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 0; }
+.officeCard dd { margin: 0; font-variant-numeric: tabular-nums; }
+.officeBadge {
+ padding: 3px 8px;
+ border-radius: 6px;
+ background: #eaf0f9;
+ color: #294762;
+ text-transform: capitalize;
+ font-size: 13px;
+}
+.officeBadge.state-running, .officeBadge.state-verifying { background: #e3ebff; color: #234888; }
+.officeBadge.state-failed, .officeBadge.state-indeterminate { background: #fcece6; color: #7f331f; }
+.officeBadge.state-completed, .officeBadge.state-passed { background: #e3f5e9; color: #215d41; }
+.officeResult { padding: 9px 12px; background: #f0f5fb; border-radius: 8px; }
+#officePanel label { display: grid; gap: 5px; margin: 2px 0; }
+#officePanel label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; }
+#officePanel label input[type=checkbox] { width: auto; flex: 0 0 auto; min-width: 0; order: -1; }
+#officePanel textarea, #officePanel select { max-width: 100%; }
+#officePanel fieldset { min-width: 0; border: 1px solid #d7e2ee; border-radius: 8px; }
+#officePanel .officePrimary { background: #2256b6; color: #fff; border-color: #2256b6; }
+#officePanel button { max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+ #virtualOffice { width: calc(100vw - 12px); height: calc(100dvh - 12px); border-radius: 12px; }
+ #officeShell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
+ #officeHeader { padding: 9px 12px; }
+ #officeRail {
+  display: flex;
+  padding: 5px;
+  overflow-x: auto;
+  border-right: 0;
+  border-bottom: 1px solid #d5e0ed;
+ }
+ #officeRail button { white-space: nowrap; flex: 0 0 auto; }
+ #officeContent { padding: 11px; }
+}

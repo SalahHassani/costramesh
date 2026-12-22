@@ -302,6 +302,7 @@ $('security').onchange=()=>{
  $('keyHint').hidden=$('keyFields').hidden=!locked
  $('roleField').hidden=$('openHint').hidden=locked
 }
+$('security').onchange()
 $('manageKeys').onclick=()=>$('keys').showModal()
 $('exitKeys').onclick=()=>$('keys').close()
 $('keys').onclose=()=>{

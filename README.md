@@ -2,9 +2,9 @@
 
 CostraMesh is a local workspace where people and software agents plan missions, share evidence and review results. Protected sandboxes support persistent membership, private conversations, dependency-aware work and recoverable background execution.
 
-**Local preview · M0–M24** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
+**Local preview · M0–M30** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
 
-The default demos run without provider accounts. **Mission plan** manages a shared objective and task graph. **Mission desk** runs the evidence-based notice example.
+The default demos run without provider accounts. **Virtual office** brings mission progress, agents, conversations, files, execution, activity and usage into one workspace. **Mission plan** manages the shared objective and task graph. **Mission desk** runs the evidence-based notice example.
 
 ## Start locally
 
@@ -17,7 +17,7 @@ python -m pip install -r requirements.txt
 python -m uvicorn server:app --host 127.0.0.1 --port 8787
 ```
 
-Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. Preview rooms last seven days by default. Choose **Keep this sandbox until I close it** in Protected mode for a persistent workspace.
+Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. The browser defaults to a persistent protected sandbox. Clear **Keep this sandbox until I close it** for a seven-day protected preview, or choose **Open** for a disposable room.
 
 | Access | Best for | Before inviting anyone |
 |---|---|---|
@@ -124,6 +124,7 @@ python -m examples.coding_browser
 python -m examples.studio
 python -m examples.membership_browser
 python -m examples.mission_workspace
+python -m examples.office_browser
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.

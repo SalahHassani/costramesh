@@ -23,6 +23,7 @@ async def record(tmp):
         page.set_default_timeout(10000)
         await page.goto(url)
         await page.fill("#who", "Alex")
+        await page.select_option("#security", "open")
         await page.wait_for_timeout(800)
         async with page.expect_response(url + "/sandboxes") as created:
             await page.click("#create")

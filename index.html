@@ -3,6 +3,7 @@
 <title>CostraMesh · Sandbox</title>
 <link id="mark" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2040%2040%22%20fill%3D%22%233b82f6%22%3E%3Cpath%20d%3D%22M20%206%2036%2020%2020%2034%204%2020Z%20M4%2020H36%20M20%206V34%22%20fill%3D%22none%22%20stroke%3D%22%233b82f6%22%20stroke-width%3D%222.3%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%226%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2236%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2234%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%224%22%20cy%3D%2220%22%20r%3D%223.6%22/%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%223%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/workspace.css">
+<link rel="stylesheet" href="/office.css">
 <header><img width="34" height="34" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">Release review ↗</a></small></header>
 <main>
 <section id="home" aria-labelledby="welcome">
@@ -40,12 +41,12 @@
 <label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
 <div class="choices">
 <div><label for="security">Room access</label>
-<select id="security"><option value="open">Open</option><option value="key">Protected</option></select></div>
+<select id="security"><option value="open">Open</option><option value="key" selected>Protected</option></select></div>
 <div id="roleField"><label for="role">Role</label><select id="role"><option value="coordinator">Coordinator</option><option value="worker">Worker</option><option value="observer">Observer</option></select></div>
 </div>
 <small id="openHint">Anyone with the ID can read this room. Choose Protected for individual keys and team tools.</small>
 <small hidden id="keyHint">Creators are coordinators. To join, use the name assigned to your key.</small>
-<label hidden id="persistentOption"><input type="checkbox" id="persistent"> Keep this sandbox until I close it</label>
+<label hidden id="persistentOption"><input type="checkbox" id="persistent" checked> Keep this sandbox until I close it</label>
 <button class="primary" id="create">Create sandbox</button>
 <div class="divider">or join an existing room</div>
 <label for="invite">Sandbox ID</label>
@@ -77,7 +78,7 @@
 </form>
 </section>
 <section id="room" hidden>
-<div class="row roomNav"><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
+<div class="row roomNav"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
 <div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
@@ -152,6 +153,20 @@
 <dialog id="studio" aria-labelledby="studioTitle">
 <div class="row"><h2 id="studioTitle">Team tools</h2><button id="exitStudio">Close</button></div>
 <nav id="studioNav"></nav><div role="alert" id="studioError"></div><section id="studioPanel"></section></dialog>
+<dialog id="virtualOffice" aria-labelledby="officeTitle">
+<div id="officeShell">
+ <header id="officeHeader">
+  <div><h2 id="officeTitle">Virtual office</h2><small id="officeConnection" role="status"></small></div>
+  <button id="closeOffice">Close office</button>
+ </header>
+ <nav id="officeRail" aria-label="Office sections"></nav>
+ <section id="officeContent" aria-labelledby="officePageTitle">
+  <h2 id="officePageTitle">Overview</h2>
+  <p id="officeError" role="alert"></p>
+  <div id="officePanel"></div>
+ </section>
+</div>
+</dialog>
 <dialog id="missionWorkspace" aria-labelledby="missionWorkspaceTitle">
 <div class="row"><h2 id="missionWorkspaceTitle">Mission plan</h2><button id="closeMissionWorkspace">Close</button></div>
 <nav id="missionWorkspaceNav" aria-label="Mission sections"></nav>
@@ -271,7 +286,7 @@ function connect(){
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
    manageMission=protectedRoom&&m.powers.includes('mission.manage')
-   $('openMissionWorkspace').hidden=!protectedRoom
+   $('openMissionWorkspace').hidden=$('openOffice').hidden=!protectedRoom
    $('status').textContent=(protectedRoom?'Protected · '+m.role+' · ':'Live · ')+nameTag
    if(!cursor){
     const hint=document.createElement('p')
@@ -292,6 +307,7 @@ function connect(){
    $('newTask').style.display=canPlan?'':'none'
    attempt=0
    authorization=m.authorization;refresh().catch(report)
+   window.dispatchEvent(new Event('mesh-office-connected'))
    pending.forEach(p=>s.send(p));return
   }
   if(m.type==='mission-events'){
@@ -319,6 +335,7 @@ function connect(){
   $('desk').close()
   $('missionWorkspace').close()
   authorization=''
+  window.dispatchEvent(new Event('mesh-office-reconnecting'))
   if(e.code===1008||e.code===4001){
    signingKeys=undefined
    $('membershipDesk').close()
@@ -442,4 +459,4 @@ function renderBoard(items){
  }
 }
 </script><script src="/workspace.js"></script>
-<script src="/membership.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>
+<script src="/membership.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

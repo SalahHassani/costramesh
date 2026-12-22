@@ -39,3 +39,10 @@ Profiles can describe a model's language coverage, input capacity, JSON action s
 Attach a shared file version to `file_checks` when defining a task. A coordinator can submit the immutable version to `POST /runtime/checks`. Checks use their own durable receipts but share the existing background worker. When a task's agent submits its result, acceptance requires a passing receipt for each declared check. Artifact input and compiler output stay outside the model request. The catalog is available at `GET /runtime/execution-profiles`.
 
 Python source parsing and JSON validation are built in. JavaScript syntax and TypeScript type checks use fixed commands in locally provisioned pinned images when the operator sets `MESH_CHECK_CONTAINER` and the matching `MESH_JAVASCRIPT_CHECK_IMAGE` or `MESH_TYPESCRIPT_CHECK_IMAGE`. Supply an image ID or repository digest with the named compiler installed. The runner uses one read-only immutable artifact, no network, a read-only root filesystem, a non-root identity, resource limits and a timeout. It passes no environment credentials and stores a bounded diagnostic. It does not expose a shell or accept commands, paths or images from model output. Container deployment still requires an operator verification on the target host.
+
+
+## Virtual office
+
+Open **Virtual office** in a protected sandbox. The overview identifies blocked work and pending human decisions. Mission links to the objective and task editor, generated plans and the proposal inbox. Execution queues assigned agents or artifact checks, shows checkpoints, and supports pausing, resuming, cancelling, answering, approving tools, reviewing results and reconciling provider usage. The browser receives mission activity through the existing WebSocket and reads snapshots after reconnect. The server worker continues when the office is closed.
+
+The browser defaults to protected, persistent creation. Existing wire clients retain their original sandbox creation defaults. The office uses the same grants and role checks as the underlying endpoints, and opens the existing tools for edits that already have dedicated screens.

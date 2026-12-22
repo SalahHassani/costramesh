@@ -75,7 +75,7 @@
   async function agentRequest(path,method='GET',data){
    return (await api('/agents'+path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()
   }
-  const agents=await agentRequest('')
+  const [agents,tools]=await Promise.all([agentRequest(''),(await api('/runtime/tools')).json()])
   if(ticket!==generation)return
   function edit(profile){
    const form=element('section'),name=field('Agent name'),description=field('Description'),provider=field('Provider','select')
@@ -84,6 +84,25 @@
    const alternatives=field('Alternative models, higher to lower cost')
    const allowance=field('Agent token allowance');allowance.type='number';allowance.min='0'
    allowance.value=profile?.token_budget??30000
+   const output=field('Maximum tokens per model reply')
+   output.type='number';output.min='1';output.max='4096'
+   output.value=profile?.max_output_tokens??512
+   const toolSettings=element('fieldset')
+   toolSettings.append(element('legend','Runtime tools'))
+   const toolRows=tools.map(tool=>{
+    const allowed=element('input'),review=element('input')
+    allowed.type=review.type='checkbox'
+    allowed.checked=profile?.runtime_tools?.includes(tool.id)??true
+    review.checked=profile?.review_tools?.includes(tool.id)??false
+    review.disabled=!allowed.checked
+    allowed.onchange=()=>{
+     review.disabled=!allowed.checked
+     if(review.disabled)review.checked=false
+    }
+    const label=element('label',' '+tool.description),gate=element('label',' Require approval')
+    label.prepend(allowed);gate.prepend(review);toolSettings.append(label,gate)
+    return {id:tool.id,allowed,review}
+   })
    alternatives.value=profile?.alternative_models?.join(', ')||''
    const permissions=element('fieldset')
    permissions.append(element('legend','Agent permissions'))
@@ -100,13 +119,17 @@
    instructions.value=profile?.instructions||'';rules.value=profile?.rules||''
    capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
    shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
-   form.append(name,description,provider,model,alternatives,allowance,instructions,rules,capabilities,languages,label,permissions,action(profile?'Save profile':'Register agent',async()=>{
+   form.append(name,description,provider,model,alternatives,allowance,output,instructions,rules,capabilities,languages,label,permissions,toolSettings,action(profile?'Save profile':'Register agent',async()=>{
     await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
      name:name.value,description:description.value,provider:provider.value,model:model.value,
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
      languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
      permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),token_budget:allowance.valueAsNumber,
-     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens,model_languages:profile.model_languages||{},model_specs:profile.model_specs||{},runtime_tools:profile.runtime_tools||["count_words","inspect_json","compare_text"],review_tools:profile.review_tools||[]}:{})
+     max_output_tokens:output.valueAsNumber,
+     runtime_tools:toolRows.filter(tool=>tool.allowed.checked).map(tool=>tool.id),
+     review_tools:toolRows.filter(tool=>tool.review.checked).map(tool=>tool.id),
+     ...(profile?{revision:profile.revision,model_languages:profile.model_languages||{},
+      model_specs:Object.fromEntries(Object.entries(profile.model_specs||{}).filter(([id])=>[model.value,...split(alternatives.value)].includes(id)))}:{})
     })
     await refresh()
    }))

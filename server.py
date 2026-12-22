@@ -375,6 +375,16 @@ app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
 
 
+@app.get("/office.js")
+def office_script():
+    return FileResponse("office.js", media_type="text/javascript")
+
+
+@app.get("/office.css")
+def office_styles():
+    return FileResponse("office.css", media_type="text/css")
+
+
 @app.get("/mission_workspace.js")
 def mission_workspace_script():
     return FileResponse("mission_workspace.js", media_type="text/javascript")

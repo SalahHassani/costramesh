@@ -12,6 +12,8 @@ with sync_playwright() as pw:
         page.set_default_timeout(5000)
         page.goto(url)
         page.fill("#who", name)
+    a.select_option("#security", "open")
+    b.select_option("#security", "open")
     a.click("#create")
     a.wait_for_selector("#send:enabled")
     a.click("#copy")
