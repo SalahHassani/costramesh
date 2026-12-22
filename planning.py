@@ -293,6 +293,24 @@ def start_work(db, room, actor, task):
     }
 
 
+def events_after(db, room, after):
+    return [
+        {
+            "cursor": cursor,
+            "task": task,
+            "actor": actor,
+            "kind": kind,
+            "payload": payload,
+            "created": time,
+        }
+        for cursor, task, actor, kind, payload, time in db.execute(
+            """select cursor,task,actor,kind,payload,created from work_events
+            where room=%s and cursor>%s order by cursor limit 100""",
+            (room, after),
+        )
+    ]
+
+
 def routes(access):
     router = APIRouter(prefix="/plan")
 
@@ -449,20 +467,6 @@ def routes(access):
     ):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
-            return [
-                {
-                    "cursor": cursor,
-                    "task": task,
-                    "actor": actor,
-                    "kind": kind,
-                    "payload": payload,
-                    "created": time,
-                }
-                for cursor, task, actor, kind, payload, time in db.execute(
-                    """select cursor,task,actor,kind,payload,created from work_events
-                    where room=%s and cursor>%s order by cursor limit 100""",
-                    (room, after),
-                )
-            ]
+            return events_after(db, room, after)
 
     return router

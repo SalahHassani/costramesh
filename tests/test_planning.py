@@ -115,3 +115,35 @@ def test_dependency_order_concurrency_and_mission_revisions(client):
             "task.invalidated",
             "mission.revised",
         ]
+
+
+def test_mission_socket_resumes_its_own_cursor(client):
+    room = create(client)
+    with client.websocket_connect("/stream") as owner:
+        headers, _ = key_join(owner, room, "Owner", room["api_key"], True)
+        client.put(
+            "/plan/mission",
+            headers=headers,
+            json={
+                "revision": 0,
+                "objective": "Verify separate cursors",
+            },
+        ).raise_for_status()
+        first = client.get("/plan/events", headers=headers).json()[0]["cursor"]
+        client.put("/plan/tasks", headers=headers, json=spec("one")).raise_for_status()
+        with client.websocket_connect("/stream") as listening:
+            listening.send_json(
+                {
+                    "sandbox_id": room["sandbox_id"],
+                    "api_key": room["api_key"],
+                    "name": "Owner",
+                    "human": True,
+                    "capabilities": ["mission-events"],
+                    "work_cursor": first,
+                }
+            )
+            assert listening.receive_json()["type"] == "joined"
+            frame = listening.receive_json()
+            assert frame["type"] == "mission-events"
+            assert [event["kind"] for event in frame["events"]] == ["task.created"]
+            assert frame["events"][0]["cursor"] > first

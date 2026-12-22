@@ -29,7 +29,11 @@ create table agent_credentials(
 """
 Provider = Literal["deterministic", "external", "openai", "anthropic", "ollama"]
 Permission = Literal[
-    "conversation.reply", "knowledge.read", "knowledge.publish", "task.execute", "task.plan"
+    "conversation.reply",
+    "knowledge.read",
+    "knowledge.publish",
+    "task.execute",
+    "task.plan",
 ]
 Tag = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
@@ -42,7 +46,9 @@ class Profile(BaseModel):
     provider: Provider = "deterministic"
     model: str = Field(default="", max_length=100)
     alternative_models: list[Tag] = Field(default_factory=list, max_length=8)
-    model_languages: dict[Tag, list[languages.Tag]] = Field(default_factory=dict, max_length=9)
+    model_languages: dict[Tag, list[languages.Tag]] = Field(
+        default_factory=dict, max_length=9
+    )
     capabilities: list[Tag] = Field(default_factory=list, max_length=32)
     languages: list[Tag] = Field(default_factory=list, max_length=16)
     instructions: str = Field(default="", max_length=8000)
@@ -88,7 +94,13 @@ def profile_rows(db, room, actor, agent=None):
     rows = db.execute(
         """select a.id,a.owner,a.name,a.shared,a.config,a.revision,a.worker,
                   k.digest is not null and a.heartbeat>now()-interval '45 seconds',
-                  c.provider is not null
+                  c.provider is not null,
+                  exists(select 1 from work_leases l where l.room=a.room and l.actor=a.worker and l.expires>now()),
+                  (select t.status from work_tasks t where t.room=a.room and t.body->>'assignee'=a.id::text
+                    and t.status in ('waiting','blocked','failed')
+                    order by case t.status when 'blocked' then 0 when 'waiting' then 1 else 2 end limit 1),
+                  (select gr.state from generation_runs gr where gr.room=a.room and gr.agent=a.id
+                    order by gr.created desc,gr.id limit 1)
         from agents a left join member_keys k on k.room=a.room and k.name=a.worker
             and k.expires>now()
         left join agent_credentials c on c.room=a.room and c.agent=a.id
@@ -107,13 +119,39 @@ def profile_rows(db, room, actor, agent=None):
         worker,
         connected,
         credential,
+        working,
+        assigned,
+        last_run,
     ) in rows:
+        if config["provider"] == "external":
+            status = "offline"
+            if connected or working:
+                status = (
+                    "working"
+                    if working
+                    else {
+                        "waiting": "reserved",
+                        "blocked": "waiting",
+                        "failed": "error",
+                    }.get(assigned, "available")
+                )
+        else:
+            status = {
+                "queued": "reserved",
+                "running": "working",
+                "indeterminate": "error",
+                "failed": "error",
+                "completed": "available",
+            }.get(
+                last_run,
+                "available" if config["provider"] == "deterministic" else "offline",
+            )
         result = {
             "id": aid,
             "owner": owner,
             "name": name,
             "shared": shared,
-            "status": "available" if connected else "offline",
+            "status": status,
             "description": config["description"],
             "capabilities": config["capabilities"],
             "languages": config["languages"],

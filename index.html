@@ -77,7 +77,7 @@
 </form>
 </section>
 <section id="room" hidden>
-<div class="row roomNav"><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
+<div class="row roomNav"><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
 <div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
 <div id="roomError" role="alert" onclick="this.textContent=''"></div>
@@ -152,6 +152,12 @@
 <dialog id="studio" aria-labelledby="studioTitle">
 <div class="row"><h2 id="studioTitle">Team tools</h2><button id="exitStudio">Close</button></div>
 <nav id="studioNav"></nav><div role="alert" id="studioError"></div><section id="studioPanel"></section></dialog>
+<dialog id="missionWorkspace" aria-labelledby="missionWorkspaceTitle">
+<div class="row"><h2 id="missionWorkspaceTitle">Mission plan</h2><button id="closeMissionWorkspace">Close</button></div>
+<nav id="missionWorkspaceNav" aria-label="Mission sections"></nav>
+<p id="missionWorkspaceError" role="alert"></p>
+<section id="missionWorkspaceBody"></section>
+</dialog>
 <dialog id="membershipDesk" aria-labelledby="membershipTitle">
 <div class="row"><h2 id="membershipTitle">Membership requests</h2><button id="reloadMembership">Refresh</button><button id="exitMembership">Close</button></div>
 <div id="membershipInvite" hidden>
@@ -194,6 +200,7 @@ $('brand').src=$('mark').href
 let signingKeys,signingScope,memberKey,issuedKey,protectedRoom=false,canWrite=true
 let id,owner,socket,cursor=0,nameTag,attempt=0
 let invitationCode, pendingApplication, persistentRoom=false
+let missionCursor=0,manageMission=false
 const pending=new Map()
 async function request(path,data){
  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})
@@ -248,7 +255,7 @@ function connect(){
   try{
    if(memberKey&&!signingKeys)signingKeys=await crypto.subtle.generateKey("Ed25519",false,["sign","verify"])
    const signer=memberKey?base64(await crypto.subtle.exportKey("raw",signingKeys.publicKey)):undefined
-   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,capabilities:["tasks"]}))
+   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,work_cursor:missionCursor,capabilities:["tasks","mission-events"]}))
   }catch{ s.close(4001) }
  }
  s.onmessage=e=>{
@@ -263,6 +270,8 @@ function connect(){
    if(persistentRoom&&$('rememberAccess').checked)rememberRoom()
    canWrite=!protectedRoom||m.role!=='observer'
    const canPlan=!protectedRoom||m.role==='coordinator'
+   manageMission=protectedRoom&&m.powers.includes('mission.manage')
+   $('openMissionWorkspace').hidden=!protectedRoom
    $('status').textContent=(protectedRoom?'Protected · '+m.role+' · ':'Live · ')+nameTag
    if(!cursor){
     const hint=document.createElement('p')
@@ -285,6 +294,11 @@ function connect(){
    authorization=m.authorization;refresh().catch(report)
    pending.forEach(p=>s.send(p));return
   }
+  if(m.type==='mission-events'){
+   missionCursor=m.events.at(-1).cursor
+   window.dispatchEvent(new CustomEvent('mesh-mission-events',{detail:m.events}))
+   return
+  }
   if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);return}
   if(m.type==='error'){pending.delete(m.key);$('roomError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
@@ -303,17 +317,19 @@ function connect(){
   $('studio').close()
   $('codeDesk').close()
   $('desk').close()
+  $('missionWorkspace').close()
   authorization=''
   if(e.code===1008||e.code===4001){
    signingKeys=undefined
    $('membershipDesk').close()
    forgetActiveRoom()
+   window.dispatchEvent(new Event('mesh-room-ended'))
    $('keys').close();memberKey=owner=issuedKey=invitationCode=undefined
    resetWorkspace()
    $('status').textContent='Disconnected'
    $('notice').textContent=e.code===4001?'Use a browser supporting Ed25519 on localhost or HTTPS.':'Access unavailable. Check the room ID, name and key or contact the owner.'
    $('editor').close();$('board').replaceChildren();$('title').value='';$('taskError').textContent=''
-   $('room').hidden=true;$('home').hidden=false;cursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
+   $('room').hidden=true;$('home').hidden=false;cursor=missionCursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
   }else setTimeout(connect,Math.min(10000,500*2**attempt++))
  }
 }
@@ -426,4 +442,4 @@ function renderBoard(items){
  }
 }
 </script><script src="/workspace.js"></script>
-<script src="/membership.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>
+<script src="/membership.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

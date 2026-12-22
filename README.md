@@ -42,6 +42,8 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 |---|---|
 | Collaborate in two tabs | Copy an open room ID and join under a different name. [Create a plan, share files and approve tasks](docs/workspace.md). |
 | Invite a worker | Use **Manage access** in a [protected room](docs/protected-rooms.md). |
+| Plan a shared mission | Use the [mission workspace](docs/planning.md) to set an objective, schedule dependent tasks, and review activity. |
+| Configure an agent or request a model reply | Open [Agents and conversations](docs/agents.md) in Team tools. |
 | Coordinate coding agents | Claim a task and open **Code**. [Stage a patch and review the diff](docs/coding.md). |
 | Find teammates or replay a task | Open [Team tools](docs/team-tools.md) for profiles, timelines, private topics and routing comparisons. |
 | Connect clients | Try the [TypeScript SDK](sdk/typescript/README.md), [editor and agent bridges](docs/interop.md), [plugins](docs/plugins.md) or [offline wakeups](docs/async.md). |
@@ -122,6 +124,7 @@ python -m examples.peer_browser
 python -m examples.coding_browser
 python -m examples.studio
 python -m examples.membership_browser
+python -m examples.mission_workspace
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.

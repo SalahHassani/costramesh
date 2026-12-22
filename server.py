@@ -17,8 +17,9 @@ from fastapi import (
     WebSocket,
     WebSocketDisconnect,
 )
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, SecretStr, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
 
 import access_control as acl
 import agent_registry
@@ -81,6 +82,8 @@ class Join(BaseModel):
     sandbox_id: str = Field(max_length=100)
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     cursor: int = Field(default=0, ge=0, lt=2**63)
+    work_cursor: int = Field(default=0, ge=0, lt=2**63)
+    _work_events: list[dict] = PrivateAttr(default_factory=list)
     capabilities: list[str] = []
     human: bool = False
     role: Literal["coordinator", "worker", "observer"] = "worker"
@@ -339,6 +342,11 @@ app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
+
+
+@app.get("/mission_workspace.js")
+def mission_workspace_script():
+    return FileResponse("mission_workspace.js", media_type="text/javascript")
 
 
 @app.get("/membership.js")
@@ -692,6 +700,8 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
                 raise PermissionError
             if version != previous:
                 board = visible_tasks(db, room, j.name)
+        if security == "key" and "mission-events" in j.capabilities and policy.check(actor, "read", room):
+            j._work_events = planning.events_after(db, room, j.work_cursor)
         return (
             response,
             version,
@@ -755,8 +765,14 @@ async def stream(ws: WebSocket):
                 for message in rows:
                     await ws.send_json(message)
                     cursor = message["cursor"]
+                if j._work_events:
+                    await ws.send_json({
+                        "type": "mission-events",
+                        "events": jsonable_encoder(j._work_events),
+                    })
+                    j.work_cursor = j._work_events[-1]["cursor"]
                 post = None
-                if len(rows) == 100:
+                if len(rows) == 100 or len(j._work_events) == 100:
                     continue
                 # Keep the read alive across poll boundaries. Cancelling receive_json
                 # at the same instant a command arrives can discard that command.

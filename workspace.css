@@ -205,3 +205,13 @@ button.tag{border:0;cursor:pointer}
  #entry label{margin-top:10px}
  .divider{margin:14px 0 10px}
 }
+
+#missionWorkspace{width:min(720px,calc(100vw - 32px))}
+#missionWorkspaceNav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#missionWorkspaceNav button[aria-pressed=true]{background:#e5edfc;border-color:#739be7}
+#missionWorkspaceBody article{border-bottom:1px solid #dfe7f3;padding:12px 0}
+#missionWorkspaceBody small{display:block;color:#465a76}
+#missionWorkspaceBody p,#missionWorkspaceBody small{overflow-wrap:anywhere;white-space:pre-wrap}
+#missionWorkspaceBody textarea,#missionWorkspaceBody select{display:block;width:100%;margin-top:5px}
+#missionWorkspaceBody dl{display:grid;grid-template-columns:1fr auto;gap:6px 16px}
+#missionWorkspaceBody dd{margin:0;text-align:right}

@@ -27,3 +27,9 @@ Model reply submission returns a queued receipt. Poll the conversation runs endp
 External workers can extend a live task lease through `POST /plan/tasks/{key}/heartbeat?lease=<token>`. The background worker reaps expired leases even without new claims. External task integrations must treat a lease as a fence for writes and use their own idempotency mechanisms for effects outside CostraMesh.
 
 A human coordinator can schedule an installed integer WebAssembly tool with `POST /plan/tasks/{key}/wasm` and an argument. The worker starts it only once dependencies are satisfied and pins the module bytes to the submitted tool. The existing Wasmtime limits apply to input size, fuel, memory and instances. The module gets no host imports, filesystem or network, and returns a signed integer as the task result. This execution profile covers small pure functions; repository builds and shell processes remain outside it. Schema revision 10 adds the durable execution queue.
+
+## Mission workspace
+
+In a protected sandbox, open **Mission plan** to create the objective, add dependency-aware tasks, claim work, review proposals and answer clarification requests. The **Activity** tab replays the mission event stream. **Usage** shows the local token ceiling and outstanding reservations. Overview links return to files, participants, Team tools and membership settings.
+
+The browser opts in to `mission-events` on the existing WebSocket, with a separate `work_cursor` for reconnect. The main chat and legacy task cursors are unchanged. The Agents tab refreshes availability while open. Working, reserved, waiting and error reflect the current lease, queue or most recent execution, while an external agent with no recent heartbeat shows as offline.

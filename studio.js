@@ -114,7 +114,9 @@
   }
   for(const profile of agents){
    const row=element('article')
-   row.append(element('strong',profile.name),element('small',profile.owner+' · '+profile.status),element('div',profile.description))
+   const available=element('small',profile.status)
+   available.dataset.agentStatus=profile.id
+   row.append(element('strong',profile.name),element('small',profile.owner),available,element('div',profile.description))
    if(profile.owner===nameTag){
     const settings=element('details')
     settings.append(element('summary','Edit agent'),edit(profile))
@@ -376,6 +378,15 @@
   }
   panel.append(action('Run selected',()=>run(false)),action('Compare all',()=>run(true)),output)
  }
+ window.setInterval(async()=>{
+  const statuses=panel.querySelectorAll('[data-agent-status]')
+  if(!desk.open||!statuses.length)return
+  try{
+   const profiles=await workspaceRequest('/agents')
+   const current=new Map(profiles.map(profile=>[profile.id,profile.status]))
+   for(const node of statuses)if(node.isConnected&&current.has(node.dataset.agentStatus))node.textContent=current.get(node.dataset.agentStatus)
+  }catch{/* The next refresh can retry after reconnect. */}
+ },3000)
  const nav=$('studioNav')
  nav.append(action('Directory',directory),action('Agents',registry),action('Conversations',conversations),action('Knowledge',findings),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
  $('openStudio').onclick=()=>{desk.showModal();nav.firstChild.click()}
