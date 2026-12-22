@@ -73,6 +73,7 @@ class Start(BaseModel):
     task: planning.TaskKey
     allow_provider: bool = False
     tools: set[agent_actions.ToolName] = Field(default_factory=set)
+    connected_tools: set[str] = Field(default_factory=set, max_length=24)
     publish_findings: bool = False
     max_steps: int = Field(default=6, ge=2, le=12)
     instructions: str = Field(default="", max_length=2000)
@@ -135,6 +136,10 @@ def transition(db, room, run, next_state, **changes):
         from teamwork import leave_waiting
 
         leave_waiting(db, room, run)
+    if run["state"] == "waiting_for_tool":
+        from tool_runtime import close
+
+        close(db, room, run)
     checkpoint = {**run["checkpoint"], **changes}
     db.execute(
         """update agent_runs set state=%s,checkpoint=%s,version=version+1,
@@ -266,7 +271,9 @@ def create(db, room, actor, body):
         "select id,settings from agent_runs where room=%s and actor=%s and nonce=%s",
         (room, actor, body.key),
     ).fetchone()
-    settings = body.model_dump(mode="json", exclude={"key", "task", "tools"})
+    settings = body.model_dump(mode="json", exclude={"key", "task", "tools", "connected_tools"})
+    if body.connected_tools:
+        settings["connected_tools"] = sorted(body.connected_tools)
     settings["tools"] = sorted(body.tools)
     if previous:
         run = load(db, room, previous[0])
@@ -296,6 +303,11 @@ def create(db, room, actor, body):
         )
     if not tool_catalog.approved(config, body.tools):
         raise HTTPException(403, "The run requests a tool outside the agent profile.")
+    if body.connected_tools:
+        from tool_runtime import granted
+
+        if not body.connected_tools <= granted(db, room, agent).keys():
+            raise HTTPException(403, "Grant the connected tools to this agent first.")
     if config["provider"] != "deterministic" and not body.allow_provider:
         raise HTTPException(403, "Explicitly authorize the configured model service.")
     if config["provider"] in ("openai", "anthropic") and not identity[6]:
@@ -347,6 +359,10 @@ def control(db, room, rid, actor, body, policy):
         if not authorized(db, room, run, policy):
             raise HTTPException(409, "Run authorization changed.")
         pending = run["checkpoint"]["pending_tool"]
+        if "execution" in pending:
+            from tool_runtime import decide
+
+            decide(db, room, pending["execution"], actor, action == "approve_tool")
         if action == "approve_tool":
             checkpoint = {**run["checkpoint"], "tool_approved": True}
             db.execute(

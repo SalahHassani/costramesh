@@ -20,6 +20,7 @@ import model_router
 import planning
 import teamwork
 import tool_catalog
+import tool_runtime
 import usage
 from agent_registry import provider_secret
 from context_builder import Context
@@ -97,6 +98,7 @@ def build_context(db, room, run, task, config):
                     settings["publish_findings"],
                     config["permissions"],
                     review is not None,
+                    tool_runtime.describe(tool_runtime.offered(db, room, run)),
                 ),
                 config["instructions"],
                 config["rules"],
@@ -313,7 +315,8 @@ def claim(store, policy):
         candidate = db.execute(
             """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
             join work_tasks t on t.room=a.room and t.key=a.task
-            where (a.state='waiting_for_tool' and (
+            where (a.state='waiting_for_tool'
+                and not coalesce(a.checkpoint->'pending_tool' ? 'execution',false) and (
                 not coalesce((a.checkpoint->>'tool_review')::boolean,false)
                 or coalesce((a.checkpoint->>'tool_approved')::boolean,false))) or
               (a.state='running' and a.deadline<=clock_timestamp()) or
@@ -466,6 +469,10 @@ def ask_review(db, room, run, principal, action):
     return {"kind": "review_requested", "id": str(rid), "task": key}
 
 
+def call_tool(db, room, run, _principal, action):
+    tool_runtime.propose(db, room, run, action)
+
+
 def problem(error):
     """Describe a rejected request without repeating the model's input."""
     if isinstance(error, HTTPException):
@@ -517,6 +524,11 @@ def apply_action(db, room, run, principal, policy, output, refs):
                 run=str(run["id"]),
                 tool=action.tool,
             )
+        return
+    if isinstance(action, actions.CallTool):
+        if not policy.check(principal[:4], "tool.invoke", room):
+            raise ValueError("Tools are not allowed for this run.")
+        cooperate(db, room, run, principal, action, call_tool)
         return
     if isinstance(action, actions.Question):
         db.execute(

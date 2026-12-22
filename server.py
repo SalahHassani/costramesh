@@ -54,6 +54,7 @@ import studio
 import task_stream
 import tasks
 import teamwork
+import tool_runtime
 import usage
 import vault
 import wake
@@ -375,6 +376,7 @@ app.include_router(agent_registry.routes(access))
 app.include_router(agent_runs.routes(access, policy))
 app.include_router(agent_messages.routes(access))
 app.include_router(teamwork.routes(access))
+app.include_router(tool_runtime.routes(access))
 app.include_router(orchestration.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))

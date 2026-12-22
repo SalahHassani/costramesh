@@ -14,11 +14,12 @@ import membership
 import orchestration
 import planning
 import teamwork
+import tool_runtime
 import usage
 import worker_runtime
 import worker_status
 
-VERSION = 17
+VERSION = 18
 
 
 def begin(db):
@@ -90,6 +91,9 @@ def migrate(db, previous):
     if previous < 17:
         db.execute(teamwork.SCHEMA)
         db.execute("update mesh_schema set revision=17")
+    if previous < 18:
+        db.execute(tool_runtime.SCHEMA)
+        db.execute("update mesh_schema set revision=18")
 
 
 def rollback_indexes(db):

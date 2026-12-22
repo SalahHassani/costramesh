@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### M33 · Tool runtime (preview)
+
+- Added a tool registry with explicit enabling, per-agent grants and per-run selection. Discovery never grants execution.
+- Added approvals bound to the exact request, durable execution receipts, file tools, allowlisted page retrieval and an MCP client for operator-configured servers. Schema revision 18.
+
 ### M32 · Agent communication and delegation (preview)
 
 - Added addressed agent and coordinator messages in one mission channel, delivered between model steps. Sending a message never starts a run.

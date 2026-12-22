@@ -385,6 +385,8 @@ def test_revision_15_upgrade_keeps_conversations(desk):
             """drop table message_recipients,message_envelopes,agent_reviews,delegated_tasks,
               agent_delegations cascade;
             alter table work_questions drop column agent,drop column run,drop column details;
+            drop table if exists registered_tools,tool_grants,tool_executions,workspace_reviews,
+              workspace_receipts,workspace_changes,workspaces cascade;
             alter table conversations drop column purpose;
             update mesh_schema set revision=15"""
         )

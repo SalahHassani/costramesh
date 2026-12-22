@@ -106,6 +106,9 @@ RUNTIME_TABLES = (
     "agent_delegations",
     "delegated_tasks",
     "agent_reviews",
+    "registered_tools",
+    "tool_grants",
+    "tool_executions",
 )
 
 

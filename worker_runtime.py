@@ -18,6 +18,7 @@ import isolated_tools
 import knowledge_index
 import orchestration
 import planning
+import tool_runtime
 import worker_status
 from agent_registry import provider_secret
 
@@ -231,6 +232,7 @@ def step(store, policy, start):
     queues = (
         lambda: dispatch_reply(store, policy),
         lambda: agent_runtime.dispatch(store, policy),
+        lambda: tool_runtime.dispatch(store, policy),
         lambda: artifact_checks.dispatch(store, policy),
         lambda: isolated_tools.dispatch(store, policy),
         lambda: knowledge_index.consolidate(store),
