@@ -50,6 +50,7 @@ def main():
         nav.get_by_role("button", name="Mission", exact=True).click()
         expect(office.get_by_text("Depends on prepare", exact=True)).to_be_visible()
         office.get_by_role("button", name="Run assigned agent").click()
+        expect(office.get_by_text("active worker processes", exact=False)).to_be_visible()
         office.get_by_role("button", name="Start agent run").click()
         expect(office.get_by_text("Queued", exact=True)).to_be_visible()
         page.once("dialog", lambda dialog: dialog.accept())

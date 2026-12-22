@@ -1,0 +1,49 @@
+# Worker deployment and trusted remote access
+
+CostraMesh runs locally with one FastAPI process and embedded PostgreSQL. That process normally starts two worker lanes. Browser sessions are process-local. Model, artifact and mission work persists in PostgreSQL and can run through separate worker processes.
+
+## Separate API and worker
+
+Give the API and worker processes the same dedicated `DATABASE_URL`. Configure `MESH_VAULT_KEY` through the operator's secret store if agents use provider credentials. Keep the key and database configuration out of command history and Git.
+
+In the API service environment set `MESH_EMBEDDED_WORKER=0`, then start it from the checkout.
+
+```sh
+python -m uvicorn server:app --host 127.0.0.1 --port 8787 --ws-max-size 65536
+```
+
+In each worker service environment use the same database and vault key.
+
+```sh
+python -m worker_service --concurrency 2 --startup-timeout 60
+```
+
+The API applies the schema migrations. Workers wait for the matching revision and never apply migrations. One to eight lanes are available per process. Workers claim jobs through PostgreSQL leases. The API can stop while an independent worker drains already authorized work. A worker heartbeat expires after 20 seconds, and normal shutdown releases the heartbeat after current work drains. Interrupted hosted model calls remain indeterminate until an operator reconciles usage.
+
+`GET /ready` checks the API's schema and storage. `GET /worker-ready` checks for a recent worker heartbeat. An authenticated `GET /runtime/health` includes the shared lane count and queued or indeterminate jobs in that caller's sandbox. A heartbeat measures worker liveness. Use job receipts to check results or timeouts.
+
+For the local Compose demo, the default command keeps the embedded worker. To exercise the separate worker profile use the following command.
+
+```sh
+MESH_EMBEDDED_WORKER=0 docker compose --profile split-worker up --build
+```
+
+The Compose password is a local demo value. It does not publish PostgreSQL. The worker profile uses the same vault key setting as the API service.
+
+## Trusted remote access
+
+Keep PostgreSQL and the application listener private. For a trusted second machine, forward the server's loopback port and open the forwarded address locally.
+
+```sh
+ssh -N -L 8787:127.0.0.1:8787 operator@trusted-host
+```
+
+For HTTPS deployment, put a reverse proxy in front of the loopback API, preserve the public Host header, and forward WebSocket upgrades. Set `MESH_BROWSER_ORIGINS` to an exact comma-separated list such as `https://workspace.example`. Allow forwarded headers only from the actual proxy address in Uvicorn. Configure the proxy's request body and connection limits for your deployment. [Uvicorn settings](https://uvicorn.dev/settings/)
+
+With no origin list configured, browser WebSocket requests must match the request scheme, host and port. Native clients can omit the Origin header and still use the protected room handshake. Browser origin checks supplement the existing credential, room and policy checks. A process accepts up to 256 concurrent sockets and up to 48 per peer. The documented launch also bounds WebSocket messages to 64 KiB. [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
+
+## Restore and rollout
+
+Stop writers and workers before upgrading or restoring. Keep the database dump and vault key separate. New archives inventory the durable planner, knowledge-review, agent-runtime and artifact-check tables alongside earlier data. Restore clears heartbeat records and stops jobs that may have already been dispatched by the source installation. Compare current revocations with the source installation before reconnecting clients. Start the API first and then verify the workers. [Release and recovery instructions](release.md)
+
+Independent worker execution was exercised against a local PostgreSQL instance. Running across physical hosts, validating a public TLS deployment and reviewing a hostile repository execution environment remain release gates. The artifact checker supports fixed verification commands only.

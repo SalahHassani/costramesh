@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M25–M31 · Autonomous workplace preview
+
+- Connected agent task execution to durable leases, model routing, shared evidence and human decisions.
+- Added model-generated proposals, parallel team dispatch, versioned knowledge review and bounded artifact checks.
+- Added a protected virtual office, independently runnable workers, health endpoints, and browser-origin and socket admission controls.
+
 ### Documentation and security
 
 - Indexed the documentation from the README and removed redundant handoff files.

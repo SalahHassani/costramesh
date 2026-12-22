@@ -2,7 +2,7 @@ import asyncio
 import os
 import re
 import secrets
-from contextlib import asynccontextmanager, contextmanager, suppress
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from queue import Empty, Full, LifoQueue
 from typing import Literal
@@ -55,7 +55,9 @@ import tasks
 import usage
 import vault
 import wake
+import websocket_access
 import worker_runtime
+import worker_status
 
 POWERS = [
     "message",
@@ -218,6 +220,12 @@ async def sweep():
 @asynccontextmanager
 async def lifespan(app):
     url = os.getenv("DATABASE_URL")
+    embedded_worker = os.getenv("MESH_EMBEDDED_WORKER", "1")
+    if embedded_worker not in ("0", "1"):
+        raise ValueError("MESH_EMBEDDED_WORKER must be 0 or 1.")
+    if not url and embedded_worker == "0":
+        raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
+    websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
         import pgserver
 
@@ -231,18 +239,22 @@ async def lifespan(app):
         task = asyncio.create_task(sweep())
         sender = asyncio.create_task(wake.run(store, policy))
         worker_stop = asyncio.Event()
-        worker = asyncio.create_task(worker_runtime.run(store, policy, worker_stop))
+        worker = (
+            asyncio.create_task(worker_runtime.run(store, policy, worker_stop))
+            if embedded_worker == "1"
+            else None
+        )
         try:
             yield
         finally:
             worker_stop.set()
-            await worker
-            sender.cancel()
-            with suppress(asyncio.CancelledError):
-                await sender
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            try:
+                if worker:
+                    await worker
+            finally:
+                sender.cancel()
+                task.cancel()
+                await asyncio.gather(sender, task, return_exceptions=True)
     finally:
         store.close_idle()
         if not os.getenv("DATABASE_URL"):
@@ -361,6 +373,7 @@ app.include_router(agent_registry.routes(access))
 app.include_router(agent_runs.routes(access, policy))
 app.include_router(orchestration.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
+app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(knowledge_index.routes(access))
@@ -427,6 +440,17 @@ def readiness():
     except psycopg.Error:
         pass
     raise HTTPException(503, "Storage unavailable")
+
+
+@app.get("/worker-ready")
+def worker_ready():
+    try:
+        with store.read_transaction() as db:
+            if worker_status.capacity(db)["ready"]:
+                return {"ready": True}
+    except psycopg.Error:
+        pass
+    raise HTTPException(503, "No live background worker")
 
 
 @app.get("/peers.js")
@@ -752,8 +776,26 @@ def exchange(db, j, cursor, post=None, joining=False, previous=None):
         )
 
 
+socket_admission = websocket_access.Admission()
+
+
 @app.websocket("/stream")
 async def stream(ws: WebSocket):
+    origins = websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
+    if not websocket_access.allowed(ws, origins):
+        await ws.close(code=1008)
+        return
+    peer = ws.client.host if ws.client else "unknown"
+    if not socket_admission.acquire(peer):
+        await ws.close(code=1013)
+        return
+    try:
+        await serve_socket(ws)
+    finally:
+        socket_admission.release(peer)
+
+
+async def serve_socket(ws: WebSocket):
     await ws.accept()
     try:
         j = Join.model_validate(await asyncio.wait_for(ws.receive_json(), 10))

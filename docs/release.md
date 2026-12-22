@@ -2,7 +2,7 @@
 
 [Open the local report](http://127.0.0.1:8787/release) · [Install](../README.md) · [Mission guide](missions.md) · [Trust model](design/m3.md) · [Governance](../CONTRIBUTING.md)
 
-The local preview uses one application process on Linux with PostgreSQL schema revision 10. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
+The local preview uses one application process on Linux with PostgreSQL schema revision 15. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
 
 ## Storage decision
 
@@ -46,7 +46,7 @@ The second recovery drill used one synthetic 1 MiB pseudo-random file, one prote
 
 1. Stop writers and disconnect clients. Keep the previous application revision and dependency pins. Save a database backup and independently protect the vault root key if configured. Use a private operator directory outside the checkout.
 2. Run the new application with the same database configuration. Startup serializes schema work with a transaction advisory lock. The old unversioned schema becomes revision 1. Revision 2 adds room replay and owner mission indexes. Allow downtime for index creation. Newer revisions fail closed.
-3. Check `GET /ready` for HTTP 200 and schema 10. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
+3. Check `GET /ready` for HTTP 200 and schema 15. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
 4. For rollback, stop the new service. The additive indexes are compatible with M3. To remove them on the embedded profile, run `python -m recovery rollback-indexes .data/postgres` before restarting M3. Only revision 2 is accepted. Starting M4 again reapplies revision 2. For revision 3 and later, use a separately verified pre-upgrade backup before running an older server. For data corruption use a separately verified restore instead.
 
 The upgrade example exports only Python source from commit 9ab8ea5 into a temporary directory, creates a protected room through that version's API, then compares file and mission inventory after migration and repeated setup. Use a full clone. No published v0.4 tag is assumed.
@@ -76,3 +76,8 @@ Run the [README checks](../README.md#verify). The recovery drill is also availab
 The mission workspace uses schema revision 10. New embedded backups verify digests and row counts for the durable workspace before applying restore safety rules. Restores also accept the earlier format. Save the vault key separately. Restore retires invitations and pending applications, fences work leases and cancels queued tools. Queued or interrupted hosted replies are indeterminate after restore because the source installation may have dispatched them after the snapshot.
 
 The verification suite includes a provider-free three-agent mission with dependency ordering, language and technology matching, shared evidence retrieval, and a human review inbox. Mocked provider contracts cover routing and usage. The browser checks exercise two independent sessions and a mobile mission setup. The execution profile covers text replies and sandboxed integer tools. Public deployment, arbitrary repository execution, live quality and spending measurements, and second-host disaster recovery remain open release gates.
+
+
+## M31 worker and restore checks
+
+Use [worker deployment](deployment.md) to start the API and worker against the same database. Verify both readiness endpoints before accepting work. A restored environment starts with no worker liveness records and requires fresh heartbeats. Verify archived state, reconcile externally dispatched work and check [the acceptance coverage](verification.md) before widening deployment.

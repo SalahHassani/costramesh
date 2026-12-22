@@ -15,8 +15,22 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:local-demo@db/postgres
       MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
+      MESH_EMBEDDED_WORKER: ${MESH_EMBEDDED_WORKER:-1}
+      MESH_BROWSER_ORIGINS: ${MESH_BROWSER_ORIGINS:-}
     depends_on:
       db:
         condition: service_healthy
+  worker:
+    profiles: ["split-worker"]
+    build: .
+    command: [".venv/bin/python", "-m", "worker_service", "--startup-timeout", "90"]
+    environment:
+      DATABASE_URL: postgresql://postgres:local-demo@db/postgres
+      MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      app:
+        condition: service_started
 volumes:
   data:

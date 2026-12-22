@@ -289,7 +289,7 @@ def test_interrupted_hosted_step_is_fenced(tmp_path, monkeypatch):
             .raise_for_status()
             .json()["id"]
         )
-        from agent_runtime import ModelStep, claim
+        from agent_runtime import ModelStep, claim, finish
 
         step = claim(server.store, server.policy)
         assert isinstance(step, ModelStep)
@@ -308,6 +308,19 @@ def test_interrupted_hosted_step_is_fenced(tmp_path, monkeypatch):
         auth, _ = key_join(ws, room, "Owner", room["api_key"], True)
         run = wait_state(client, auth, rid, "indeterminate")
         assert run["steps"][0]["state"] == "indeterminate"
+        finish(
+            server.store,
+            server.policy,
+            step,
+            "completed",
+            '{"action":"submit","summary":"This late output must be ignored."}',
+            {"input_tokens": 10, "output_tokens": 2},
+        )
+        unchanged = (
+            client.get(f"/runtime/runs/{rid}", headers=auth).raise_for_status().json()
+        )
+        assert unchanged["steps"][0]["state"] == "indeterminate"
+        assert unchanged["state"] == "indeterminate"
         assert client.get("/usage", headers=auth).json()["reserved_tokens"] > 0
         client.post(
             f"/runtime/runs/{rid}/control",

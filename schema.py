@@ -14,8 +14,9 @@ import orchestration
 import planning
 import usage
 import worker_runtime
+import worker_status
 
-VERSION = 14
+VERSION = 15
 
 
 def begin(db):
@@ -78,6 +79,9 @@ def migrate(db, previous):
     if previous < 14:
         db.execute(artifact_checks.SCHEMA)
         db.execute("update mesh_schema set revision=14")
+    if previous < 15:
+        db.execute(worker_status.SCHEMA)
+        db.execute("update mesh_schema set revision=15")
 
 
 def rollback_indexes(db):

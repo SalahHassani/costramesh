@@ -425,6 +425,14 @@ def finish(store, policy, step, state, output, receipt):
             "select 1 from rooms where id=%s for update", (step.room,)
         ).fetchone():
             return
+        if not db.execute(
+            """select 1 from agent_runs a join work_leases l
+                 on l.room=a.room and l.task=a.task and l.token=a.work_token
+            where a.room=%s and a.id=%s and a.state='running' and a.fence=%s
+              and a.deadline>clock_timestamp() and l.expires>clock_timestamp()""",
+            (step.room, step.run, step.fence),
+        ).fetchone():
+            return
         charged = (
             receipt["input_tokens"] + receipt["output_tokens"]
             if "input_tokens" in receipt
@@ -432,15 +440,13 @@ def finish(store, policy, step, state, output, receipt):
         )
         changed = db.execute(
             """update agent_run_steps set state=%s,receipt=%s,charged=%s
-               where room=%s and run=%s and step=%s and state in ('running','indeterminate')
+               where room=%s and run=%s and step=%s and state='running'
                returning step""",
             (state, Jsonb(receipt), charged, step.room, step.run, step.number),
         ).fetchone()
         if not changed:
             return
         run = runs.load(db, step.room, step.run)
-        if run["state"] != "running" or run["fence"] != step.fence:
-            return
         principal = runs.authorized(db, step.room, run, policy)
         if run["directive"] == "cancel" or not principal:
             runs.set_task_state(db, step.room, run, "waiting")

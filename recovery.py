@@ -93,7 +93,15 @@ WORKSPACE_TABLES = (
     "room_usage_budgets",
     "wasm_jobs",
 )
-AGENT_TABLES = ("agent_runs", "agent_run_steps")
+RUNTIME_TABLES = (
+    "agent_runs",
+    "agent_run_steps",
+    "mission_planning_requests",
+    "knowledge_assessments",
+    "knowledge_vectors",
+    "knowledge_consolidation",
+    "artifact_checks",
+)
 
 
 def workspace_inventory(db, tables=WORKSPACE_TABLES):
@@ -139,12 +147,17 @@ def backup(url, directory):
             "select to_regclass('generation_jobs')"
         ).fetchone()
         if workspace_schema and workspace_schema[0]:
-            agent_schema = db.execute("select to_regclass('agent_runs')").fetchone()
-            expected["workspace"] = workspace_inventory(
-                db,
-                WORKSPACE_TABLES
-                + (AGENT_TABLES if agent_schema and agent_schema[0] else ()),
+            tables = WORKSPACE_TABLES + tuple(
+                table
+                for table in RUNTIME_TABLES
+                if (
+                    relation := db.execute(
+                        "select to_regclass(%s)", (table,)
+                    ).fetchone()
+                )
+                and relation[0]
             )
+            expected["workspace"] = workspace_inventory(db, tables)
         subprocess.run(
             [
                 BIN / "pg_dump",
@@ -193,8 +206,8 @@ def restore(directory, target):
             workspace = None
             if manifest["format"] == 2:
                 counts = manifest["inventory"]["workspace"]["tables"]
-                tables = WORKSPACE_TABLES + (
-                    AGENT_TABLES if "agent_runs" in counts else ()
+                tables = WORKSPACE_TABLES + tuple(
+                    table for table in RUNTIME_TABLES if table in counts
                 )
                 workspace = workspace_inventory(db, tables)
             schema.migrate(db, prior)
@@ -227,6 +240,7 @@ def restore(directory, target):
                 where state in ('queued','running')
             """)
             db.execute("delete from generation_jobs")
+            db.execute("delete from worker_heartbeats")
             db.execute("delete from wasm_jobs")
             db.execute("""
                 update artifact_checks set state='cancelled',fence=null,deadline=null

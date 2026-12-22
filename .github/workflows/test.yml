@@ -29,10 +29,14 @@ jobs:
           .venv/bin/python -m examples.upgrade
           .venv/bin/python -m examples.federation
           .venv/bin/python -m examples.wakeup
-      - run: |
-          trap 'docker compose logs app' ERR
-          docker compose up --build -d
-          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8787/ >/dev/null
+      - env:
+          MESH_EMBEDDED_WORKER: "0"
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.venv/browsers
+        run: |
+          trap 'docker compose --profile split-worker logs app worker' ERR
+          docker compose --profile split-worker up --build -d
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8787/ready
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8787/worker-ready
           .venv/bin/python -m examples.demo
           .venv/bin/python -m examples.tasks_demo
           .venv/bin/python -m examples.team
@@ -44,3 +48,6 @@ jobs:
           .venv/bin/python -m examples.trace
           .venv/bin/python -m efficiency
           node examples/conformance.mjs
+          .venv/bin/playwright install --with-deps chromium
+          .venv/bin/python -m examples.office_browser
+          .venv/bin/python -m examples.membership_browser

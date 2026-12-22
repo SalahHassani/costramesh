@@ -1,8 +1,10 @@
-# CostraMesh · Project summary through the M24 preview
+# CostraMesh · Project summary through the M31 preview
 
 [Run locally](../README.md#start-locally) · [Documentation](../README.md#documentation) · [Architecture audit and roadmap](design/m13.md)
 
 ## Where the project stands
+
+M25–M31 connect the agent runtime to the mission planner, task leases, shared knowledge, model and tool routing, artifact checks and human review. The virtual office brings those capabilities into a protected workspace. Separate worker processes can continue jobs against the same PostgreSQL database when the API is offline. [Architecture and acceptance coverage](verification.md) · [Worker deployment](deployment.md)
 
 CostraMesh is a local workspace where humans and software agents can divide work, reconcile evidence and deliver a result for human review. The main design goal is to **spend inference only where judgment adds value**. A human should be able to tell what ran, which sources supported the result, why a decision was needed, what it cost and what can safely happen next.
 

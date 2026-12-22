@@ -18,6 +18,7 @@ import isolated_tools
 import knowledge_index
 import orchestration
 import planning
+import worker_status
 from agent_registry import provider_secret
 
 SCHEMA = """
@@ -208,16 +209,10 @@ def reap_task_leases(store):
             planning.expire_leases(db, room[0])
 
 
-def step(store, policy):
-    reap_task_leases(store)
+def dispatch_reply(store, policy):
     job = claim(store, policy)
     if not job:
-        return (
-            isolated_tools.dispatch(store, policy)
-            or agent_runtime.dispatch(store, policy)
-            or artifact_checks.dispatch(store, policy)
-            or knowledge_index.consolidate(store)
-        )
+        return False
     started = monotonic()
     state, text, receipt = generation.run_model(
         job.route,
@@ -231,20 +226,42 @@ def step(store, policy):
     return True
 
 
-async def lane(store, policy, stop):
+def step(store, policy, start):
+    reap_task_leases(store)
+    queues = (
+        lambda: dispatch_reply(store, policy),
+        lambda: agent_runtime.dispatch(store, policy),
+        lambda: artifact_checks.dispatch(store, policy),
+        lambda: isolated_tools.dispatch(store, policy),
+        lambda: knowledge_index.consolidate(store),
+    )
+    offset = start % len(queues)
+    return any(run() for run in (*queues[offset:], *queues[:offset]))
+
+
+async def lane(store, policy, stop, start):
+    idle_delay = 0.25
     while not stop.is_set():
         try:
-            if await asyncio.to_thread(step, store, policy):
+            start += 1
+            if await asyncio.to_thread(step, store, policy, start):
+                idle_delay = 0.25
                 continue
         except psycopg.Error:
             LOG.warning("Background queue is temporarily unavailable.")
         try:
-            await asyncio.wait_for(stop.wait(), timeout=0.25)
+            await asyncio.wait_for(stop.wait(), timeout=idle_delay)
         except TimeoutError:
-            pass
+            idle_delay = min(idle_delay * 2, 1.0)
 
 
-async def run(store, policy, stop, concurrency=2):
-    async with asyncio.TaskGroup() as workers:
-        for _ in range(concurrency):
-            workers.create_task(lane(store, policy, stop))
+async def run(store, policy, stop, concurrency=2, worker_kind="embedded"):
+    heartbeat_stop = asyncio.Event()
+    async with asyncio.TaskGroup() as service:
+        service.create_task(worker_status.pulse(store, heartbeat_stop, worker_kind, concurrency))
+        try:
+            async with asyncio.TaskGroup() as workers:
+                for offset in range(concurrency):
+                    workers.create_task(lane(store, policy, stop, offset))
+        finally:
+            heartbeat_stop.set()

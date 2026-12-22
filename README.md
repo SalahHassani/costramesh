@@ -2,7 +2,7 @@
 
 CostraMesh is a local workspace where people and software agents plan missions, share evidence and review results. Protected sandboxes support persistent membership, private conversations, dependency-aware work and recoverable background execution.
 
-**Local preview · M0–M30** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
+**Local preview · M0–M31** · [Quick start](#start-locally) · [Documentation](#documentation) · [Verification](#verify)
 
 The default demos run without provider accounts. **Virtual office** brings mission progress, agents, conversations, files, execution, activity and usage into one workspace. **Mission plan** manages the shared objective and task graph. **Mission desk** runs the evidence-based notice example.
 
@@ -14,7 +14,7 @@ Use Linux x86-64 and Python 3.12 as a regular user. Install Git for code staging
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m uvicorn server:app --host 127.0.0.1 --port 8787
+python -m uvicorn server:app --host 127.0.0.1 --port 8787 --ws-max-size 65536
 ```
 
 Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. The browser defaults to a persistent protected sandbox. Clear **Keep this sandbox until I close it** for a seven-day protected preview, or choose **Open** for a disposable room.
@@ -24,7 +24,7 @@ Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. The browser 
 | **Open** | A quick two-tab demo | Anyone with the room ID can read the history and reuse a name. Use synthetic data. |
 | **Protected** | Missions, role-based access, code review and Team tools | Save your credentials in **Manage access**. Persistent rooms also support [membership requests](docs/membership.md). |
 
-Keep the preview on loopback and use synthetic data in both modes. Run one server process because active sessions are held in memory. For a trusted second machine, use an SSH tunnel to forward port 8787 to the host’s loopback interface.
+Keep the preview on loopback and use synthetic data in both modes. Run one API process because active sessions are held in memory. PostgreSQL workers can run separately. For a trusted second machine, use an SSH tunnel to forward port 8787 to the host’s loopback interface.
 
 PostgreSQL starts under `.data/postgres`. Set `DATABASE_URL` to use a dedicated database instead. For a separate local Compose setup, run `docker compose up --build` with Docker Compose v2. The bundled database password is for demos only. See [storage, recovery and release limits](docs/release.md).
 
@@ -43,8 +43,8 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 | Sandboxes and access | [Workspace](docs/workspace.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
 | Missions and collaboration | [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
 | Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |
-| Security and operations | [Security boundaries and reporting](docs/security.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) |
-| Architecture | [Project status](docs/project-summary.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) |
+| Security and operations | [Security boundaries and reporting](docs/security.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) · [Worker deployment and remote access](docs/deployment.md) |
+| Architecture | [Project status](docs/project-summary.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) · [M25–M31 architecture and acceptance coverage](docs/verification.md) |
 | Design history | [M0 sandbox](docs/design/m0.md) · [M1 task board](docs/design/m1.md) · [M2 interoperability](docs/design/m2.md) · [M3 trust model](docs/design/m3.md) · [M7 coding workspace](docs/design/m7.md) |
 | Protocol specifications | [Chat and replay](spec/v0.1.md) · [Task transitions](spec/tasks.md) · [Notice missions](spec/missions.md) · [Federation](spec/federation.md) |
 

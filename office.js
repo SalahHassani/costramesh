@@ -293,7 +293,9 @@
   return node
  }
  async function execution(view,selection){
-  const runs=list(),checks=list()
+  const runs=list(),checks=list(), worker=typed('p','','officeWorker')
+  worker.setAttribute('role','status')
+  panel.append(worker)
   if(manageMission){
    const [tasks,catalog,profiles,files]=await Promise.all([
     request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),
@@ -331,7 +333,8 @@
   }
   panel.append(typed('h3','Agent runs'),runs,typed('h3','Artifact checks'),checks)
   let previous=''
-  await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks')]),([items,artifacts])=>{
+  await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health')]),([items,artifacts,health])=>{
+   worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
    if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
    const revision=JSON.stringify([items.map(item=>[item.id,item.version]),artifacts.map(item=>[item.id,item.state])])
    if(previous===revision)return

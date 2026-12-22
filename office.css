@@ -117,3 +117,5 @@
  #officeRail button { white-space: nowrap; flex: 0 0 auto; }
  #officeContent { padding: 11px; }
 }
+
+.officeWorker { padding: 8px 11px; background: #e8eff7; color: #294762; border-radius: 8px; }
