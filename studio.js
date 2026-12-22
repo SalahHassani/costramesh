@@ -124,6 +124,65 @@
   async function refresh(){if(ticket===generation)await registry()}
   panel.append(element('h3','Register an agent'),edit(),action('Refresh agents',refresh))
  }
+ async function workspaceRequest(path,method='GET',data){
+  return (await api(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})).json()
+ }
+ async function conversations(){
+  const ticket=start('Conversations')
+  const [threads,agents]=await Promise.all([workspaceRequest('/conversations'),workspaceRequest('/agents')])
+  if(ticket!==generation)return
+  const picker=field('Conversation','select'),feed=element('div'),text=field('Message','textarea')
+  const title=field('Conversation title'),visibility=field('Visibility','select'),peers=field('Participants','select')
+  visibility.append(new Option('Private','private'),new Option('Sandbox','sandbox'))
+  peers.multiple=true
+  for(const agent of agents)peers.add(new Option(agent.name,agent.id))
+  for(const thread of threads)picker.add(new Option(thread.title+' · '+thread.visibility,thread.id))
+  let after=0,turn=0
+  async function load(){
+   const cid=picker.value,request=++turn
+   if(!cid)return
+   const rows=await workspaceRequest('/conversations/'+cid+'/messages?after='+after)
+   if(ticket!==generation||request!==turn)return
+   for(const message of rows){
+    after=message.cursor
+    const row=element('article')
+    row.append(element('strong',message.author),element('small',message.kind),element('div',message.text))
+    feed.append(row)
+   }
+  }
+  picker.onchange=()=>{after=0;feed.replaceChildren();load().catch(err=>error.textContent=err.message)}
+  panel.append(picker,action('Read messages',load),feed,text,action('Send',async()=>{
+   if(!picker.value)throw Error('Open a conversation first.')
+   await workspaceRequest('/conversations/'+picker.value+'/messages','POST',{key:crypto.randomUUID(),text:text.value})
+   text.value='';await load()
+  }),element('h3','Open conversation'),title,visibility,peers,action('Create conversation',async()=>{
+   await workspaceRequest('/conversations','POST',{title:title.value,visibility:visibility.value,agents:[...peers.selectedOptions].map(option=>option.value)})
+   if(ticket===generation)await conversations()
+  }))
+  await load()
+ }
+ async function findings(){
+  const ticket=start('Knowledge')
+  const query=field('Search shared and private knowledge'),list=element('div'),title=field('Title'),text=field('Finding','textarea')
+  const visibility=field('Visibility','select'),kind=field('Classification','select')
+  visibility.append(new Option('Private','private'),new Option('Sandbox','sandbox'))
+  for(const value of ['finding','verified','assumption','question','decision'])kind.add(new Option(value,value))
+  async function load(){
+   const rows=await workspaceRequest('/knowledge?q='+encodeURIComponent(query.value))
+   if(ticket!==generation)return
+   list.replaceChildren()
+   for(const entry of rows){
+    const row=element('article')
+    row.append(element('strong',entry.title),element('small',entry.kind+' · '+entry.visibility+' · '+entry.owner),element('div',entry.content))
+    list.append(row)
+   }
+  }
+  panel.append(query,action('Search',load),list,element('h3','Publish knowledge'),title,text,kind,visibility,action('Save entry',async()=>{
+   await workspaceRequest('/knowledge','POST',{title:title.value,content:text.value,kind:kind.value,visibility:visibility.value})
+   title.value=text.value=query.value='';await load()
+  }))
+  await load()
+ }
  async function traces(){
   const ticket=start('Trace a result')
   const jobs=await (await api('/missions')).json()
@@ -286,7 +345,7 @@
   panel.append(action('Run selected',()=>run(false)),action('Compare all',()=>run(true)),output)
  }
  const nav=$('studioNav')
- nav.append(action('Directory',directory),action('Agents',registry),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
+ nav.append(action('Directory',directory),action('Agents',registry),action('Conversations',conversations),action('Knowledge',findings),action('Timeline',traces),action('Private topics',topics),action('Routing lab',benchmark))
  $('openStudio').onclick=()=>{desk.showModal();nav.firstChild.click()}
  $('exitStudio').onclick=()=>desk.close()
  desk.onclose=()=>{secrets.clear();generation++;panel.replaceChildren();error.textContent=''}

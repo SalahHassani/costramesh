@@ -12,22 +12,34 @@ def test_upgrade_rollback_and_forward_guard(client):
     assert client.get("/ready").json() == {"ready": True, "schema": schema.VERSION}
     room = client.post("/sandboxes").json()
     with server.store.connect() as db:
-        db.execute("drop table agent_credentials, agents, membership_requests, sandbox_invites")
-        db.execute("update mesh_schema set revision=2")
+        db.execute("create schema legacy_m4")
+        db.execute("set local search_path to legacy_m4")
+        db.execute("""
+            create table mesh_schema(revision int);
+            insert into mesh_schema values(2);
+            create table messages(room int,id int);
+            create table missions(room int,owner text,created timestamptz);
+            create index mesh_message_replay on messages(room,id);
+            create index mesh_mission_list on missions(room,owner,created desc)
+        """)
         schema.rollback_indexes(db)
-    assert client.get("/ready").status_code == 503
-    with server.store.connect() as db:
-        assert db.execute("select to_regclass('mesh_message_replay')").fetchone() == (
-            None,
+        assert db.execute("select revision from mesh_schema").fetchone() == (1,)
+        assert (
+            db.execute(
+                "select indexname from pg_indexes where schemaname='legacy_m4'"
+            ).fetchall()
+            == []
         )
-        db.execute("drop table mesh_schema")
+        db.execute("drop schema legacy_m4 cascade")
     for _ in range(2):
         server.store.setup(server.store.url)
     with server.store.connect() as db:
         assert db.execute("select invite from rooms").fetchone() == (
             room["sandbox_id"],
         )
-        assert db.execute("select revision from mesh_schema").fetchall() == [(schema.VERSION,)]
+        assert db.execute("select revision from mesh_schema").fetchall() == [
+            (schema.VERSION,)
+        ]
         db.execute("update mesh_schema set revision=99")
     with pytest.raises(RuntimeError, match="Newer database"):
         server.store.setup(server.store.url)

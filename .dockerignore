@@ -9,6 +9,8 @@
 !plugins.py
 !access_control.py
 !agent_registry.py
+!conversations.py
+!knowledge.py
 !invitations.py
 !membership.py
 !membership.js

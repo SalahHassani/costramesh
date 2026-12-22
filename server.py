@@ -25,9 +25,11 @@ import agent_registry
 import circles
 import coding
 import collaboration
+import conversations
 import federation
 import grants
 import invitations
+import knowledge
 import membership
 import mission_log
 import missions
@@ -316,6 +318,8 @@ def access(authorization, action):
 
 
 app.include_router(agent_registry.routes(access))
+app.include_router(conversations.routes(access))
+app.include_router(knowledge.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
