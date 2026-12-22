@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+import execution_profiles
 import languages
 from agent_registry import Tag, member_is_human
 from coding import protected
@@ -54,6 +55,12 @@ class Mission(BaseModel):
     affected: list[TaskKey] = Field(default_factory=list, max_length=100)
 
 
+class FileCheck(BaseModel):
+    file: str = Field(min_length=1, max_length=64)
+    version: int = Field(ge=1)
+    profile: execution_profiles.ProfileName
+
+
 class Task(BaseModel):
     key: TaskKey
     revision: int = Field(default=0, ge=0)
@@ -69,6 +76,7 @@ class Task(BaseModel):
     assignee: UUID | None = None
     priority: int = Field(default=0, ge=-10, le=10)
     retry_limit: int = Field(default=0, ge=0, le=3)
+    file_checks: list[FileCheck] = Field(default_factory=list, max_length=8)
 
 
 class WorkResult(BaseModel):
@@ -177,6 +185,13 @@ def save_task(db, room, actor, body):
         ).fetchone()
     ):
         raise HTTPException(422, "Choose a shared agent allowed to execute tasks.")
+    from artifact_checks import visible_version
+
+    for check in body.file_checks:
+        if not visible_version(db, room, check.file, check.version):
+            raise HTTPException(
+                422, "A required check references an unavailable shared file."
+            )
     spec = body.model_dump(mode="json", exclude={"key", "revision"})
     revision = db.execute(
         """insert into work_tasks(room,key,owner,body) values(%s,%s,%s,%s)
@@ -245,9 +260,13 @@ def eligible(db, room, actor):
     }
     from agent_runs import ACTIVE
 
-    queued.update(task for (task,) in db.execute(
-        "select task from agent_runs where room=%s and state=any(%s)", (room, list(ACTIVE))
-    ))
+    queued.update(
+        task
+        for (task,) in db.execute(
+            "select task from agent_runs where room=%s and state=any(%s)",
+            (room, list(ACTIVE)),
+        )
+    )
     human = member_is_human(db, room, actor)
     profile = worker_profile(db, room, actor)
     if not human and not profile:
@@ -369,7 +388,9 @@ def routes(access):
             from agent_runs import cancel_for_revision
 
             for key in sorted(affected):
-                cancel_for_revision(db, room, key, "The mission revision reopened this task.")
+                cancel_for_revision(
+                    db, room, key, "The mission revision reopened this task."
+                )
                 db.execute(
                     "delete from work_leases where room=%s and task=%s", (room, key)
                 )

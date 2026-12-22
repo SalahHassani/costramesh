@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 
 import agent_runtime
+import artifact_checks
 import conversations
 import generation
 import isolated_tools
@@ -214,6 +215,7 @@ def step(store, policy):
         return (
             isolated_tools.dispatch(store, policy)
             or agent_runtime.dispatch(store, policy)
+            or artifact_checks.dispatch(store, policy)
             or knowledge_index.consolidate(store)
         )
     started = monotonic()

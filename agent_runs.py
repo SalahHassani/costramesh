@@ -425,6 +425,7 @@ def control(db, room, rid, actor, body, policy):
         else:
             note(db, room, run, {"kind": "usage_reconciled", "actor": actor})
     elif action == "accept" and state == "verifying":
+        from artifact_checks import prerequisites
         from knowledge_index import current_evidence
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
@@ -435,10 +436,12 @@ def control(db, room, rid, actor, body, policy):
                 raise HTTPException(
                     409, "Evidence changed. Ask the agent to revise the submission."
                 )
+        item = task(db, room, run["task"])
+        checks = prerequisites(db, room, run["task"], item.get("file_checks", []))
         set_task_state(
             db, room, run, "completed", run["checkpoint"]["submission"]["summary"]
         )
-        transition(db, room, run, "completed", reviewer=actor)
+        transition(db, room, run, "completed", reviewer=actor, artifact_checks=checks)
     elif (
         action == "retry"
         and state == "failed"

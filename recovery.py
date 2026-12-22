@@ -228,6 +228,10 @@ def restore(directory, target):
             """)
             db.execute("delete from generation_jobs")
             db.execute("delete from wasm_jobs")
+            db.execute("""
+                update artifact_checks set state='cancelled',fence=null,deadline=null
+                where state in ('queued','running')
+            """)
             active = db.execute(
                 "select room,id from agent_runs where state=any(%s)",
                 (list(agent_runs.ACTIVE),),
