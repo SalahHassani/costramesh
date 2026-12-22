@@ -68,9 +68,9 @@ class Directive(Outgoing):
 
     key: str = Field(min_length=1, max_length=100)
     task: planning.TaskKey | None = None
-    kind: Literal[  # type: ignore[assignment]
+    kind: Literal[
         "message", "question", "finding", "handoff", "instruction", "progress_request"
-    ] = "message"
+    ] = "message"  # type: ignore[assignment]
 
 
 class WorkerMessage(Outgoing):

@@ -20,7 +20,11 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Header, HTTPException, Query
-from jsonschema import Draft202012Validator, SchemaError, ValidationError
+from jsonschema import (  # type: ignore[import-untyped]
+    Draft202012Validator,
+    SchemaError,
+    ValidationError,
+)
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 from referencing import Registry
@@ -374,7 +378,7 @@ def safe_schema(value):
 
 def registry(db, room):
     """Every tool this room knows about. Listing a tool grants nothing."""
-    result = {
+    result: dict[str, dict[str, Any]] = {
         name: {
             "id": name,
             "name": name,
