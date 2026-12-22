@@ -44,6 +44,7 @@ import signing
 import studio
 import task_stream
 import tasks
+import usage
 import vault
 import wake
 
@@ -326,6 +327,7 @@ app.include_router(knowledge.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(generation.routes(access, store, policy))
+app.include_router(usage.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))

@@ -14,6 +14,8 @@
 !planning.py
 !coordination.py
 !generation.py
+!context_builder.py
+!usage.py
 !model_adapters.py
 !invitations.py
 !membership.py

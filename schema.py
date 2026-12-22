@@ -7,8 +7,9 @@ import generation
 import knowledge
 import membership
 import planning
+import usage
 
-VERSION = 8
+VERSION = 9
 
 
 def begin(db):
@@ -52,6 +53,9 @@ def migrate(db, previous):
     if previous < 8:
         db.execute(generation.SCHEMA)
         db.execute("update mesh_schema set revision=8")
+    if previous < 9:
+        db.execute(usage.SCHEMA)
+        db.execute("update mesh_schema set revision=9")
 
 
 def rollback_indexes(db):

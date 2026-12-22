@@ -82,6 +82,8 @@
    const model=field('Model'),instructions=field('Instructions','textarea'),rules=field('Rules','textarea')
    const capabilities=field('Capabilities, separated by commas'),languages=field('Languages, separated by commas')
    const alternatives=field('Alternative models, higher to lower cost')
+   const allowance=field('Agent token allowance');allowance.type='number';allowance.min='0'
+   allowance.value=profile?.token_budget??30000
    alternatives.value=profile?.alternative_models?.join(', ')||''
    const permissions=element('fieldset')
    permissions.append(element('legend','Agent permissions'))
@@ -98,12 +100,12 @@
    instructions.value=profile?.instructions||'';rules.value=profile?.rules||''
    capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
    shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
-   form.append(name,description,provider,model,alternatives,instructions,rules,capabilities,languages,label,permissions,action(profile?'Save profile':'Register agent',async()=>{
+   form.append(name,description,provider,model,alternatives,allowance,instructions,rules,capabilities,languages,label,permissions,action(profile?'Save profile':'Register agent',async()=>{
     await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
      name:name.value,description:description.value,provider:provider.value,model:model.value,
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
      languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
-     permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),
+     permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),token_budget:allowance.valueAsNumber,
      ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens}:{})
     })
     await refresh()

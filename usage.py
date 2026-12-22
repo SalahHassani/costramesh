@@ -1,0 +1,102 @@
+"""Local token allowances and reconciliation using observed provider usage."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+from coding import protected
+
+DEFAULT_LIMIT = 100_000
+SCHEMA = """
+create table room_usage_budgets(
+ room bigint primary key references rooms on delete cascade, tokens int not null check(tokens>=0));
+alter table generation_runs add column reserved_tokens int not null default 0;
+alter table generation_runs add column charged_tokens int;
+update generation_runs set charged_tokens=(receipt->>'input_tokens')::int+
+  (receipt->>'output_tokens')::int where receipt ? 'input_tokens' and receipt ? 'output_tokens';
+update generation_runs set state='indeterminate',reserved_tokens=100000
+ where state in ('running','indeterminate') and route->>'provider'<>'deterministic';
+"""
+
+
+class Allowance(BaseModel):
+    tokens: int = Field(ge=0, le=10_000_000)
+
+
+def totals(db, room, agent=None):
+    held, used, pending = db.execute(
+        """select coalesce(sum(reserved_tokens) filter (where state in ('running','queued','indeterminate')),0),
+            coalesce(sum(charged_tokens),0),count(*) filter (where state='indeterminate')
+        from generation_runs where room=%s and (%s::uuid is null or agent=%s)""",
+        (room, agent, agent),
+    ).fetchone()
+    return int(held), int(used), pending
+
+
+def limit(db, room):
+    row = db.execute(
+        "select tokens from room_usage_budgets where room=%s", (room,)
+    ).fetchone()
+    return row[0] if row else DEFAULT_LIMIT
+
+
+def reserve(db, room, agent, amount, agent_limit):
+    if not amount:
+        return
+    held, used, _ = totals(db, room)
+    personal_held, personal_used, _ = totals(db, room, agent)
+    if (
+        held + used + amount > limit(db, room)
+        or personal_held + personal_used + amount > agent_limit
+    ):
+        raise HTTPException(
+            409, "The model request would exceed its local token allowance."
+        )
+
+
+def report(db, room):
+    held, used, pending = totals(db, room)
+    ceiling = limit(db, room)
+    return {
+        "token_limit": ceiling,
+        "reserved_tokens": held,
+        "charged_tokens": used,
+        "remaining_tokens": max(0, ceiling - held - used),
+        "indeterminate_runs": pending,
+    }
+
+
+def routes(access):
+    router = APIRouter(prefix="/usage")
+
+    @router.get("")
+    def summary(authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            return report(db, room)
+
+    @router.put("/budget")
+    def set_budget(body: Allowance, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            db.execute(
+                """insert into room_usage_budgets values(%s,%s)
+                on conflict(room) do update set tokens=excluded.tokens""",
+                (room, body.tokens),
+            )
+            return report(db, room)
+
+    @router.post("/runs/{rid}/reconcile")
+    def reconcile(rid: UUID, body: Allowance, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            if not db.execute(
+                """update generation_runs set state='reconciled',charged_tokens=%s
+                where room=%s and id=%s and state='indeterminate' returning id""",
+                (body.tokens, room, rid),
+            ).fetchone():
+                raise HTTPException(409, "No indeterminate run found.")
+            return report(db, room)
+
+    return router

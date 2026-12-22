@@ -8,8 +8,10 @@ from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+import context_builder
 import conversations
 import model_adapters
+import usage
 from agent_registry import provider_secret
 from coding import protected
 
@@ -30,22 +32,6 @@ class Request(BaseModel):
     preference: Literal["balanced", "economy", "quality"] = "balanced"
     model: str | None = Field(default=None, max_length=100)
     allow_external: bool = False
-
-
-def context(db, room, cid, config):
-    rows = db.execute(
-        """select author,text,kind from conversation_messages
-           where room=%s and conversation=%s order by cursor desc limit 12""",
-        (room, cid),
-    ).fetchall()
-    if not rows:
-        raise HTTPException(409, "Add a message before requesting a reply.")
-    messages = [
-        {"role": "assistant" if kind == "assistant" else "user", "content": text[:2400]}
-        for _, text, kind in reversed(rows)
-    ]
-    system = "\n".join(filter(None, (config["instructions"], config["rules"])))
-    return system, messages
 
 
 def choose(config, requested, characters):
@@ -154,9 +140,20 @@ def routes(access, store, policy):
                     403, "Choose an attached agent you own with reply permission."
                 )
             config, revision, name = agent
-            system, messages = context(db, room, cid, config)
+            context = context_builder.build(db, room, cid, actor, body.agent, config)
             route = choose(
-                config, body, len(system) + sum(len(m["content"]) for m in messages)
+                config,
+                body,
+                len(context.system) + sum(len(m["content"]) for m in context.messages),
+            )
+            route["evidence"] = context.evidence
+            allowance = (
+                0
+                if route["provider"] == "deterministic"
+                else context.allowance(config["max_output_tokens"])
+            )
+            usage.reserve(
+                db, room, body.agent, allowance, config.get("token_budget", 30000)
             )
             provider = route["provider"]
             if provider != "deterministic" and not body.allow_external:
@@ -178,12 +175,12 @@ def routes(access, store, policy):
                 raise HTTPException(403)
             rid = uuid4()
             db.execute(
-                """insert into generation_runs(room,id,conversation,agent,actor,nonce,state,route)
-                values(%s,%s,%s,%s,%s,%s,'running',%s)""",
-                (room, rid, cid, body.agent, actor, body.key, Jsonb(route)),
+                """insert into generation_runs(room,id,conversation,agent,actor,nonce,state,route,reserved_tokens)
+                values(%s,%s,%s,%s,%s,%s,'running',%s,%s)""",
+                (room, rid, cid, body.agent, actor, body.key, Jsonb(route), allowance),
             )
         state, text, receipt = run_model(
-            route, secret, system, messages, config["max_output_tokens"]
+            route, secret, context.system, context.messages, config["max_output_tokens"]
         )
         with store.connect() as db:
             if not db.execute(
@@ -197,7 +194,7 @@ def routes(access, store, policy):
                 where r.id=%s and a.name=%s and g.id=%s and r.expires>now() and k.expires>now()""",
                 (room, actor, body.agent),
             ).fetchone()
-            if (
+            if state != "indeterminate" and (
                 not current
                 or current[4] != assignment[0]
                 or current[5] != revision
@@ -210,9 +207,17 @@ def routes(access, store, policy):
                 )
             return record(
                 db.execute(
-                    """update generation_runs set state=%s,receipt=%s where room=%s and id=%s
-                returning id,state,route,receipt""",
-                    (state, Jsonb(receipt), room, rid),
+                    """update generation_runs set state=%s,receipt=%s,charged_tokens=%s
+                where room=%s and id=%s returning id,state,route,receipt""",
+                    (
+                        state,
+                        Jsonb(receipt),
+                        receipt.get("input_tokens", 0) + receipt.get("output_tokens", 0)
+                        if "input_tokens" in receipt
+                        else None,
+                        room,
+                        rid,
+                    ),
                 ).fetchone()
             )
 

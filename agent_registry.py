@@ -46,6 +46,7 @@ class Profile(BaseModel):
     instructions: str = Field(default="", max_length=8000)
     rules: str = Field(default="", max_length=8000)
     permissions: set[Permission] = Field(default_factory=set)
+    token_budget: int = Field(default=30_000, ge=0, le=1_000_000)
     max_output_tokens: int = Field(default=512, ge=1, le=4096)
     shared: bool = False
 

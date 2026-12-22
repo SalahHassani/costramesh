@@ -23,3 +23,9 @@ Attach an owned agent with `conversation.reply` permission when opening a conver
 The profile defaults to its primary model for larger or quality requests. Configure alternative models in descending cost order to allow a lower-cost choice for short or economy requests. Inspect `GET /conversations/{id}/runs` for the chosen model, completed fallback attempts and normalized input, output and cached token counts. A rejected request may try another configured model. A timeout is recorded as indeterminate and requires a fresh decision before another call. Schema revision 8 keeps request receipts separate from conversation messages.
 
 Provider references: [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat/create), [Anthropic Messages](https://platform.claude.com/docs/en/api/http/messages/create), [Ollama Chat](https://docs.ollama.com/api/chat).
+
+## Context and local token budgets
+
+Model replies use a bounded window of recent turns and collapse identical consecutive turns. If the owner grants `knowledge.read`, the context builder finds matching published entries and includes versioned citations. Private notes stay outside this retrieval path. The route receipt lists the evidence versions included in that request.
+
+A coordinator can check `GET /usage` and set a sandbox token ceiling through `PUT /usage/budget`. Profiles have a separate allowance. The server reserves a local byte-based token estimate before a model call and records provider-reported input and output tokens on completion. Indeterminate calls retain their estimate. After checking provider records, a coordinator can reconcile an unresolved run through `POST /usage/runs/{id}/reconcile` with the observed token total. Schema revision 9 adds this accounting. Provider invoices and tokenizer limits still depend on the provider.

@@ -1,3 +1,5 @@
+import json
+
 import httpx
 from test_membership import create, key_join
 
@@ -12,6 +14,9 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         calls.append(request)
         assert request.url == "https://api.openai.com/v1/chat/completions"
         assert request.headers["Authorization"] == "Bearer synthetic-key"
+        context = json.loads(request.content)["messages"]
+        assert sum("Shared answer" in row["content"] for row in context) == 1
+        assert all("Private answer" not in row["content"] for row in context)
         if len(calls) == 1:
             return httpx.Response(404)
         return httpx.Response(
@@ -42,7 +47,7 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
                     "provider": "openai",
                     "model": "quality",
                     "alternative_models": ["economy"],
-                    "permissions": ["conversation.reply"],
+                    "permissions": ["conversation.reply", "knowledge.read"],
                 },
             )
             .raise_for_status()
@@ -68,6 +73,19 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         client.post(
             path + "/messages", headers=headers, json={"key": "1", "text": "Question"}
         ).raise_for_status()
+        for visibility, content in (
+            ("sandbox", "Shared answer"),
+            ("private", "Private answer"),
+        ):
+            client.post(
+                "/knowledge",
+                headers=headers,
+                json={
+                    "title": "Question",
+                    "content": content,
+                    "visibility": visibility,
+                },
+            ).raise_for_status()
         request = {"key": "generation", "agent": agent["id"]}
         assert (
             client.post(path + "/reply", headers=headers, json=request).status_code
@@ -75,6 +93,17 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         )
         monkeypatch.setattr(model_adapters.httpx, "Client", fake_client)
         request["allow_external"] = True
+        client.put(
+            "/usage/budget", headers=headers, json={"tokens": 0}
+        ).raise_for_status()
+        assert (
+            client.post(path + "/reply", headers=headers, json=request).status_code
+            == 409
+        )
+        assert not calls
+        client.put(
+            "/usage/budget", headers=headers, json={"tokens": 5000}
+        ).raise_for_status()
         receipt = (
             client.post(path + "/reply", headers=headers, json=request)
             .raise_for_status()
@@ -89,7 +118,9 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
             client.post(path + "/reply", headers=headers, json=request).json()
             == receipt
         )
-        assert len(calls) == 2
+        assert len(calls) == 2 and len(receipt["route"]["evidence"]) == 1
+        budget = client.get("/usage", headers=headers).raise_for_status().json()
+        assert budget["charged_tokens"] == 28 and budget["reserved_tokens"] == 0
         assert (
             client.get(path + "/messages", headers=headers).json()[-1]["text"]
             == "Model answer"
