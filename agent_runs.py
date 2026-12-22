@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import agent_actions
 import languages
 import planning
+import tool_catalog
 from coding import protected
 
 ACTIVE = (
@@ -79,7 +80,16 @@ class Start(BaseModel):
 
 class Control(BaseModel):
     action: Literal[
-        "pause", "resume", "cancel", "answer", "accept", "revise", "reconcile", "retry"
+        "pause",
+        "resume",
+        "cancel",
+        "answer",
+        "accept",
+        "revise",
+        "reconcile",
+        "retry",
+        "approve_tool",
+        "reject_tool",
     ]
     version: int = Field(ge=1)
     message: str = Field(default="", max_length=2000)
@@ -279,6 +289,8 @@ def create(db, room, actor, body):
             409,
             "The agent cannot meet the task's capability and language requirements.",
         )
+    if not tool_catalog.approved(config, body.tools):
+        raise HTTPException(403, "The run requests a tool outside the agent profile.")
     if config["provider"] != "deterministic" and not body.allow_provider:
         raise HTTPException(403, "Explicitly authorize the configured model service.")
     if config["provider"] in ("openai", "anthropic") and not identity[6]:
@@ -320,6 +332,52 @@ def control(db, room, rid, actor, body, policy):
         raise HTTPException(
             409, "Run authorization changed. Cancel and create a fresh run."
         )
+    if action in ("approve_tool", "reject_tool"):
+        if (
+            state != "waiting_for_tool"
+            or not run["checkpoint"].get("tool_review")
+            or run["checkpoint"].get("tool_approved")
+        ):
+            raise HTTPException(409, "No tool approval is pending.")
+        if not authorized(db, room, run, policy):
+            raise HTTPException(409, "Run authorization changed.")
+        pending = run["checkpoint"]["pending_tool"]
+        if action == "approve_tool":
+            checkpoint = {**run["checkpoint"], "tool_approved": True}
+            db.execute(
+                "update agent_runs set checkpoint=%s,version=version+1 where room=%s and id=%s",
+                (Jsonb(checkpoint), room, rid),
+            )
+        else:
+            note(
+                db,
+                room,
+                run,
+                {
+                    "kind": "tool_denied",
+                    "tool": pending["tool"],
+                    "reason": body.message,
+                },
+            )
+            transition(
+                db,
+                room,
+                run,
+                "ready",
+                pending_tool=None,
+                tool_review=False,
+                tool_approved=False,
+            )
+        planning.event(
+            db,
+            room,
+            run["task"],
+            actor,
+            "agent.tool." + ("approved" if action == "approve_tool" else "rejected"),
+            run=str(rid),
+            tool=pending["tool"],
+        )
+        return present(load(db, room, rid))
     if action in ("pause", "cancel") and state == "running":
         db.execute(
             "update agent_runs set directive=%s,version=version+1 where room=%s and id=%s",
@@ -335,6 +393,16 @@ def control(db, room, rid, actor, body, policy):
             action=action,
         )
     elif action == "pause" and state in ("ready", "waiting_for_tool"):
+        if state == "waiting_for_tool":
+            note(
+                db,
+                room,
+                run,
+                {
+                    "kind": "tool_cancelled",
+                    "reason": "Run paused before tool dispatch.",
+                },
+            )
         set_task_state(db, room, run, "blocked")
         transition(db, room, run, "paused", reason=body.message)
     elif action == "cancel" and state in ACTIVE:
@@ -408,6 +476,12 @@ def control(db, room, rid, actor, body, policy):
 
 def routes(access, policy):
     router = APIRouter(prefix="/runtime")
+
+    @router.get("/tools")
+    def tools(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return [tool.describe(name) for name, tool in tool_catalog.CATALOG.items()]
 
     @router.get("/runs")
     def list_runs(

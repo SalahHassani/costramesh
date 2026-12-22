@@ -14,7 +14,9 @@ import agent_runs as runs
 import generation
 import knowledge
 import knowledge_index
+import model_router
 import planning
+import tool_catalog
 import usage
 from agent_registry import provider_secret
 from context_builder import Context
@@ -179,7 +181,7 @@ def tool_step(db, room, run, principal, policy):
         ),
         None,
     )
-    result = previous["result"] if previous else actions.perform(tool)
+    result = previous["result"] if previous else tool_catalog.execute(tool)
     runs.note(
         db,
         room,
@@ -219,7 +221,11 @@ def prepare_step(db, room, run, item, config):
     )
     try:
         route = generation.choose(
-            config, request, len(context.system) + len(context.messages[0]["content"])
+            config,
+            request,
+            context.allowance(0),
+            required_json=True,
+            stats=model_router.recent(db, room, run["agent"]),
         )
         secret = (
             provider_secret(db, room, run["agent"], route["provider"])
@@ -258,7 +264,9 @@ def claim(store, policy):
         candidate = db.execute(
             """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
             join work_tasks t on t.room=a.room and t.key=a.task
-            where a.state='waiting_for_tool' or
+            where (a.state='waiting_for_tool' and (
+                not coalesce((a.checkpoint->>'tool_review')::boolean,false)
+                or coalesce((a.checkpoint->>'tool_approved')::boolean,false))) or
               (a.state='running' and a.deadline<=clock_timestamp()) or
               (a.state='ready' and (t.revision<>a.task_revision or not exists(
                 select 1 from work_dependencies d join work_tasks p
@@ -295,6 +303,10 @@ def claim(store, policy):
         if not own_task(db, room, run, item):
             return True
         if run["state"] == "waiting_for_tool":
+            if run["checkpoint"].get("tool_review") and not run["checkpoint"].get(
+                "tool_approved"
+            ):
+                return False
             tool_step(db, room, run, principal, policy)
             return True
         return prepare_step(db, room, run, item, principal[7]) or True
@@ -336,17 +348,32 @@ def submit(db, room, run, action, refs):
 def apply_action(db, room, run, principal, policy, output, refs):
     action = actions.ADAPTER.validate_json(output)
     if isinstance(action, actions.Tool):
-        if action.tool not in run["settings"]["tools"] or not policy.check(
-            principal[:4], "tool.invoke", room
+        if (
+            action.tool not in run["settings"]["tools"]
+            or not tool_catalog.approved(principal[7], {action.tool})
+            or not policy.check(principal[:4], "tool.invoke", room)
         ):
             raise ValueError("Model requested an unauthorized tool.")
+        required = action.tool in principal[7].get("review_tools", [])
         runs.transition(
             db,
             room,
             run,
             "waiting_for_tool",
             pending_tool=action.model_dump(mode="json"),
+            tool_review=required,
+            tool_approved=not required,
         )
+        if required:
+            planning.event(
+                db,
+                room,
+                run["task"],
+                run["actor"],
+                "agent.tool.review_requested",
+                run=str(run["id"]),
+                tool=action.tool,
+            )
         return
     if isinstance(action, actions.Question):
         block_task(db, room, run, "waiting_for_human", action.question)

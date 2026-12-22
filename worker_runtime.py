@@ -3,6 +3,7 @@
 import asyncio
 import logging
 from dataclasses import dataclass
+from time import monotonic
 from uuid import UUID, uuid4
 
 import psycopg
@@ -215,6 +216,7 @@ def step(store, policy):
             or agent_runtime.dispatch(store, policy)
             or knowledge_index.consolidate(store)
         )
+    started = monotonic()
     state, text, receipt = generation.run_model(
         job.route,
         job.secret,
@@ -222,6 +224,7 @@ def step(store, policy):
         job.context["messages"],
         job.context["limit"],
     )
+    receipt["latency_ms"] = round((monotonic() - started) * 1000)
     finish(store, policy, job, state, text, receipt)
     return True
 

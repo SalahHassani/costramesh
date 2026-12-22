@@ -7,10 +7,12 @@ from uuid import UUID, uuid4
 from cryptography.exceptions import InvalidTag
 from fastapi import APIRouter, Header, HTTPException, Response
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import access_control as acl
+import agent_actions
 import languages
+import model_router
 import vault
 from coding import protected
 
@@ -49,6 +51,13 @@ class Profile(BaseModel):
     model_languages: dict[Tag, list[languages.Tag]] = Field(
         default_factory=dict, max_length=9
     )
+    model_specs: dict[Tag, model_router.ModelSpec] = Field(
+        default_factory=dict, max_length=9
+    )
+    runtime_tools: set[agent_actions.ToolName] = Field(
+        default_factory=lambda: set(agent_actions.TOOLS)
+    )
+    review_tools: set[agent_actions.ToolName] = Field(default_factory=set)
     capabilities: list[Tag] = Field(default_factory=list, max_length=32)
     languages: list[Tag] = Field(default_factory=list, max_length=16)
     instructions: str = Field(default="", max_length=8000)
@@ -57,6 +66,14 @@ class Profile(BaseModel):
     token_budget: int = Field(default=30_000, ge=0, le=1_000_000)
     max_output_tokens: int = Field(default=512, ge=1, le=4096)
     shared: bool = False
+
+    @model_validator(mode="after")
+    def check_runtime_tools(self):
+        if not self.review_tools.issubset(self.runtime_tools):
+            raise ValueError("Review policies need a permitted tool.")
+        if self.model_specs.keys() - {self.model, *self.alternative_models}:
+            raise ValueError("Model metadata must name a configured model.")
+        return self
 
 
 class Edit(Profile):

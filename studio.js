@@ -106,7 +106,7 @@
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
      languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
      permissions:[...permissions.querySelectorAll('input:checked')].map(box=>box.value),token_budget:allowance.valueAsNumber,
-     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens,model_languages:profile.model_languages||{}}:{})
+     ...(profile?{revision:profile.revision,max_output_tokens:profile.max_output_tokens,model_languages:profile.model_languages||{},model_specs:profile.model_specs||{},runtime_tools:profile.runtime_tools||["count_words","inspect_json","compare_text"],review_tools:profile.review_tools||[]}:{})
     })
     await refresh()
    }))

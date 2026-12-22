@@ -55,7 +55,7 @@ Action = Annotated[
 ]
 ADAPTER: TypeAdapter[Action] = TypeAdapter(Action)
 
-TOOLS = {
+TOOLS: dict[ToolName, str] = {
     "count_words": "Count whitespace-delimited words, characters and lines in text.",
     "inspect_json": "Validate a JSON document and describe its top-level structure.",
     "compare_text": "Compare text and other for exact equality.",

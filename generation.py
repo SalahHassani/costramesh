@@ -12,8 +12,11 @@ import context_builder
 import conversations
 import languages
 import model_adapters
+import model_router
 import usage
 from coding import protected
+
+choose = model_router.choose
 
 SCHEMA = """
 create table generation_runs(
@@ -33,54 +36,6 @@ class Request(BaseModel):
     model: str | None = Field(default=None, max_length=100)
     output_language: languages.Tag | None = None
     allow_external: bool = False
-
-
-def choose(config, requested, characters):
-    provider = config["provider"]
-    if provider == "deterministic":
-        return {
-            "provider": provider,
-            "model": "deterministic",
-            "reason": "local deterministic mode",
-            "fallbacks": [],
-        }
-    models = list(
-        dict.fromkeys(
-            filter(None, [config["model"], *config.get("alternative_models", [])])
-        )
-    )
-    if requested.output_language:
-        model_languages = config.get("model_languages", {})
-        models = [
-            model
-            for model in models
-            if languages.supports(
-                model_languages.get(model, config["languages"]),
-                [requested.output_language],
-            )
-        ]
-    if provider == "external" or not models:
-        raise HTTPException(409, "Select a model available through a server adapter.")
-    if requested.model is not None:
-        if requested.model not in models:
-            raise HTTPException(
-                422, "Choose a configured model that supports the requested language."
-            )
-        selected, reason = requested.model, "explicit model selection"
-    elif requested.preference == "economy" or (
-        requested.preference == "balanced" and characters < 700
-    ):
-        selected, reason = models[-1], "short or economy request"
-    else:
-        selected, reason = models[0], "quality preference or larger input"
-    return {
-        "provider": provider,
-        "model": selected,
-        "reason": reason,
-        "fallbacks": []
-        if requested.model
-        else [name for name in models if name != selected][:2],
-    }
 
 
 def record(row):
@@ -115,7 +70,9 @@ def enqueue(db, room, cid, actor, body, config, revision, context, *, intent="re
     route = choose(
         config,
         body,
-        len(context.system) + sum(len(m["content"]) for m in context.messages),
+        context.allowance(0),
+        required_json=intent == "mission_plan",
+        stats=model_router.recent(db, room, body.agent),
     )
     route["evidence"] = context.evidence
     route["intent"] = intent
