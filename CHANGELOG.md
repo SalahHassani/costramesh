@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### M34 · Coding workspaces (preview)
+
+- Added zip project upload, immutable versions, isolated agent workspaces, diffs, conflict and stale-base detection, and human patch review.
+- Added fixed test commands in locked-down containers. A check counts only for the exact revision it ran on. Java and C/C++ profiles are defined but unverified. Schema revision 19.
+
 ### M33 · Tool runtime (preview)
 
 - Added a tool registry with explicit enabling, per-agent grants and per-run selection. Discovery never grants execution.

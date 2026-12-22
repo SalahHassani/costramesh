@@ -18,8 +18,9 @@ import tool_runtime
 import usage
 import worker_runtime
 import worker_status
+import workspaces
 
-VERSION = 18
+VERSION = 19
 
 
 def begin(db):
@@ -94,6 +95,9 @@ def migrate(db, previous):
     if previous < 18:
         db.execute(tool_runtime.SCHEMA)
         db.execute("update mesh_schema set revision=18")
+    if previous < 19:
+        db.execute(workspaces.SCHEMA)
+        db.execute("update mesh_schema set revision=19")
 
 
 def rollback_indexes(db):

@@ -68,6 +68,7 @@ class Builtin:
     run: Callable
     side_effect: bool = False
     external: bool = False
+    deferred: bool = False
     version: str = "1"
 
 
@@ -679,6 +680,20 @@ def claim(store, policy):
             settle(db, room, xid, "failed", error="Tool authorization changed.")
             return True
         builtin = BUILTINS.get(tool_id)
+        if builtin and builtin.deferred:
+            # Another queue does the work and settles this receipt.
+            db.execute(
+                """update tool_executions set state='running',attempts=attempts+1,
+                    started=clock_timestamp(),deadline=clock_timestamp()+interval '15 minutes'
+                where room=%s and id=%s""",
+                (room, xid),
+            )
+            try:
+                with db.transaction():
+                    builtin.run(db, room, run["agent"], row[5], xid)
+            except ValueError as error:
+                settle(db, room, xid, "failed", error=str(error)[:300])
+            return True
         if builtin and not builtin.external:
             try:
                 with db.transaction():

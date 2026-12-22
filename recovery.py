@@ -109,6 +109,12 @@ RUNTIME_TABLES = (
     "registered_tools",
     "tool_grants",
     "tool_executions",
+    "code_blobs",
+    "projects",
+    "project_versions",
+    "workspaces",
+    "workspace_revisions",
+    "workspace_checks",
 )
 
 

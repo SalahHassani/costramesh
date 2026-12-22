@@ -13,6 +13,7 @@
 !agent_messages.py
 !teamwork.py
 !tool_runtime.py
+!workspaces.py
 !model_router.py
 !tool_catalog.py
 !agent_runs.py

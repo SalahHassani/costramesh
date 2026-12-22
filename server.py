@@ -61,6 +61,7 @@ import wake
 import websocket_access
 import worker_runtime
 import worker_status
+import workspaces
 
 POWERS = [
     "message",
@@ -377,6 +378,7 @@ app.include_router(agent_runs.routes(access, policy))
 app.include_router(agent_messages.routes(access))
 app.include_router(teamwork.routes(access))
 app.include_router(tool_runtime.routes(access))
+app.include_router(workspaces.routes(access))
 app.include_router(orchestration.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
