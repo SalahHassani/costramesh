@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### M52 · Performance and load (preview)
+
+- `python -m examples.performance` measures latency, lock waits, complete tasks in one and four sandboxes, archives and memory, and fails when a limit is missed. CI runs it. [Baseline and bottlenecks](docs/performance.md)
+
 ### M51 · Failures and recovery (preview)
 
 - [What happens when something fails](docs/failures.md), with a test for each case, including a server that is killed during an upload.

@@ -1,0 +1,36 @@
+# Performance and load
+
+`python -m examples.performance` starts its own server with an empty database, measures it for about half a minute and removes both. It ends with an error when a limit is missed. CI runs it. Set `MESH_LOAD_SECONDS=60` for a longer run.
+
+The limits are wide, so that a slow shared computer passes them. They catch a lost index, a new lock around everything or files read whole into memory. To compare two versions closely, run both on the same quiet computer and compare the numbers yourself.
+
+## Baseline
+
+2026-12-23, 4 cores of an Intel Xeon at 2.1 GHz, 16 GB of memory, server, database and load on the same machine. One API process.
+
+| Measurement | Result | Limit |
+| --- | --- | --- |
+| List of tasks, one caller, p95 | 4 to 6 ms | 150 ms |
+| Mission progress, one caller, p95 | 5 to 8 ms | 200 ms |
+| Claim without work, one caller, p95 | 5 to 7 ms | 150 ms |
+| Reads with 8 busy readers, 12 open pages and 4 workers, p95 | 54 to 75 ms, 165 to 230 per second | 1000 ms |
+| Heartbeats in the same load, p95 | 85 to 119 ms | 1500 ms |
+| Tasks from plan to accepted file, 4 workers in one sandbox | 8 to 10 per second | at least 1 |
+| The same, 4 workers in 4 sandboxes | 11 to 15 per second | at least 1 |
+| Upload a project of 400 files, 5 MB | 0.3 to 0.4 s | 5 s |
+| Worker downloads that code | 0.2 s | 3 s |
+| Worker returns it with one change | 0.1 s | 3 s |
+| Memory growth of the local worker while it reads 300 MB | below 1 MB | 50 MB |
+| Memory growth of the server in the whole run | 11 to 27 MB | 200 MB |
+
+Every finished task was recorded once, also with four workers at the same time.
+
+## Bottlenecks
+
+- **Changes in one sandbox happen one after another.** With four workers that do nothing but report, about two of them wait for the sandbox lock at any moment. A change takes 15 to 40 ms. Real agents work for minutes between changes, so this allows far more agents than one sandbox accepts today. Reads and heartbeats never wait for it.
+- **One API process uses one processor core** for most of its work. Four sandboxes finish 1.5 times as much as one, not four times. Several API processes are not supported yet, because sessions and open connections belong to one process.
+- **One person can make 30 changes a minute** in a sandbox. This is a rule and no technical limit. The measurement sets it aside in its own database. A script that plans many tasks must wait when it gets 429.
+
+## Not measured
+
+Many hours of load, hundreds of sandboxes, a database with years of history, a remote database, and real network delay. Measure them on the computer that will run the server. [Deployment](deployment.md)

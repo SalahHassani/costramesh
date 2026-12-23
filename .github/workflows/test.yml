@@ -31,6 +31,7 @@ jobs:
           .venv/bin/python -m examples.upgrade
           .venv/bin/python -m examples.federation
           .venv/bin/python -m examples.wakeup
+          .venv/bin/python -m examples.performance
       - env:
           MESH_EMBEDDED_WORKER: "0"
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.venv/browsers

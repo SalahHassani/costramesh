@@ -33,7 +33,7 @@ Send `Authorization: Bearer <credential>` to each path under `/gateway/worker`. 
 
 | Request | Purpose |
 |---|---|
-| `POST register` | Start or reconnect a worker, identified by its own stable `instance` UUID. Runs it held before are released. |
+| `POST register` | Start or reconnect a worker, identified by its own stable `instance` UUID. Runs it held before are released. Send a new `process` UUID for each start, also with `heartbeat` and `claim`. When a later start takes over, the earlier one gets 410 and must end. |
 | `POST heartbeat` | Renew held runs. An answer with `continue: false` means stop now. |
 | `POST claim` | Take the next ready run, or `null`. |
 | `POST runs/{id}/progress` | Report a short note and the runtime's session ID. |
