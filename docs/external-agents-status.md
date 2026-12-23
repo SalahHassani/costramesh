@@ -8,7 +8,7 @@ This page is updated with every milestone commit. It separates what automated te
 |---|---|---|
 | M37 · Audit and architecture | Done | Baseline: 121 tests passed, 1 skipped. [Audit](design/m37.md) |
 | M38 · Sandbox gateway | Done | A scripted worker over the real HTTP interface: connect, claim, progress, files, code changes, results, reconnection, lost worker, pause, cancel, mission stop, revocation, isolation between sandboxes. Full suite: 130 passed, 1 skipped |
-| M39 · Claude Code | Not started | |
+| M39 · Claude Code | Done | The local worker against a real sandbox with a scripted tool: files, code changes, usage, question and resume, cancel including child processes, timeout, usage limit, revocation, command rules. The connect screen in a phone sized browser. Full suite: 139 passed, 1 skipped |
 | M40 · Codex | Not started | |
 | M41 · Mixed teams | Not started | |
 | M42 · Agent communication | Not started | |
@@ -23,7 +23,7 @@ Real runs use the plan of the person who is signed in to each tool. They are kep
 |---|---|
 | Codex 0.179.0 on its own: small task, resumed session, structured result, write outside its folder refused | Done |
 | Claude Code 2.1.345 on its own: small task, structured result, read outside its folder refused | Done |
-| Claude Code completes a CostraMesh task | Outstanding (M39) |
+| Claude Code 2.1.345 repairs a small program through the gateway and returns the change, report and usage | Done |
 | Codex completes a CostraMesh task | Outstanding (M40) |
 | Claude Code and Codex at the same time | Outstanding (M40) |
 | Final demonstration: customer feedback application with Claude Code, Codex and a native QA agent | Outstanding. The native agent needs a real model, either a local Ollama model or a paid API key |

@@ -157,7 +157,12 @@
   const grid=list()
   if(!$('openStudio').hidden)panel.append(action('Configure agents',()=>openLegacy('openStudio','studioNav','Agents')))
   panel.append(grid)
-  await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs')]),([profiles,roles,runs])=>{
+  let previous=''
+  await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs'),manageMission?request('/gateway'):[]]),([profiles,roles,runs,links])=>{
+   if(grid.contains(document.activeElement)&&document.activeElement.matches('input,select'))return
+   const revision=JSON.stringify([profiles,roles,runs.map(run=>[run.id,run.version]),links.map(link=>[link.paused,link.credentials,link.workers.map(({heartbeat,...worker})=>worker)])])
+   if(revision===previous)return
+   previous=revision
    write(grid,profiles,profile=>{
     const node=card(profile.name,profile.status)
     if(profile.description)node.append(typed('p',profile.description))
@@ -166,9 +171,45 @@
     if(metadata.length)node.append(typed('p',metadata.join(' · '),'officeMuted'))
     const run=runs.find(item=>item.agent===profile.id&&!['completed','failed','cancelled'].includes(item.state))
     if(run)node.append(action(run.task+' · '+state(run.state),()=>navigate('Execution',run.id)))
+    const link=links.find(item=>item.agent===profile.id)
+    if(link)node.append(connection(profile,link))
     return node
    },'No visible agents.')
   })
+ }
+ const localTools={claude:'Claude Code'}
+ const issued=new Map()
+ function connection(profile,link){
+  const node=typed('details'),path='/gateway/agents/'+profile.id+'/credentials'
+  node.open=expanded.has(profile.id)
+  node.addEventListener('toggle',()=>{if(node.isConnected){if(node.open)expanded.add(profile.id);else expanded.delete(profile.id)}})
+  const online=link.workers.filter(worker=>worker.online)
+  node.append(typed('summary',online.length?'Connected worker':'Connect a worker'))
+  for(const worker of link.workers.slice(0,3))node.append(typed('p',[worker.runtime,worker.version,worker.online?'connected':'last seen '+time(worker.heartbeat)].filter(Boolean).join(' · '),'officeMuted'))
+  for(const item of link.credentials.filter(item=>item.active)){
+   const line=row()
+   line.append(typed('span',item.label+' · valid until '+time(item.expires)),action('Revoke access',async()=>{
+    if(!confirm('Disconnect this worker? Its current run returns to the queue.'))return
+    await request(path+'/'+item.id,'DELETE');issued.delete(profile.id);await refresh?.()
+   }))
+   node.append(line)
+  }
+  if(profile.owner!==nameTag||!profile.shared)return node
+  const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools)})
+  const steps=typed('div','','officeCard')
+  const show=()=>{
+   const token=issued.get(profile.id)
+   steps.hidden=!token
+   if(!token)return
+   const command='python -m bridges.worker '+tool.value+' --url '+location.origin+' --root ~/costramesh-agents/'+profile.id.slice(0,8)
+   steps.replaceChildren(typed('p','Run these in the CostraMesh folder on your computer. Paste the key when the first command waits for it. The key is shown only now.'),
+    typed('pre','read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN'),action('Copy worker key',()=>navigator.clipboard.writeText(token)),typed('pre',command),action('Copy command',()=>navigator.clipboard.writeText(command)))
+  }
+  tool.onchange=show;show()
+  node.append(action('Create worker key',async()=>{
+   issued.set(profile.id,(await request(path,'POST',{label:localTools[tool.value]})).token);show();await refresh?.()
+  },true),steps)
+  return node
  }
  async function agentMessages(view){
   const feed=list()
@@ -514,12 +555,15 @@
   const node=card(run.task,run.state),checkpoint=run.checkpoint
   const controls=row()
   node.append(typed('p',run.step_count+' model steps · '+time(run.created),'officeMuted'))
+  if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
   if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
   if(run.directive)node.append(typed('p','Pending control · '+run.directive,'officeMuted'))
   if(checkpoint.submission){
    const result=typed('div','','officeResult')
    result.append(typed('p',checkpoint.submission.summary))
    if(checkpoint.submission.limitations)result.append(typed('p',checkpoint.submission.limitations))
+   for(const item of checkpoint.submission.artifacts||[])result.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
+   if(checkpoint.submission.workspace)result.append(action('Review code changes',()=>navigate('Projects',checkpoint.submission.workspace.id)))
    if(checkpoint.submission.evidence.length)result.append(typed('small',checkpoint.submission.evidence.length+' cited findings'))
    node.append(result)
   }
@@ -583,9 +627,10 @@
   worker.setAttribute('role','status')
   panel.append(worker)
   if(manageMission){
-   const [tasks,catalog,profiles,files,registry]=await Promise.all([
-    request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),request('/tools/registry'),
+   const [tasks,catalog,profiles,files,registry,members]=await Promise.all([
+    request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),request('/tools/registry'),request('/agents'),
    ])
+   const profilesById=new Map(members.map(agent=>[agent.id,agent]))
    if(view!==turn)return
    const queue=typed('details','','officeCard')
    queue.open=!!selection?.task
@@ -594,22 +639,28 @@
    if(selection?.task)task.value=selection.task
    const consent=field(queue,'Authorize the configured model service',{type:'checkbox'})
    const publish=field(queue,'Allow shared findings',{type:'checkbox'})
+   const outside=typed('fieldset');outside.append(typed('legend','External agent'))
+   const change=field(outside,'Let it change files in its folder',{type:'checkbox',value:true})
+   const commands=field(outside,'Let it run commands on its computer. The worker must allow this too.',{type:'checkbox'})
    const tools=typed('fieldset');tools.append(typed('legend','Tools for this run'))
    const allowed=catalog.map(item=>[item.id,field(tools,item.description,{type:'checkbox'})])
    const connected=typed('fieldset');let granted=[]
    const offer=()=>{
     const agent=tasks.find(item=>item.key===task.value)?.assignee
+    outside.hidden=(profilesById.get(agent)?.runtime||'native')==='native'
+    tools.hidden=!outside.hidden
     connected.replaceChildren(typed('legend','Granted tools for this run'))
     granted=registry.tools.filter(tool=>tool.enabled&&tool.available&&tool.grants.some(grant=>grant.agent===agent&&grant.version===tool.version))
      .map(tool=>[tool.id,field(connected,tool.id+' · '+tool.description,{type:'checkbox'})])
     connected.hidden=!granted.length
    }
    task.onchange=offer;offer()
-   queue.append(tools,connected,action('Start agent run',async()=>{
+   queue.append(tools,outside,connected,action('Start agent run',async()=>{
     if(!task.value)throw Error('Choose a waiting assigned task.')
     await request('/runtime/runs','POST',{
      key:crypto.randomUUID(),task:task.value,allow_provider:consent.checked,publish_findings:publish.checked,
-     tools:allowed.filter(([,input])=>input.checked).map(([id])=>id),
+     tools:outside.hidden?allowed.filter(([,input])=>input.checked).map(([id])=>id):[],
+     external:{access:change.checked?'write':'read',commands:commands.checked},
      connected_tools:granted.filter(([,input])=>input.checked).map(([id])=>id),
     })
     await refresh()
@@ -634,7 +685,7 @@
    const team={delegations,reviews,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
    worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
    if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
-   const revision=JSON.stringify([items.map(item=>[item.id,item.version]),artifacts.map(item=>[item.id,item.state]),
+   const revision=JSON.stringify([items.map(item=>[item.id,item.version,item.checkpoint.progress]),artifacts.map(item=>[item.id,item.state]),
     delegations.map(item=>[item.id,item.state]),reviews.map(item=>[item.id,item.verdict,item.resolution,item.current]),team.reviewers.map(agent=>agent.id)])
    if(previous===revision)return
    previous=revision
@@ -702,7 +753,7 @@
  $('closeOffice').onclick=()=>modal.close()
  modal.onclose=()=>{turn++;refresh=null;panel.replaceChildren()}
  window.addEventListener('mesh-mission-events',schedule)
- window.addEventListener('mesh-room-ended',()=>{drafts.clear();expanded.clear();modal.close()})
+ window.addEventListener('mesh-room-ended',()=>{drafts.clear();issued.clear();expanded.clear();modal.close()})
  window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
  setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Conversations','Tools','Projects','Execution'].includes(tab))refresh().catch(reportOffice)},4000)

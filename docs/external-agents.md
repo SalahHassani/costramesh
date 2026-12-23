@@ -44,6 +44,55 @@ Send `Authorization: Bearer <credential>` to each path under `/gateway/worker`. 
 
 Coordinators use `GET /gateway`, `POST` and `DELETE /gateway/agents/{id}/credentials`, and `PUT /gateway/agents/{id}/pause`.
 
+## Run a local worker
+
+The worker connects a command line agent on your computer. It uses the sign-in that the tool already has. It never reads, copies or sends those credentials.
+
+| Tool | Name | Needs |
+|---|---|---|
+| Claude Code | `claude` | An installed and signed in Claude Code. The copy inside the desktop app is found too |
+
+1. In **Virtual office → Agents**, open the external agent, choose the tool and create a worker key.
+2. On your computer, in the CostraMesh folder with its virtual environment active, check the tool with `python -m bridges.worker claude --check`.
+3. Run the commands that the office shows:
+
+```sh
+read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN
+python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/builder
+```
+
+The key can also come from `--token-file`, a file that only you can read. A server on another computer needs `https`.
+
+| Option | Meaning |
+|---|---|
+| `--root` | Folder for this agent. One worker per folder. Keep it to reconnect as the same worker |
+| `--model` | Model name for the tool. The default is the tool's own choice |
+| `--slots` | Runs at the same time, 1 to 4 |
+| `--timeout` | Seconds before a run is stopped, 1800 by default |
+| `--allow-commands` | Let runs that allow it execute commands on this computer |
+| `--pass-env NAME` | Give the tool one more environment variable, such as an API key. This can change who pays |
+| `--once` | Stop after one run |
+
+What the worker does for each run:
+
+- It makes a new folder and puts the assigned code workspace in it. The tool works only there.
+- It starts the tool with the task on its input, a short list of environment variables and a required report format. Waiting for work never starts the tool.
+- It sends short progress notes. It keeps the raw output in the run's folder on your computer.
+- It returns the changed code as one workspace revision, or new files as shared files. Links, caches and files over the size limits are left out and named in the report.
+- An answer, a revision request or a retry continues the tool's own session when the same worker takes it.
+- It stops the tool and every process the tool started when the run is paused, cancelled or revoked, when it takes too long, or when the server cannot be reached for one lease.
+- A sign-in problem, usage limit or timeout fails the run at once. A crash is tried again up to the run's attempt limit.
+
+Claude Code runs with `--restricted`: your personal settings, hooks and MCP servers are not loaded, and its file tools stay inside the run's folder. A read only run has no tools that write. Permission prompts are refused, never bypassed.
+
+With commands allowed, the tool can run programs as you, outside that folder too. Allow this only for tasks you trust, on an account or computer without private data.
+
+Try it with the tool you are signed in to. This uses a little of your plan:
+
+```sh
+python -m examples.external_agents claude --model claude=haiku
+```
+
 ## Usage
 
 An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost that the runtime reports, and does not count them against the sandbox token ceiling.

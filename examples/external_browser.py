@@ -1,0 +1,84 @@
+"""Connect an external agent from the office, on a phone screen, with a scripted tool."""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from playwright.sync_api import expect, sync_playwright
+
+URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
+CLI = Path(__file__).parents[1] / "tests" / "scripted_cli.py"
+SETUP = """async () => {
+  const save = async (path, data, method = 'PUT') => (await api(path, {
+    method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
+  })).json()
+  await save('/plan/mission', {revision: 0, objective: 'Prepare the notes'})
+  const agent = await save('/agents', {
+    name: 'Local Claude', shared: true, provider: 'external',
+    permissions: ['task.execute', 'agent.message']
+  }, 'POST')
+  await save('/plan/tasks', {
+    key: 'notes', title: 'Write notes', assignee: agent.id,
+    instructions: 'WRITE the notes.', criteria: 'A file exists.'
+  })
+}"""
+
+
+def main():
+    with sync_playwright() as pw, TemporaryDirectory() as folder:
+        browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("dialog", lambda dialog: dialog.accept())
+        page.goto(URL)
+        page.locator("#who").fill("Owner")
+        page.locator("#create").click()
+        expect(page.locator("#status")).to_contain_text("Protected")
+        page.evaluate(SETUP)
+        page.locator("#openOffice").click()
+        office = page.locator("#virtualOffice")
+        nav = office.get_by_role("navigation", name="Office sections")
+        nav.get_by_role("button", name="Agents", exact=True).click()
+        office.get_by_text("Connect a worker").click()
+        with page.expect_response(re.compile("/credentials$")) as issued:
+            office.get_by_role("button", name="Create worker key").click()
+        token = issued.value.json()["token"]
+        expect(office.get_by_text("--url " + URL)).to_be_visible()
+        assert token not in office.inner_text()
+        nav.get_by_role("button", name="Execution", exact=True).click()
+        office.get_by_text("Queue work").click()
+        expect(office.get_by_label("Let it change files")).to_be_checked()
+        office.get_by_label("Authorize the configured").check()
+        office.get_by_role("button", name="Start agent run").click()
+        expect(office.locator("article", has_text="notes")).to_contain_text("Queued")
+        subprocess.run(
+            [sys.executable, "-m", "bridges.worker", "claude", "--once"]
+            + ["--binary", str(CLI), "--root", folder, "--url", URL],
+            env={**os.environ, "MESH_WORKER_TOKEN": token},
+            check=True,
+            timeout=60,
+        )
+        run = office.locator("article", has_text="Ready for review")
+        with page.expect_download() as download:
+            run.get_by_role("button", name="Download notes.md").click()
+        assert download.value.suggested_filename == "notes.md"
+        run.get_by_role("button", name="Accept result").click()
+        expect(office.locator("article", has_text="Completed")).to_be_visible()
+        nav.get_by_role("button", name="Agents", exact=True).click()
+        expect(office.get_by_text("claude-code · 9.9.9")).to_have_count(1)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        if shot := os.getenv("MESH_SCREENSHOT"):
+            page.screenshot(path=shot)
+        office.get_by_role("button", name="Revoke access").click()
+        expect(office.get_by_role("button", name="Revoke access")).to_have_count(0)
+        assert not errors, errors
+        browser.close()
+    print("External agent connection passed on a phone screen")
+
+
+if __name__ == "__main__":
+    main()

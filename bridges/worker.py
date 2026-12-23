@@ -1,0 +1,706 @@
+"""Run a local command line agent as one external agent of one CostraMesh sandbox.
+
+The worker makes outbound requests only. It claims a run, starts the tool in a folder of
+its own, reports progress, and returns files and one report. The tool never receives the
+worker credential.
+"""
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote, urlsplit
+from uuid import UUID, uuid4
+
+import httpx
+import psutil  # type: ignore[import-untyped]
+
+from bridges.runtimes import (
+    RUNTIMES,
+    Execution,
+    Options,
+    environment,
+    prompt,
+    short,
+)
+
+IGNORED = {
+    ".git",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".venv",
+    "__pycache__",
+    "node_modules",
+}
+MAX_FILE = 5 * 1024 * 1024
+MAX_FILES = 400
+SINGLE_FILES = 20
+NOTE_SECONDS = 5
+LINE = 8 * 1024 * 1024
+LOG = 5 * 1024 * 1024
+
+
+class Refused(Exception):
+    """The credential no longer opens the sandbox."""
+
+
+class Lost(Exception):
+    """The run belongs to someone else now, or was stopped."""
+
+
+def address(url):
+    """Accept the server address other clients use. Require TLS away from this computer."""
+    parts = urlsplit(url)
+    scheme = {"ws": "http", "wss": "https"}.get(parts.scheme, parts.scheme)
+    local = parts.hostname in ("127.0.0.1", "localhost", "::1")
+    if scheme not in ("http", "https") or not parts.netloc or parts.username:
+        raise ValueError("Give the server address as http or https.")
+    if scheme == "http" and not local:
+        raise ValueError("Use https for a server on another computer.")
+    return f"{scheme}://{parts.netloc}"
+
+
+class Gateway:
+    def __init__(self, http, token):
+        self.http, self.token = http, token
+
+    def clean(self, value):
+        """Remove the credential from anything the tool may have printed."""
+        if isinstance(value, str):
+            return value.replace(self.token, "[removed]").replace("\0", "")
+        if isinstance(value, dict):
+            return {key: self.clean(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [self.clean(item) for item in value]
+        return value
+
+    def send(self, method, path, job=None, **values):
+        headers = {
+            "Authorization": "Bearer " + self.token,
+            **values.pop("headers", {}),
+        }
+        if job:
+            headers["X-Lease"] = job["lease"]
+        if "json" in values:
+            values["json"] = self.clean(values["json"])
+        reply = self.http.request(
+            method, "/gateway/worker/" + path, headers=headers, **values
+        )
+        if reply.status_code == 401:
+            raise Refused("The worker credential is not valid any more.")
+        return reply
+
+    def patient(self, method, path, job=None, stopped=lambda: False, **values):
+        """Repeat a request that has its own key until the server answers."""
+        delay = 1
+        while True:
+            try:
+                reply = self.send(method, path, job, **values)
+                if reply.status_code < 500:
+                    return reply
+            except httpx.TransportError:
+                pass
+            if stopped():
+                raise Lost("The run was stopped.")
+            time.sleep(delay)
+            delay = min(delay * 2, 20)
+
+
+class Job:
+    """One claimed run and the process that works on it."""
+
+    def __init__(self, data):
+        self.data = data
+        self.process = None
+        self.stopped = threading.Event()
+        self.reason = ""
+        self.renewed = time.monotonic()
+        self.lock = threading.Lock()
+
+    def stop(self, reason):
+        with self.lock:
+            if not self.stopped.is_set():
+                self.reason = reason
+                self.stopped.set()
+            process = self.process
+        if process:
+            end_group(process.pid)
+
+    def begin(self, process):
+        with self.lock:
+            self.process = process
+            stopped = self.stopped.is_set()
+        if stopped:
+            end_group(process.pid)
+
+
+def end_group(pid):
+    """Stop the tool and everything it started."""
+    for sign, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 1.0)):
+        try:
+            os.killpg(pid, sign)
+        except (ProcessLookupError, PermissionError):
+            return
+        limit = time.monotonic() + wait
+        while time.monotonic() < limit:
+            if not group_alive(pid):
+                return
+            time.sleep(0.05)
+
+
+def group_alive(pid):
+    for process in psutil.process_iter():
+        try:
+            if (
+                os.getpgid(process.pid) == pid
+                and process.status() != psutil.STATUS_ZOMBIE
+            ):
+                return True
+        except (psutil.Error, OSError):
+            continue
+    return False
+
+
+def tree(folder, known=()):
+    """Regular files the agent left, without links, caches and oversized files."""
+    files, skipped = {}, []
+    for base, folders, names in os.walk(folder):
+        place = Path(base).relative_to(folder)
+        folders[:] = sorted(
+            name
+            for name in folders
+            if not (Path(base) / name).is_symlink()
+            and (
+                name not in IGNORED
+                or any(
+                    path.startswith((place / name).as_posix() + "/") for path in known
+                )
+            )
+        )
+        for name in sorted(names):
+            path = Path(base) / name
+            label = (place / name).as_posix()
+            details = path.lstat()
+            if not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FILE:
+                skipped.append(label)
+            else:
+                files[label] = path.read_bytes()
+    return files, skipped
+
+
+def pack(files):
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, content in sorted(files.items()):
+            archive.writestr(path, content)
+    return data.getvalue()
+
+
+def unpack(data, folder):
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for item in archive.infolist():
+            path = PurePosixPath(item.filename)
+            if path.is_absolute() or ".." in path.parts or item.is_dir():
+                raise ValueError("The server sent an unsafe path.")
+            target = folder / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.read(item))
+
+
+def digests(files):
+    return {path: hashlib.sha256(data).hexdigest() for path, data in files.items()}
+
+
+class Worker:
+    def __init__(
+        self, gateway, runtime, root, options, *, slots=1, timeout=1800, extra=()
+    ):
+        self.gateway, self.runtime, self.options = gateway, runtime, options
+        self.root, self.slots, self.timeout, self.extra = root, slots, timeout, extra
+        self.jobs: dict[str, Job] = {}
+        self.finished = threading.Event()
+        self.failure = ""
+        self.beating = 20
+        self.lease = 90
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        (root / "runs").mkdir(exist_ok=True, mode=0o700)
+        self.lock = open(root / "worker.lock", "w")  # noqa: SIM115 - held until the worker ends
+        try:
+            fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            self.lock.close()
+            raise RuntimeError("Another worker already uses this folder.") from error
+        self.instance = self.identity()
+
+    def identity(self):
+        """The same folder reconnects as the same worker."""
+        path = self.root / "instance"
+        if path.exists():
+            return str(UUID(path.read_text().strip()))
+        value = str(uuid4())
+        path.write_text(value)
+        return value
+
+    def say(self, text):
+        print(self.gateway.clean(text), file=sys.stderr, flush=True)
+
+    def register(self):
+        reply = self.gateway.patient(
+            "POST",
+            "register",
+            stopped=self.finished.is_set,
+            json={
+                "instance": self.instance,
+                "runtime": self.runtime.name,
+                "version": self.runtime.version(),
+                "environment": {
+                    "system": sys.platform,
+                    "commands": "allowed" if self.options.commands else "off",
+                    "model": self.options.model or "tool default",
+                },
+                "slots": self.slots,
+            },
+        )
+        reply.raise_for_status()
+        answer = reply.json()
+        self.beating, self.lease = answer["heartbeat_seconds"], answer["lease_seconds"]
+        self.say(f"Connected as {answer['agent']['name']} with {self.runtime.name}.")
+
+    def recover(self):
+        """End tools that outlived an earlier worker. Their runs were released."""
+        for path in (self.root / "runs").glob("*/process.json"):
+            try:
+                saved = json.loads(path.read_text())
+                process = psutil.Process(saved["pid"])
+                if abs(process.create_time() - saved["started"]) < 1:
+                    end_group(saved["pid"])
+            except (psutil.Error, ValueError, KeyError):
+                pass
+            path.unlink(missing_ok=True)
+
+    def stop(self, reason, failed=False):
+        if failed:
+            self.failure = reason
+        self.finished.set()
+        for job in list(self.jobs.values()):
+            job.stop(reason)
+
+    def pulse(self):
+        while not self.finished.wait(self.beating):
+            jobs = dict(self.jobs)
+            try:
+                reply = self.gateway.send(
+                    "POST",
+                    "heartbeat",
+                    json={
+                        "instance": self.instance,
+                        "runs": [
+                            {"run": rid, "lease": job.data["lease"]}
+                            for rid, job in jobs.items()
+                        ],
+                    },
+                )
+                if reply.status_code == 200:
+                    for item in reply.json()["runs"]:
+                        if item["continue"]:
+                            jobs[item["run"]].renewed = time.monotonic()
+                        else:
+                            jobs[item["run"]].stop(item["reason"])
+            except Refused as error:
+                self.stop(str(error), failed=True)
+                return
+            except httpx.TransportError:
+                pass
+            for job in jobs.values():
+                if time.monotonic() - job.renewed > self.lease:
+                    job.stop("The server could not be reached before the lease ended.")
+
+    def run(self, once=False):
+        """Claim work until stopped. Waiting for work never starts the tool."""
+        self.recover()
+        threads: list[threading.Thread] = []
+        delay, key = 2.0, uuid4().hex
+        try:
+            self.register()
+            threading.Thread(target=self.pulse, daemon=True).start()
+            while not self.finished.is_set():
+                threads = [thread for thread in threads if thread.is_alive()]
+                data = None
+                if len(threads) < self.slots:
+                    try:
+                        reply = self.gateway.send(
+                            "POST",
+                            "claim",
+                            json={"instance": self.instance, "key": key},
+                        )
+                        if reply.status_code < 500:
+                            key = uuid4().hex
+                            data = reply.json() if reply.is_success else None
+                            if reply.status_code == 409:
+                                self.register()
+                    except httpx.TransportError:
+                        delay = max(delay, 5.0)
+                if data:
+                    delay = 2.0
+                    job = Job(data)
+                    self.jobs[data["run"]] = job
+                    thread = threading.Thread(target=self.work, args=(job,))
+                    thread.start()
+                    threads.append(thread)
+                    if once:
+                        break
+                    continue
+                self.finished.wait(delay)
+                delay = min(delay * 1.3, 10.0)
+            for thread in threads:
+                thread.join()
+        except Refused as error:
+            self.stop(str(error), failed=True)
+        except KeyboardInterrupt:
+            self.stop("The worker was stopped by its operator.")
+        finally:
+            for thread in threads:
+                thread.join()
+            self.finished.set()
+            self.lock.close()
+        return self.failure
+
+    def work(self, job):
+        rid = job.data["run"]
+        self.say(f"Started {job.data['task']}, attempt {job.data['attempt']}.")
+        try:
+            self.execute(job)
+            self.say(f"Finished {job.data['task']}.")
+        except (Lost, Refused) as error:
+            self.say(f"Stopped {job.data['task']}. {error}")
+            if self.finished.is_set() and not isinstance(error, Refused):
+                self.give_back(job, str(error))
+        except Exception as error:  # noqa: BLE001 - one run must not end the worker
+            self.say(f"Could not finish {job.data['task']}. {error}")
+            self.give_back(job, "The worker could not complete this attempt.")
+        finally:
+            self.jobs.pop(rid, None)
+
+    def give_back(self, job, reason, retry=True):
+        try:
+            self.gateway.send(
+                "POST",
+                f"runs/{job.data['run']}/stop",
+                job.data,
+                json={"key": uuid4().hex, "reason": short(reason, 200), "retry": retry},
+            )
+        except (httpx.TransportError, Refused):
+            pass  # The lease ends by itself.
+
+    def ask(self, job, method, action, **values):
+        reply = self.gateway.patient(
+            method,
+            f"runs/{job.data['run']}/{action}",
+            job.data,
+            job.stopped.is_set,
+            **values,
+        )
+        if reply.status_code in (404, 409) and self.current(job) is False:
+            raise Lost("The run lease ended.")
+        return reply
+
+    def current(self, job):
+        reply = self.gateway.patient(
+            "POST",
+            f"runs/{job.data['run']}/progress",
+            job.data,
+            job.stopped.is_set,
+            json={},
+        )
+        return reply.is_success
+
+    def prepare(self, job):
+        """Use a fresh folder, or the same one when the tool can continue its session."""
+        data = job.data
+        home = self.root / "runs" / str(UUID(data["run"]))
+        folder, marker = home / "work", home / "base.json"
+        desk = data["workspace"]
+        base = [desk["id"], desk["revision"]] if desk else None
+        try:
+            saved = json.loads(marker.read_text())
+        except (OSError, ValueError):
+            saved = None
+        if data["session"] and folder.is_dir() and saved and saved["base"] == base:
+            return home, folder, data["session"], saved["files"]
+        shutil.rmtree(home, ignore_errors=True)
+        folder.mkdir(parents=True, mode=0o700)
+        if desk:
+            reply = self.ask(job, "GET", "workspace").raise_for_status()
+            unpack(reply.content, folder)
+            base = [desk["id"], int(reply.headers["X-Revision"])]
+        files = digests(tree(folder)[0])
+        marker.write_text(json.dumps({"base": base, "files": files}))
+        return home, folder, None, files
+
+    def execute(self, job):
+        home, folder, session, before = self.prepare(job)
+        commands = self.options.commands and job.data["policy"]["commands"]
+        options = Options(self.options.model, commands)
+        started = time.monotonic()
+        seen = self.launch(job, home, folder, session, options)
+        if job.stopped.is_set():
+            raise Lost(job.reason)
+        elapsed = int((time.monotonic() - started) * 1000)
+        if re.fullmatch(r"[\w-]{1,100}", seen.session):
+            self.ask(job, "POST", "progress", json={"session": seen.session})
+        if not seen.report:
+            self.give_back(
+                job, seen.error or "The tool ended without a report.", seen.retry
+            )
+            return
+        report = {
+            **seen.report,
+            "summary": seen.report["summary"][:4000],
+            "limitations": seen.report["limitations"][:1800],
+            "evidence": seen.report["evidence"][:16],
+            "findings": [
+                {"title": item["title"][:180], "content": item["content"][:4000]}
+                for item in seen.report["findings"][:5]
+            ],
+        }
+        missing = self.deliver(job, home, folder, before)
+        if missing:
+            report["limitations"] = short(
+                f"{report['limitations']} Not returned: {', '.join(missing)}", 2000
+            )
+        reply = self.ask(
+            job,
+            "POST",
+            "finish",
+            json={
+                "key": uuid4().hex,
+                "report": report,
+                "usage": seen.usage,
+                "duration_ms": elapsed,
+            },
+        )
+        if not reply.is_success:
+            self.give_back(job, "The report was refused by the server.", False)
+
+    def launch(self, job, home, folder, session, options):
+        seen = Execution()
+        process = subprocess.Popen(
+            self.runtime.command(job.data, folder, session, options),
+            cwd=folder,
+            env=environment(self.extra),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            start_new_session=True,
+        )
+        job.begin(process)
+        (home / "process.json").write_text(
+            json.dumps({"pid": process.pid, "started": started_at(process.pid)})
+        )
+        limit = threading.Timer(self.timeout, self.expire, (job, process, seen))
+        limit.daemon = True
+        limit.start()
+        errors: list[bytes] = []
+        drain = threading.Thread(target=self.drain, args=(process, errors))
+        drain.start()
+        notes = threading.Thread(target=self.report_progress, args=(job, process, seen))
+        notes.start()
+        try:
+            assert process.stdin and process.stdout
+            with contextlib.suppress(BrokenPipeError), process.stdin as given:
+                given.write(prompt(job.data, options.commands).encode())
+            self.read(process, home, seen)
+        finally:
+            # A finished tool leaves nothing running behind it.
+            end_group(process.pid)
+            process.wait()
+            limit.cancel()
+            drain.join()
+            notes.join()
+            (home / "process.json").unlink(missing_ok=True)
+        self.runtime.close(home, seen)
+        if not seen.report and not seen.error:
+            tail = b"".join(errors).decode(errors="replace")[-300:]
+            seen.error = short(f"The tool ended with code {process.returncode}. {tail}")
+        return seen
+
+    def expire(self, job, process, seen):
+        seen.error = f"The tool did not finish within {self.timeout} seconds."
+        seen.retry = False
+        end_group(process.pid)
+
+    def read(self, process, home, seen):
+        written = 0
+        with open(home / "output.jsonl", "ab") as log:
+            os.chmod(log.name, 0o600)
+            while line := process.stdout.readline(LINE):
+                if written < LOG:
+                    written += log.write(line)
+                try:
+                    event = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(event, dict):
+                    self.runtime.read(event, seen)
+
+    def drain(self, process, errors):
+        while part := process.stderr.read1(4096):
+            errors.append(part)
+            del errors[:-4]
+
+    def report_progress(self, job, process, seen):
+        sent = ""
+        while process.poll() is None and not job.stopped.wait(NOTE_SECONDS):
+            note = seen.note[:500]
+            if note == sent:
+                continue
+            try:
+                self.gateway.send(
+                    "POST",
+                    f"runs/{job.data['run']}/progress",
+                    job.data,
+                    json={"note": note},
+                )
+                sent = note
+            except (httpx.TransportError, Refused):
+                pass  # The heartbeat decides whether the run continues.
+
+    def deliver(self, job, home, folder, before):
+        """Return the changed code tree, or the new files of a task without a workspace."""
+        files, skipped = tree(folder, before)
+        for path in [path for path, data in files.items() if self.leaks(data)]:
+            del files[path]
+            skipped.append(path)
+        if job.data["policy"]["access"] != "write" or digests(files) == before:
+            return skipped
+        if job.data["workspace"]:
+            return skipped + self.return_tree(job, home, files)
+        new = {
+            path: data
+            for path, data in files.items()
+            if before.get(path) != hashlib.sha256(data).hexdigest()
+        }
+        task = re.sub(r"[^\w-]", "-", job.data["task"])[:60]
+        if len(new) > SINGLE_FILES or any("/" in path for path in new):
+            new = {f"{task}-files.zip": pack(new)}
+        for name, data in new.items():
+            if not self.upload(job, name, data) and not self.upload(
+                job, f"{task}-{name}"[:150], data
+            ):
+                skipped.append(name)
+        return skipped
+
+    def leaks(self, data):
+        return self.gateway.token.encode() in data
+
+    def return_tree(self, job, home, files):
+        base, _ = json.loads((home / "base.json").read_text()).values()
+        reply = self.ask(
+            job,
+            "PUT",
+            "workspace",
+            content=pack(files),
+            headers={"X-Base": str(base[1])},
+        )
+        if not reply.is_success:
+            detail = reply.json().get("detail", "") if reply.content else ""
+            return [f"the code changes ({short(detail, 200)})"]
+        base[1] = reply.json()["revision"]
+        (home / "base.json").write_text(
+            json.dumps({"base": base, "files": digests(files)})
+        )
+        return []
+
+    def upload(self, job, name, data):
+        if not data or len(data) > MAX_FILE:
+            return False
+        return self.ask(
+            job, "PUT", "artifacts", content=data, headers={"X-Filename": quote(name)}
+        ).is_success
+
+
+def started_at(pid):
+    try:
+        return psutil.Process(pid).create_time()
+    except psutil.Error:
+        return 0
+
+
+def credential(path):
+    if path:
+        file = Path(path).expanduser()
+        if stat.S_IMODE(file.stat().st_mode) & 0o077:
+            raise PermissionError(f"Only you should be able to read {file}.")
+        return file.read_text().strip()
+    return os.environ.pop("MESH_WORKER_TOKEN", "").strip()
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runtime", choices=sorted(RUNTIMES))
+    parser.add_argument("--root", help="folder for this agent's runs")
+    parser.add_argument("--url", default=os.getenv("MESH_URL", "http://127.0.0.1:8787"))
+    parser.add_argument("--token-file", help="private file with the worker credential")
+    parser.add_argument("--binary", default="", help="path of the tool")
+    parser.add_argument("--model", default="", help="model name for the tool")
+    parser.add_argument("--slots", type=int, choices=range(1, 5), default=1)
+    parser.add_argument("--timeout", type=int, default=1800, help="seconds for one run")
+    parser.add_argument("--pass-env", action="append", default=[], metavar="NAME")
+    parser.add_argument(
+        "--allow-commands",
+        action="store_true",
+        help="let runs that allow it execute commands on this computer",
+    )
+    parser.add_argument("--once", action="store_true", help="stop after one run")
+    parser.add_argument("--check", action="store_true", help="only inspect the tool")
+    chosen = parser.parse_args(arguments)
+    try:
+        runtime = RUNTIMES[chosen.runtime](chosen.binary)
+        ready = runtime.signed_in()
+        print(
+            f"{runtime.name} {runtime.version()} at {runtime.binary}, "
+            + ("signed in." if ready else "not signed in."),
+            file=sys.stderr,
+        )
+        if chosen.check or not ready:
+            return 0 if ready else 1
+        token = credential(chosen.token_file)
+        if not token or not chosen.root:
+            parser.error("Give --root and a credential in MESH_WORKER_TOKEN or a file.")
+        if "MESH_WORKER_TOKEN" in chosen.pass_env:
+            parser.error("The tool never receives the worker credential.")
+        worker = Worker(
+            Gateway(httpx.Client(base_url=address(chosen.url), timeout=60), token),
+            runtime,
+            Path(chosen.root).expanduser().resolve(),
+            Options(chosen.model, chosen.allow_commands),
+            slots=chosen.slots,
+            timeout=chosen.timeout,
+            extra=chosen.pass_env,
+        )
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(error, file=sys.stderr)
+        return 1
+    signal.signal(signal.SIGTERM, lambda *_: worker.stop("The worker was stopped."))
+    failure = worker.run(chosen.once)
+    if failure:
+        print(failure, file=sys.stderr)
+    return 1 if failure else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

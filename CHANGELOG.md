@@ -6,6 +6,10 @@
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.
 
+### M39 · Claude Code (preview)
+
+- Added a local worker that runs the installed Claude Code for one external agent, with its existing sign-in. It works in a folder per run, returns files or code changes, reports progress and usage, continues sessions and stops with the run. The office can create and revoke worker keys, and choose what an external agent may do.
+
 ### Office screens for agent work
 
 - Added screens for agent messages, tool access, tool approvals and receipts, and coding projects with workspace review. A run can now select granted tools from the office.
