@@ -5,11 +5,14 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pgserver
 import psycopg
+from psycopg import sql
 
 import agent_runs
 import mission_log
@@ -65,68 +68,8 @@ def inventory(db):
     }
 
 
-WORKSPACE_TABLES = (
-    "rooms",
-    "assignments",
-    "member_keys",
-    "sandbox_invites",
-    "membership_requests",
-    "agents",
-    "agent_credentials",
-    "conversations",
-    "conversation_agents",
-    "conversation_messages",
-    "knowledge_entries",
-    "knowledge_versions",
-    "knowledge_evidence",
-    "primary_missions",
-    "primary_mission_versions",
-    "work_tasks",
-    "work_dependencies",
-    "work_events",
-    "work_leases",
-    "mission_roles",
-    "plan_proposals",
-    "work_questions",
-    "generation_runs",
-    "generation_jobs",
-    "room_usage_budgets",
-    "wasm_jobs",
-)
-RUNTIME_TABLES = (
-    "agent_runs",
-    "agent_run_steps",
-    "mission_planning_requests",
-    "knowledge_assessments",
-    "knowledge_vectors",
-    "knowledge_consolidation",
-    "artifact_checks",
-    "message_envelopes",
-    "message_recipients",
-    "agent_delegations",
-    "delegated_tasks",
-    "agent_reviews",
-    "registered_tools",
-    "tool_grants",
-    "tool_executions",
-    "code_blobs",
-    "projects",
-    "project_versions",
-    "workspaces",
-    "workspace_revisions",
-    "workspace_checks",
-    "gateway_credentials",
-    "gateway_workers",
-    "gateway_requests",
-    "run_artifacts",
-    "agent_questions",
-)
-
-
-def workspace_inventory(db, tables=WORKSPACE_TABLES):
-    """Fingerprint durable workspace rows without exposing their contents."""
-    from psycopg import sql
-
+def workspace_inventory(db, tables):
+    """The inventory of archives in format 2, which names the tables it compared."""
     digest = hashlib.sha256()
     counts = {}
     for table in tables:
@@ -148,6 +91,45 @@ def workspace_inventory(db, tables=WORKSPACE_TABLES):
     return {"tables": counts, "digest": digest.hexdigest()}
 
 
+def full_inventory(db):
+    """Rows and a digest for every table there is, so a new table cannot be forgotten."""
+    db.execute("set local time zone 'UTC'")
+    found: dict[str, list[tuple[str, str]]] = {}
+    for table, column, kind in db.execute(
+        """select t.table_name,c.column_name,c.data_type from information_schema.tables t
+        join information_schema.columns c using(table_schema,table_name)
+        where t.table_schema='public' and t.table_type='BASE TABLE'
+        order by t.table_name,c.ordinal_position"""
+    ):
+        found.setdefault(table, []).append((column, kind))
+    result = {}
+    for table, columns in found.items():
+        # Files are compared by their hash, so a large one is not held in memory.
+        parts = [
+            sql.SQL(
+                "encode(sha256({}),'hex')" if kind == "bytea" else "{}::text"
+            ).format(sql.Identifier(column))
+            for column, kind in columns
+        ]
+        digest, count = hashlib.sha256(), 0
+        with db.cursor(name="full_inventory") as rows:
+            rows.execute(
+                sql.SQL(
+                    "select line from (select jsonb_build_array({})::text as line from {}) t "
+                    'order by line collate "C"'
+                ).format(sql.SQL(",").join(parts), sql.Identifier(table))
+            )
+            for (line,) in rows:
+                digest.update(line.encode() + b"\n")
+                count += 1
+        result[table] = {"rows": count, "digest": digest.hexdigest()}
+    # A cursor that restarted would hide new events from clients.
+    counters = db.execute(
+        "select sequencename,last_value from pg_sequences where schemaname='public' order by 1"
+    ).fetchall()
+    return {"tables": result, "counters": dict(counters)}
+
+
 def checksum(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -162,21 +144,7 @@ def backup(url, directory):
         assert row is not None
         snapshot = row[0]
         expected = inventory(db)
-        workspace_schema = db.execute(
-            "select to_regclass('generation_jobs')"
-        ).fetchone()
-        if workspace_schema and workspace_schema[0]:
-            tables = WORKSPACE_TABLES + tuple(
-                table
-                for table in RUNTIME_TABLES
-                if (
-                    relation := db.execute(
-                        "select to_regclass(%s)", (table,)
-                    ).fetchone()
-                )
-                and relation[0]
-            )
-            expected["workspace"] = workspace_inventory(db, tables)
+        expected["all"] = full_inventory(db)
         subprocess.run(
             [
                 BIN / "pg_dump",
@@ -191,7 +159,8 @@ def backup(url, directory):
             check=True,
         )
     manifest = {
-        "format": 2 if "workspace" in expected else 1,
+        "format": 3,
+        "created": datetime.now(UTC).isoformat(timespec="seconds"),
         "sha256": checksum(archive),
         "inventory": expected,
     }
@@ -202,7 +171,7 @@ def backup(url, directory):
 def restore(directory, target):
     archive = directory / "database.dump"
     manifest = json.loads((directory / "manifest.json").read_text())
-    if manifest["format"] not in (1, 2) or checksum(archive) != manifest["sha256"]:
+    if manifest["format"] not in (1, 2, 3) or checksum(archive) != manifest["sha256"]:
         raise ValueError("Backup integrity check failed")
     with local(target, fresh=True) as url:
         with psycopg.connect(url) as db:
@@ -222,17 +191,14 @@ def restore(directory, target):
         with psycopg.connect(url) as db:
             db.execute("drop table mesh_restore_pending")
             prior = schema.begin(db)
-            workspace = None
+            extra = {}
             if manifest["format"] == 2:
-                counts = manifest["inventory"]["workspace"]["tables"]
-                tables = WORKSPACE_TABLES + tuple(
-                    table for table in RUNTIME_TABLES if table in counts
-                )
-                workspace = workspace_inventory(db, tables)
+                tables = manifest["inventory"]["workspace"]["tables"]
+                extra["workspace"] = workspace_inventory(db, tables)
+            elif manifest["format"] == 3:
+                extra["all"] = full_inventory(db)
             schema.migrate(db, prior)
-            actual = inventory(db)
-            if workspace is not None:
-                actual["workspace"] = workspace
+            actual = {**inventory(db), **extra}
             if actual != manifest["inventory"]:
                 raise ValueError("Restored data differs from snapshot")
             # A request used after the snapshot must never be executable again.
@@ -262,11 +228,17 @@ def restore(directory, target):
             db.execute("delete from worker_heartbeats")
             db.execute("delete from wasm_jobs")
             # The archive may predate a revocation, so every worker must connect again.
-            db.execute("update gateway_credentials set revoked=now() where revoked is null")
+            db.execute(
+                "update gateway_credentials set revoked=now() where revoked is null"
+            )
             db.execute("update gateway_workers set heartbeat=null")
             db.execute("delete from gateway_requests")
             db.execute("""
                 update artifact_checks set state='cancelled',fence=null,deadline=null
+                where state in ('queued','running')
+            """)
+            db.execute("""
+                update workspace_checks set state='cancelled',fence=null,deadline=null
                 where state in ('queued','running')
             """)
             active = db.execute(
@@ -311,17 +283,32 @@ def restore(directory, target):
             return {"verified": actual, "cancelled_jobs": len(jobs)}
 
 
+def verify(directory):
+    """Restore into a temporary database, compare everything and throw it away."""
+    with tempfile.TemporaryDirectory(prefix="mesh-verify-") as place:
+        return restore(directory, Path(place) / "database")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["backup", "restore", "rollback-indexes"])
-    parser.add_argument("data", type=Path, help="Existing source or NEW restore target")
+    parser.add_argument(
+        "action", choices=["backup", "restore", "verify", "rollback-indexes"]
+    )
+    parser.add_argument(
+        "data", type=Path, nargs="?", help="Existing source or NEW restore target"
+    )
     parser.add_argument("--archive", type=Path)
     args = parser.parse_args()
     if os.getenv("DATABASE_URL"):
         parser.error("Embedded profile only. Do not set DATABASE_URL.")
     if args.action != "rollback-indexes" and not args.archive:
         parser.error("--archive required")
-    if args.action == "restore":
+    if bool(args.data) == (args.action == "verify"):
+        parser.error("Name the data directory, except for verify.")
+    if args.action == "verify":
+        checked = verify(args.archive)["verified"]
+        print(f"Verified {len(checked.get('all', {}).get('tables', ()))} tables.")
+    elif args.action == "restore":
         print(restore(args.archive, args.data))
     else:
         with local(args.data) as url:

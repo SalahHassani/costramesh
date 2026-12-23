@@ -15,6 +15,7 @@
 !tool_runtime.py
 !workspaces.py
 !operations.py
+!lifecycle.py
 !gateway.py
 !model_router.py
 !tool_catalog.py

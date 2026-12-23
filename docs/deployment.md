@@ -58,6 +58,7 @@ Set these in the API and worker environments. Rooms and agents cannot change the
 | `MESH_MCP_SERVERS` | JSON such as `{"docs":{"url":"https://mcp.example.org/mcp","token_env":"DOCS_MCP_TOKEN"}}` |
 | `MESH_CHECK_CONTAINER` | `docker` or `podman`, on a dedicated worker host |
 | `MESH_PYTHON_RUN_IMAGE`, `MESH_NODE_RUN_IMAGE`, `MESH_TYPESCRIPT_RUN_IMAGE`, `MESH_JAVA_RUN_IMAGE`, `MESH_CPP_RUN_IMAGE` | Pinned image digests for workspace checks |
+| `MESH_KEEP_HISTORY_DAYS`, `MESH_ARCHIVE_DIR` | Archive the history of accepted missions. See [data lifecycle](retention.md) |
 
 A worker that starts containers controls its host's container service. Give it a separate host without other secrets, and never mount the container socket into the application containers.
 
@@ -65,7 +66,7 @@ A worker that starts containers controls its host's container service. Give it a
 
 The gateway for Claude Code and Codex is part of the API and needs no extra service or variable. Workers only make outgoing requests to `/gateway/worker`, so the machine they run on opens no port. Over a network, give them an HTTPS address. The worker accepts plain HTTP only for the local computer. A proxy must allow request bodies of 5 MiB and responses of 20 MiB for files and code.
 
-Upgrading adds schema revisions 21 and 22, which only add tables and columns, and 23, which changes when seven references are checked so that a sandbox with mission tasks can be removed. After a restore every worker key is revoked. [External agents](external-agents.md)
+Upgrading adds schema revisions 21 and 22, which only add tables and columns, 23, which changes when seven references are checked so that a sandbox with mission tasks can be removed, and 24, which adds one table and one index for [data lifecycle](retention.md). After a restore every worker key is revoked. [External agents](external-agents.md)
 
 ## TLS example (not yet exercised)
 

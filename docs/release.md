@@ -2,7 +2,7 @@
 
 [Open the local report](http://127.0.0.1:8787/release) · [Install](../README.md) · [Mission guide](missions.md) · [Trust model](design/m3.md) · [Governance](../CONTRIBUTING.md)
 
-The local preview uses one application process on Linux with PostgreSQL schema revision 23. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
+The local preview uses one application process on Linux with PostgreSQL schema revision 24. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
 
 ## Storage decision
 
@@ -46,7 +46,7 @@ The second recovery drill used one synthetic 1 MiB pseudo-random file, one prote
 
 1. Stop writers and disconnect clients. Keep the previous application revision and dependency pins. Save a database backup and independently protect the vault root key if configured. Use a private operator directory outside the checkout.
 2. Run the new application with the same database configuration. Startup serializes schema work with a transaction advisory lock. The old unversioned schema becomes revision 1. Revision 2 adds room replay and owner mission indexes. Allow downtime for index creation. Newer revisions fail closed.
-3. Check `GET /ready` for HTTP 200 and the current schema revision, 23. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
+3. Check `GET /ready` for HTTP 200 and the current schema revision, 24. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors. Socket authorizations are process-local.
 4. For rollback, stop the new service. The additive indexes are compatible with M3. To remove them on the embedded profile, run `python -m recovery rollback-indexes .data/postgres` before restarting M3. Only revision 2 is accepted. Starting M4 again reapplies revision 2. For revision 3 and later, use a separately verified pre-upgrade backup before running an older server. For data corruption use a separately verified restore instead.
 
 The upgrade example exports only Python source from commit 9ab8ea5 into a temporary directory, creates a protected room through that version's API, then compares file and mission inventory after migration and repeated setup. Use a full clone. No published v0.4 tag is assumed.
@@ -64,7 +64,7 @@ PG_LOCAL_DIR="$HOME/mesh-drill/restored-01" python -m uvicorn server:app --host 
 - The dump and inventory use the same exported PostgreSQL snapshot. The archive is sensitive and unencrypted. Store it encrypted at rest with limited access. The checksum detects damage. Only restore trusted archives from a controlled source. A database dump can execute SQL during restoration.
 - A restore imports into an unused cluster, validates the snapshot and reconciles stale work before enabling startup. If verification fails, keep the target offline and retry from a verified archive into a different directory.
 - On M5 and later, peer enrollments are cleared and must be recreated. Invitations are removed, active file grants and outbound requests invalidated, reader jobs cancelled and expired rooms purged. Reconcile provider receipts and outstanding holds separately. Check revocations since the snapshot and rotate affected member keys before allowing traffic. An old backup can reintroduce old credentials. Preserve vault.key separately and restore it privately beside the new data directory only when necessary. Avoid sharing its parent with other installations.
-- Drill against isolated synthetic data before handling real backups. Set an explicit retention policy and backup frequency. Without continuous WAL archiving, the latest usable snapshot determines potential data loss.
+- Drill against isolated synthetic data before handling real backups. The [data lifecycle](retention.md) page has the retention rules and a backup policy. Without continuous WAL archiving, the latest usable snapshot determines potential data loss.
 - External PostgreSQL deployments require operator-managed backups, isolated restore and equivalent reconciliation. The local utility does not administer external databases. Keep one app process until sessions are shared, use a dedicated database and restrict network access. No Helm or production deployment is certified.
 
 ## Reproduce

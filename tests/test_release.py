@@ -125,8 +125,8 @@ def test_recovery(client, tmp_path):
         before = recovery.backup(server.store.url, archive)
         assert before["messages"] == before["versions"] == before["missions"] == 1
         assert before["bytes"] == 1048576
-        assert before["workspace"]["tables"]["agents"] == 1
-        assert before["workspace"]["tables"]["membership_requests"] == 1
+        assert before["all"]["tables"]["agents"]["rows"] == 1
+        assert before["all"]["tables"]["membership_requests"]["rows"] == 1
         client.post(
             "/missions/" + s["id"],
             headers=h,

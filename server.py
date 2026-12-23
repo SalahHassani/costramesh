@@ -43,6 +43,7 @@ import invitations
 import isolated_tools
 import knowledge
 import knowledge_index
+import lifecycle
 import membership
 import mission_log
 import missions
@@ -232,10 +233,14 @@ def expire():
         LOG.error("Expired sandboxes were not removed: %s", type(error).__name__)
 
 
+housekeeping = lifecycle.Schedule()
+
+
 async def sweep():
     while True:
         await asyncio.sleep(10)
         await asyncio.to_thread(expire)
+        await asyncio.to_thread(housekeeping.run, store.connect)
 
 
 @asynccontextmanager
@@ -246,6 +251,7 @@ async def lifespan(app):
         raise ValueError("MESH_EMBEDDED_WORKER must be 0 or 1.")
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
+    lifecycle.settings()
     websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
         import pgserver

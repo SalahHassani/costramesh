@@ -795,11 +795,6 @@ def register(caller, body):
     ).fetchall():
         release(db, room, runs.load(db, room, rid), "The worker restarted.")
         released.append(rid)
-    db.execute(
-        """delete from gateway_requests where room=%s and agent=%s
-        and created<clock_timestamp()-interval '1 day'""",
-        (room, caller.agent),
-    )
     name, config = db.execute(
         "select name,config from agents where room=%s and id=%s", (room, caller.agent)
     ).fetchone()

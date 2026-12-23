@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M48 · Data lifecycle and backup (preview)
+
+- Every table has a [retention class](docs/retention.md). Old request keys, nonces and failed wakeups are removed every hour. Before, request keys stayed until the same agent's worker connected again.
+- Optional: tool calls and code drafts of accepted missions move to an archive after a number of days.
+- `python -m lifecycle report` shows the size and growth of each table.
+- Backups compare every table and counter. Before, 28 tables were not compared, among them the audit log, tasks, files and credentials. `python -m recovery verify` checks an archive without keeping the restored copy. Earlier archives still restore.
+- Fixed: code checks that were running stayed open after a restore. Schema revision 24.
+
 ### M47 · Isolated execution (preview)
 
 - `bridges.worker --isolate docker` runs Claude Code or Codex in a new container for each run. It sees only that run's folder and the secrets you name, has no network except a proxy to its model service, and has limits it cannot change. `deploy/agent` builds the image.
