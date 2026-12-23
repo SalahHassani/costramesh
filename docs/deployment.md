@@ -61,6 +61,12 @@ Set these in the API and worker environments. Rooms and agents cannot change the
 
 A worker that starts containers controls its host's container service. Give it a separate host without other secrets, and never mount the container socket into the application containers.
 
+## External agents
+
+The gateway for Claude Code and Codex is part of the API and needs no extra service or variable. Workers only make outgoing requests to `/gateway/worker`, so the machine they run on opens no port. Over a network, give them an HTTPS address. The worker accepts plain HTTP only for the local computer. A proxy must allow request bodies of 5 MiB and responses of 20 MiB for files and code.
+
+Upgrading adds schema revisions 21 and 22, which only add tables and columns. After a restore every worker key is revoked. [External agents](external-agents.md)
+
 ## TLS example (not yet exercised)
 
 Run a reverse proxy on the same host and keep port 8787 on loopback. This Caddy configuration obtains a certificate and forwards WebSockets.

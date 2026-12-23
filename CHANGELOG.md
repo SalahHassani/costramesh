@@ -6,6 +6,10 @@
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.
 
+### M44 · External agent validation (preview)
+
+- Tests for expired keys, simultaneous claims, old leases, isolation, permission limits, restart and restore. `examples.feedback_mission` runs one real mission with Claude Code, Codex and a QA agent, and checks that the sandbox is unchanged when it opens again. Security, deployment and problem guides.
+
 ### M43 · Agent management (preview)
 
 - The office adds native, Claude Code and Codex agents in one form, and each agent has a page with its connection, permissions, assignments, messages, problems and history. A coordinator can pause an agent, start a team and move a task.

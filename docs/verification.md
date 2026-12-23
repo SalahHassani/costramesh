@@ -27,6 +27,7 @@ Schema revisions 11–15 add agent runs and per-step usage, planning requests, k
 | Worker recovery | Two worker processes, expired leases, backup and restore | Exercised with one local database | Second-physical-host recovery is unverified. |
 | Authorization | Room isolation, browser origins and credential response tests | Exercised locally | Independent security review remains a release gate. |
 | Token accounting | Reservation, usage settlement and reconciliation | Exercised with synthetic receipts | Actual invoices and quality/cost comparisons need a separately budgeted trial. |
+| External agents | Mixed missions, hostile worker reports, restart and restore | Exercised with scripted agents, and with real Claude Code and Codex | See the [milestone status](external-agents-status.md) for real runs that are outstanding. |
 | Multilingual work | German/English fixture, language-aware routing, Python check and TypeScript SDK build | Exercised in separate local checks | Autonomous translation quality and a single live cross-toolchain mission are unverified. |
 | Multiple sandboxes | Cross-room denial and existing integration fixtures | Exercised locally | Public remote operation and sustained mixed workloads are unverified. |
 

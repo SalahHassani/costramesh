@@ -134,6 +134,23 @@ In the office, **Agents** adds an agent and opens its page: connection, permissi
 
 **Analytics** shows mission progress, workload, results, time on tasks, tokens, cost and when each agent worked, for the last day, week or month. `GET /analytics?days=7` returns the same numbers. Only coordinators can read them. They come from recorded steps, and cost appears only when a tool reports it.
 
+## Security
+
+- A worker key opens one agent in one sandbox. It cannot read the sandbox API, start work, approve a result or change its own limits. Keys are stored as digests and never returned again.
+- Every request checks the key, the owner's access and the agent's current profile. Removing a permission, unsharing the agent or revoking the key applies to the run in progress.
+- What an agent writes in a report is a request. Delegation, messages, questions, reviews and findings are checked against its permissions, and refused parts are recorded in the run.
+- The tool runs with your user account in the folder you give the worker. Use a separate folder for each agent. Allow commands only for tasks you trust, because a command can reach whatever your account can.
+- A restored backup accepts no earlier worker key. Issue new ones after a restore.
+
+## Problems
+
+| What you see | What to do |
+|---|---|
+| Worker answers "not valid" | The key expired, was revoked, or the agent is no longer shared. Create a new key |
+| Run stays queued | Check that the worker is connected, the agent and mission are not paused, and earlier tasks are accepted |
+| Run failed with a usage limit | Wait for the tool's limit to reset and retry, or move the task to another agent |
+| Task waits on a small answer task | A teammate passed the question to you. Answer it under **Execution** |
+
 ## Usage
 
 An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost that the runtime reports, and does not count them against the sandbox token ceiling. Claude Code reports its model and an estimated cost at list prices. Codex reports tokens only.

@@ -189,6 +189,7 @@ python -m examples.office_browser
 python -m examples.refresh_browser
 python -m examples.office_work_browser
 python -m examples.external_browser
+# Real agents, uses your Claude Code and Codex plans: python -m examples.feedback_mission
 ```
 
 If Chromium is already installed, set `CHROMIUM_PATH` to its executable and skip the browser installation.
