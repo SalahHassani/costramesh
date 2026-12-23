@@ -119,6 +119,7 @@
    const node=card(task.title,task.status)
    node.append(typed('p',task.instructions),typed('p','Completion criteria · '+task.criteria))
    if(task.depends_on.length)node.append(typed('p','Depends on '+task.depends_on.join(', '),'officeMuted'))
+   if(task.requires?.length)node.append(typed('p','Needs '+task.requires.map(need=>need.capability+(need.verified?' (verified)':'')).join(', '),'officeMuted'))
    if(task.result)node.append(typed('p',task.result,'officeResult'))
    if(manageMission&&task.assignee&&task.status==='waiting')node.append(action('Run assigned agent',()=>navigate('Execution',{task:task.key})))
    return node
@@ -253,7 +254,7 @@
    head.append(controls)
    if(profile.paused)head.append(typed('p','A paused agent gets no new work. Pause a current run under its task.','officeMuted'))
    if(link)head.append(connection(profile,link))
-   const parts=[head]
+   const parts=[head,contract(aid)]
    const problems=own.filter(run=>['failed','indeterminate'].includes(run.state)&&run.checkpoint.reason).slice(0,3)
    if(problems.length){
     parts.push(typed('h3','Needs attention'))
@@ -283,6 +284,34 @@
    if(!own.length)parts.push(empty('No runs yet.'))
    body.replaceChildren(...parts)
   })
+ }
+ const proof={verified:'Verified',failed:'Does not work',expired:'Proof expired',unverified:'Not verified'}
+ // Loaded when opened. A claim, a permission and a proof are different things, so each has its own word.
+ function contract(aid){
+  const node=typed('details','','officeCard'),body=list(),path='/agents/'+aid+'/capabilities'
+  node.append(typed('summary','What it can do'),body)
+  async function load(){
+   const found=(await request(path)).capabilities.filter(item=>item.declared||item.runtime||item.verified.state!=='unverified')
+   write(body,found,item=>{
+    const entry=card(item.title,item.verified.state),line=[item.available?'available now':item.granted?'not available now':'not allowed here']
+    entry.querySelector('.officeBadge').textContent=proof[item.verified.state]
+    if(item.runtime===null)line.push(item.kind==='skill'?'claimed in its profile':'its worker did not say')
+    if(item.runtime===false)line.push('its program cannot do this')
+    entry.append(typed('p',item.id+' · '+line.join(' · '),'officeMuted'))
+    if(item.promises)entry.append(typed('p',item.promises+' '+item.limits))
+    if(item.verified.by)entry.append(typed('p',[item.verified.how,item.verified.by,time(item.verified.at),item.verified.reason,item.verified.note].filter(Boolean).join(' · '),'officeMuted'))
+    if(manageMission){
+     const form=typed('details');form.append(typed('summary','Record a check'))
+     const note=field(form,'What you saw')
+     const send=works=>async()=>{if(!note.value.trim())throw Error('Write what you saw.');await request(path+'/'+encodeURIComponent(item.id)+'/proofs','POST',{works,note:note.value});await load()}
+     const both=row();both.append(action('It works',send(true),true),action('It does not work',send(false)));form.append(both);entry.append(form)
+    }
+    return entry
+   },'Nothing is declared.')
+  }
+  node.addEventListener('toggle',()=>{if(node.open){expanded.add('can:'+aid);load().catch(reportOffice)}else if(node.isConnected)expanded.delete('can:'+aid)})
+  node.open=expanded.has('can:'+aid)
+  return node
  }
  const localTools={claude:'Claude Code',codex:'Codex'}
  const issued=new Map()

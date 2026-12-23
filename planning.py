@@ -7,9 +7,11 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+import capabilities
 import execution_profiles
 import languages
 from agent_registry import Tag, member_is_human
+from capabilities import Need
 from coding import protected
 
 SCHEMA = """
@@ -78,6 +80,7 @@ class Task(BaseModel):
     retry_limit: int = Field(default=0, ge=0, le=3)
     file_checks: list[FileCheck] = Field(default_factory=list, max_length=8)
     runtimes: list[Tag] = Field(default_factory=list, max_length=8)
+    requires: list[Need] = Field(default_factory=list, max_length=12)
 
 
 class WorkResult(BaseModel):
@@ -186,6 +189,7 @@ def save_task(db, room, actor, body):
         ).fetchone()
     ):
         raise HTTPException(422, "Choose a shared agent allowed to execute tasks.")
+    capabilities.check_known(need.model_dump() for need in body.requires)
     from artifact_checks import visible_version
 
     for check in body.file_checks:
@@ -305,6 +309,7 @@ def eligible(db, room, actor):
                     )
                 ],
             )
+            and not capabilities.unmet(db, room, profile[0], item.get("requires"))
         )
     ]
 

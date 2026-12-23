@@ -99,7 +99,7 @@
 }
 .officeBadge.state-running, .officeBadge.state-verifying { background: #e3ebff; color: #234888; }
 .officeBadge.state-failed, .officeBadge.state-indeterminate { background: #fcece6; color: #7f331f; }
-.officeBadge.state-completed, .officeBadge.state-passed { background: #e3f5e9; color: #215d41; }
+.officeBadge.state-completed, .officeBadge.state-passed, .officeBadge.state-verified { background: #e3f5e9; color: #215d41; }
 .officeResult { padding: 9px 12px; background: #f0f5fb; border-radius: 8px; }
 #officePanel label { display: grid; gap: 5px; margin: 2px 0; }
 #officePanel label:has(input[type=checkbox]) { display: flex; align-items: center; gap: 8px; }

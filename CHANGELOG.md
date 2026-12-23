@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M55 · One contract for capabilities (preview)
+
+- Every agent, on every runtime, answers the same five questions for each capability: declared, possible for its program, allowed here, available now, and verified. [What an agent can do](docs/capabilities.md)
+- Only accepted work or a person's check verifies a capability, for the program version and model that did it, for 90 days.
+- A task can name what it needs, with or without proof. Assignment, delegation, runs and workers respect it.
+- Workers announce what they and their tool can do. This never gives them a right. Schema revision 27.
+
 ### M54 · Deployment and disaster recovery (preview)
 
 - `deploy/production` runs CostraMesh behind TLS with separate worker, backup and check containers. [Production setup](docs/deployment.md#production-setup) and [runbooks](docs/runbooks.md). Not yet run on a public address.

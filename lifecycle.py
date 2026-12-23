@@ -43,7 +43,7 @@ CLASSES = {
         message_envelopes message_recipients messages mission_events missions
         mission_planning_requests peer_items plan_proposals task_events tool_executions
         task_requests work_questions workspace_checks workspace_revisions workspaces""",
-    AUDIT: """agent_credentials agent_reviews audit file_requests gateway_credentials
+    AUDIT: """agent_credentials agent_reviews audit capability_proofs file_requests gateway_credentials
         gateway_workers invitations membership_requests outbound_requests
         primary_mission_versions provider_statements sandbox_invites work_events""",
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments

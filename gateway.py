@@ -27,6 +27,7 @@ import access_control as acl
 import agent_actions
 import agent_runs as runs
 import agent_runtime
+import capabilities
 import knowledge
 import knowledge_index
 import ledger
@@ -415,6 +416,10 @@ def claim(caller, body, policy):
             # A person raises the limit and resumes the run.
             agent_runtime.block_task(db, room, run, "paused", reason)
             continue
+        if capabilities.unmet(
+            db, room, caller.agent, item.get("requires"), body.instance
+        ):
+            continue  # Another worker of this agent may have it.
         if agent_runtime.own_task(db, room, run, item):
             return start(caller, body.instance, worker, run, item, principal[7])
     return None

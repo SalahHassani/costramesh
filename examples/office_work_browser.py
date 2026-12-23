@@ -52,6 +52,17 @@ def main():
         office.get_by_role("button", name="Send to agents").click()
         expect(office.get_by_text("To Coder (pending)")).to_be_visible()
 
+        nav.get_by_role("button", name="Agents", exact=True).click()
+        office.get_by_role("button", name="Open Coder").click()
+        office.get_by_text("What it can do").click()
+        skill = office.locator("details article", has_text="Work on tasks")
+        expect(skill).to_contain_text("Not verified")
+        skill.get_by_text("Record a check").click()
+        skill.get_by_label("What you saw").fill("Finished a small task")
+        skill.get_by_role("button", name="It works", exact=True).click()
+        expect(skill).to_contain_text("Verified")
+        expect(skill).to_contain_text("Finished a small task")
+
         nav.get_by_role("button", name="Tools", exact=True).click()
         reader = office.locator("article", has_text="Read part of a shared text file.")
         reader.get_by_text("Change access").click()

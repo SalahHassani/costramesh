@@ -11,11 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import agent_messages
 import agent_runs
+import capabilities
 import coordination
 import planning
 import tool_catalog
 import usage
 from agent_registry import Tag
+from capabilities import Need
 from coding import protected
 
 SCHEMA = """
@@ -73,6 +75,7 @@ class Subtask(BaseModel):
     depends_on: list[planning.TaskKey] = Field(default_factory=list, max_length=8)
     capabilities: list[Tag] = Field(default_factory=list, max_length=12)
     technologies: list[Tag] = Field(default_factory=list, max_length=8)
+    requires: list[Need] = Field(default_factory=list, max_length=12)
     assignee: UUID
 
 
@@ -143,6 +146,10 @@ def validate(db, room, run, tasks):
             raise HTTPException(422, "Delegate to another shared agent that can work.")
         if not agent_runs.match(row[0], item.model_dump(mode="json"), mission):
             raise HTTPException(422, "The chosen agent does not match the subtask.")
+        needs = [need.model_dump() for need in item.requires]
+        capabilities.check_known(needs)
+        if reasons := capabilities.unmet(db, room, item.assignee, needs):
+            raise HTTPException(422, "The chosen agent lacks: " + " ".join(reasons))
         if row[0]["provider"] not in ("deterministic", "external"):
             needed += row[0]["max_output_tokens"] + 1000
     if needed > usage.report(db, room)["remaining_tokens"]:

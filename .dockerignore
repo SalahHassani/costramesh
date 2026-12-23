@@ -4,6 +4,7 @@
 !secret_files.py
 !recovery.py
 !doctor.py
+!capabilities.py
 !index.html
 !tasks.py
 !resources.py

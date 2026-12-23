@@ -8,6 +8,7 @@ import office_team as team
 import pytest
 from fastapi.testclient import TestClient
 from office_team import submit
+from old_schema import back_to
 from test_agent_runtime import wait_state
 from test_membership import apply, create, key_join
 
@@ -386,20 +387,7 @@ def test_revision_15_upgrade_keeps_conversations(desk):
     ).raise_for_status()
     before = client.get(path, headers=headers).json()
     with server.store.connect() as db:
-        db.execute(
-            """drop table message_recipients,message_envelopes,agent_reviews,delegated_tasks,
-              agent_delegations cascade;
-            alter table work_questions drop column agent,drop column run,drop column details;
-            drop table registered_tools,tool_grants,tool_executions,workspace_checks,
-              workspace_revisions,workspaces,project_versions,projects,code_blobs cascade;
-            drop table agent_questions,gateway_workers,gateway_credentials,gateway_requests,run_artifacts,
-              storage_samples,usage_records,provider_statements,usage_limits;
-            alter table agents drop column paused;
-            alter table conversations drop column purpose;
-            alter table primary_missions drop column halted,drop column accepted_revision,
-              drop column accepted_by,drop column accepted_note;
-            update mesh_schema set revision=15"""
-        )
+        back_to(db, 15)
     server.store.setup(server.store.url)
     assert client.get(path, headers=headers).json() == before
     with server.store.connect() as db:

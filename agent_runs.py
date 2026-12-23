@@ -8,6 +8,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 import agent_actions
+import capabilities
 import languages
 import ledger
 import planning
@@ -338,6 +339,9 @@ def create(db, room, actor, body, **origin):
             409,
             "The agent cannot meet the task's capability and language requirements.",
         )
+    needs = item.get("requires") or []
+    if reasons := capabilities.unmet(db, room, agent, needs):
+        raise HTTPException(409, "The agent lacks: " + " ".join(reasons))
     if config["provider"] == "external":
         if body.tools or body.connected_tools:
             raise HTTPException(
@@ -350,6 +354,11 @@ def create(db, room, actor, body, **origin):
         ).fetchone():
             raise HTTPException(409, "Connect a worker to this external agent first.")
         settings.update(runtime="external", external=body.external.model_dump())
+    capabilities.chosen(
+        needs,
+        {"connected_tools": [], **settings},
+        config["provider"] == "external",
+    )
     if not tool_catalog.approved(config, body.tools):
         raise HTTPException(403, "The run requests a tool outside the agent profile.")
     if body.connected_tools:

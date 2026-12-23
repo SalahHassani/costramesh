@@ -233,6 +233,7 @@ class Runtime:
 
     hosts: ClassVar[tuple[str, ...]] = ()  # What the tool needs to reach its model.
     keys: ClassVar[tuple[str, ...]] = ()  # Variables that can hold its sign-in.
+    features: ClassVar[tuple[str, ...]] = ()  # Capabilities beyond the common ones.
 
     def __init__(self, configured="", container=None):
         self.container = container
@@ -303,6 +304,7 @@ class ClaudeCode(Runtime):
     program = "claude"
     hosts = ("api.anthropic.com",)
     keys = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+    features = ("usage.cost",)
     actions: ClassVar[dict[str, str]] = {
         "Read": "Reading",
         "Write": "Writing",

@@ -230,6 +230,19 @@ class Worker:
     def say(self, text):
         print(self.gateway.clean(text), file=sys.stderr, flush=True)
 
+    def features(self):
+        """What this worker and its tool can do. The server decides what they may do."""
+        return [
+            *("files.read", "files.return", "code.edit", "session.resume"),
+            *self.runtime.features,
+            *(["run.isolated"] if self.container else []),
+            *(
+                ["commands.run"]
+                if self.container or self.runtime.contained or self.options.commands
+                else []
+            ),
+        ]
+
     def register(self):
         reply = self.gateway.patient(
             "POST",
@@ -252,6 +265,7 @@ class Worker:
                     else "off",
                     "model": self.options.model or "tool default",
                 },
+                "capabilities": self.features(),
                 "slots": self.slots,
             },
         )

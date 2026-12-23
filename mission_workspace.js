@@ -108,6 +108,7 @@
    const instructions=field(form,'Task instructions',{kind:'textarea'}),criteria=field(form,'Completion criteria')
    const depends=field(form,'Dependency task keys (comma-separated)')
    const technology=field(form,'Technologies (comma-separated)')
+   const needs=field(form,'Needs from the agent, such as commands.run (comma-separated, ! asks for proof)')
    const language=languageFields(form,{})
    const assignee=field(form,'Assigned agent',{kind:'select',options:[
     ['','Unassigned'],...agents.filter(agent=>agent.shared).map(agent=>[agent.id,agent.name]),
@@ -115,6 +116,7 @@
    form.append(action('Add task',async()=>{
     await request('/plan/tasks','PUT',{key:key.value,title:title.value,instructions:instructions.value,
      criteria:criteria.value,depends_on:tags(depends.value),technologies:tags(technology.value),
+     requires:tags(needs.value).map(item=>({capability:item.replace(/!$/,''),verified:item.endsWith('!')})),
      assignee:assignee.value||null,...language()})
     key.value=title.value=instructions.value=criteria.value=depends.value='';await load()
    }))

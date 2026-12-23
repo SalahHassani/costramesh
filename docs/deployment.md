@@ -113,7 +113,7 @@ A worker that starts containers controls its host's container service. Give it a
 
 The gateway for Claude Code and Codex is part of the API and needs no extra service or variable. Workers only make outgoing requests to `/gateway/worker`, so the machine they run on opens no port. Over a network, give them an HTTPS address. The worker accepts plain HTTP only for the local computer. A proxy must allow request bodies of 5 MiB and responses of 20 MiB for files and code.
 
-Upgrading adds schema revisions 21 and 22, which only add tables and columns, 23, which changes when seven references are checked so that a sandbox with mission tasks can be removed, 24, which adds one table and one index for [data lifecycle](retention.md), 25, which adds three tables for [usage](usage.md) and copies earlier usage into them, and 26, which adds one column that names the attempt a returned file came from. After a restore every worker key is revoked. [External agents](external-agents.md)
+Upgrading adds schema revisions 21 and 22, which only add tables and columns, 23, which changes when seven references are checked so that a sandbox with mission tasks can be removed, 24, which adds one table and one index for [data lifecycle](retention.md), 25, which adds three tables for [usage](usage.md) and copies earlier usage into them, 26, which adds one column that names the attempt a returned file came from, and 27, which adds one table for [capability checks](capabilities.md). After a restore every worker key is revoked. [External agents](external-agents.md)
 
 ## Your own proxy
 

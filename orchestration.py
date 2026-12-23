@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import agent_actions
 import agent_runs
+import capabilities
 import coordination
 import generation
 import planning
@@ -329,6 +330,7 @@ def recommendations(db, room, actor, task, allowed_agents=None, allow_provider=T
         and (allow_provider or item["provider"] == "deterministic")
         and (not task.get("runtimes") or item["runtime"] in task["runtimes"])
         and agent_runs.match(item, task, mission)
+        and not capabilities.unmet(db, room, item["agent"], task.get("requires"))
     ]
     return sorted(
         options,

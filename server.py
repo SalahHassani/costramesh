@@ -32,6 +32,7 @@ import agent_registry
 import agent_runs
 import analytics
 import artifact_checks
+import capabilities
 import circles
 import coding
 import collaboration
@@ -422,6 +423,7 @@ app.include_router(workspaces.routes(access))
 app.include_router(operations.routes(access))
 app.include_router(gateway.routes(access, store, policy))
 app.include_router(orchestration.routes(access))
+app.include_router(capabilities.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))

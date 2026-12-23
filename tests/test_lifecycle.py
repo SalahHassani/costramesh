@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from gateway_worker import connect
 from office_team import mission, owner, start, task
+from old_schema import back_to
 from test_membership import create
 
 import lifecycle
@@ -235,10 +236,7 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
 
 def test_upgrade_adds_the_samples(client):
     with server.store.connect() as db:
-        db.execute(
-            "drop table storage_samples,usage_records,provider_statements,usage_limits; drop index gateway_request_age; alter table run_artifacts drop column attempt"
-        )
-        db.execute("update mesh_schema set revision=23")
+        back_to(db, 23)
     server.store.setup(server.store.url)
     assert rows("select revision from mesh_schema") == [(schema.VERSION,)]
     assert rows("select count(*) from storage_samples") == [(0,)]
