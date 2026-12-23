@@ -29,3 +29,12 @@ Needs a second computer and a server that it reaches over HTTPS or a private tun
 2. Turn the network on again. Expect that the same worker takes the run as attempt 2 and finishes it.
 3. Copy the worker's folder to the first computer and start a worker there with the same key. Expect that the one on the second computer ends with "Another worker took over this identity".
 4. In **Activity**, check that each step above has an entry with its reason.
+
+## 4. All missions with real agents (M53)
+
+Uses about 25 short runs of your plan for three agents. [Validate your agents](validation.md) explains the output.
+
+1. Start the server and run `python -m examples.validation --agent claude=haiku --case answer`. Expect one line with "right". Look at the tokens to estimate the rest.
+2. Run all missions with the agents you use, and add `--output results.json`.
+3. Repeat once. A model that is right only sometimes shows here.
+4. Copy the table of totals into `docs/validation.md`, with the versions of the tools and models.

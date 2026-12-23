@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### M53 · Mixed-model validation (preview)
+
+- `python -m examples.validation` gives native, Claude Code and Codex agents seven kinds of missions with calculated answers and records right answers, time, tokens and cost. [Validate your agents](docs/validation.md). It has run with scripted agents only.
+- Fixed: the worker waited up to five seconds after a tool had finished before it returned the result.
+
 ### M52 · Performance and load (preview)
 
 - `python -m examples.performance` measures latency, lock waits, complete tasks in one and four sandboxes, archives and memory, and fails when a limit is missed. CI runs it. [Baseline and bottlenecks](docs/performance.md)

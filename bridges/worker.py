@@ -610,9 +610,9 @@ class Worker:
         errors: list[bytes] = []
         drain = threading.Thread(target=self.drain, args=(process, errors))
         drain.start()
-        notes = threading.Thread(target=self.report_progress, args=(job, process, seen))
-        notes.start()
         ended = threading.Event()
+        notes = threading.Thread(target=self.report_progress, args=(job, seen, ended))
+        notes.start()
         space = threading.Thread(
             target=self.watch_disk, args=(process, home, seen, ended)
         )
@@ -674,9 +674,12 @@ class Worker:
             errors.append(part)
             del errors[:-4]
 
-    def report_progress(self, job, process, seen):
+    def report_progress(self, job, seen, ended):
         sent = ""
-        while process.poll() is None and not job.stopped.wait(NOTE_SECONDS):
+        # The end of the tool wakes this thread, so a short run is not held up.
+        while not ended.wait(NOTE_SECONDS):
+            if job.stopped.is_set():
+                return
             note = seen.note[:500]
             if note == sent:
                 continue
