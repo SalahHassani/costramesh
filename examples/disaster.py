@@ -153,7 +153,7 @@ class Host:
 
     def lose(self):
         self.compose("down", "-v", "--timeout", "5", check=False)
-        as_root(self.folder, "sh", "-c", "rm -rf /place/secrets /place/backups")
+        as_root(self.folder, "sh", "-c", "cd /place; rm -rf secrets backups audit")
 
 
 def expect(name, right, detail=""):
