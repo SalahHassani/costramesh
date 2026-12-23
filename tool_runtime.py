@@ -330,9 +330,29 @@ async def session(server, operation):
             return await operation(link)
 
 
+async def definitions(link, limit=100):
+    """Every page of a server's tools, up to a limit."""
+    found: list[Any] = []
+    cursor = None
+    while len(found) < limit:
+        page = await link.list_tools(cursor)
+        found += page.tools
+        cursor = page.nextCursor
+        if not cursor or not page.tools:
+            break
+    return found[:limit]
+
+
+def tool_version(tool):
+    """Names exactly what a person looked at. Any change needs a new look."""
+    description = (tool.description or "")[:1000].replace("\x00", "")
+    result = [tool.outputSchema] if tool.outputSchema else []
+    return canonical([description, tool.inputSchema, *result])
+
+
 def discover(server):
     async def listing(link):
-        return (await link.list_tools()).tools
+        return await definitions(link)
 
     try:
         return asyncio.run(session(server, listing))
@@ -344,11 +364,23 @@ class ToolFailed(ValueError):
     """The tool answered that it failed. Other errors leave the outcome unknown."""
 
 
-def call_mcp(server, name, args):
+def call_mcp(server, name, args, version=""):
     async def call(link):
-        return await link.call_tool(name, args)
+        found = {tool.name: tool for tool in await definitions(link)}
+        # The server can change a tool after a person allowed it.
+        if name not in found or (version and tool_version(found[name]) != version):
+            return "changed"
+        try:
+            # The client compares a structured answer with the tool's output schema.
+            return await link.call_tool(name, args)
+        except RuntimeError:
+            return "unusable"
 
     result = asyncio.run(session(server, call))
+    if result == "changed":
+        raise ToolFailed("The tool changed. Discover it again and check it.")
+    if result == "unusable":
+        raise ValueError("The answer does not fit the tool's output schema.")
     text = "\n".join(
         item.text for item in result.content if getattr(item, "type", "") == "text"
     )
@@ -643,6 +675,7 @@ class Job:
     name: str
     args: dict
     agent: UUID
+    version: str = ""
 
 
 def claim(store, policy):
@@ -748,6 +781,7 @@ def claim(store, policy):
             tool["name"],
             row[5],
             run["agent"],
+            tool["version"],
         )
 
 
@@ -761,7 +795,7 @@ def dispatch(store, policy):
         output = (
             BUILTINS[job.tool].run(None, job.room, job.agent, job.args)
             if job.tool in BUILTINS
-            else call_mcp(job.server, job.name, job.args)
+            else call_mcp(job.server, job.name, job.args, job.version)
         )
     except ValueError as exc:
         # An MCP client error can also be a ValueError. Its outcome is unknown.
@@ -836,13 +870,15 @@ def routes(access):
             )
             found = []
             for tool in tools:
-                if not re.fullmatch(
-                    r"[a-zA-Z0-9_.-]{1,64}", tool.name
-                ) or not safe_schema(tool.inputSchema):
+                if not re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", tool.name) or not all(
+                    safe_schema(item)
+                    for item in (tool.inputSchema, tool.outputSchema)
+                    if item is not None
+                ):
                     continue
                 tid = f"mcp.{server}.{tool.name}"
                 description = (tool.description or "")[:1000].replace("\x00", "")
-                version = canonical([description, tool.inputSchema])
+                version = tool_version(tool)
                 # A changed definition loses its approval and every grant that named it.
                 db.execute(
                     """insert into registered_tools(room,id,server,name,description,input_schema,version)

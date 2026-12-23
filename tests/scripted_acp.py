@@ -3,7 +3,10 @@
 
 import json
 import os
+import signal
+import subprocess
 import sys
+import time
 
 FOLDER = ""
 
@@ -38,7 +41,32 @@ def permission(session, kind, path=None):
     return ask("session/request_permission", params)["result"]["outcome"]
 
 
+def wait_for_cancel(session):
+    """Work until the client says stop, and leave a note that it was heard."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    call = {"sessionUpdate": "tool_call", "toolCallId": "1", "title": "Working"}
+    send(method="session/update", params={"sessionId": session, "update": call})
+    for line in sys.stdin:
+        if json.loads(line).get("method") == "session/cancel":
+            with open(os.path.join(FOLDER, "heard.txt"), "w") as note:
+                note.write("stopped in order")
+            return "cancelled"
+    return "end_turn"
+
+
 def act(session, text):
+    if "LONG" in text:
+        return wait_for_cancel(session)
+    if "HUNGRY" in text:
+        for _ in range(12):
+            subprocess.Popen(["sleep", "60"], start_new_session=True)
+        time.sleep(60)
+    if "NONSENSE" in text:
+        odd: object
+        for odd in ([], 7, None, {"sessionUpdate": []}):
+            send(method="session/update", params={"update": odd})
+        send(id="mine", method="session/request_permission", params={"options": 5})
+        assert "error" in json.loads(sys.stdin.readline())
     if "PLAIN" in text:
         say(session, "It works")
         return
@@ -89,5 +117,5 @@ for line in sys.stdin:
             say(request["params"]["sessionId"], "OLD WORDS")
         send(id=number, result={"sessionId": "s1"})
     elif method == "session/prompt":
-        act("s1", request["params"]["prompt"][0]["text"])
-        send(id=number, result={"stopReason": "end_turn"})
+        reason = act("s1", request["params"]["prompt"][0]["text"])
+        send(id=number, result={"stopReason": reason or "end_turn"})

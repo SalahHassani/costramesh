@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M62 · One contract for every agent (preview)
+
+- `GET /agents/{id}/contract` describes an agent of any kind in one form: identity, runtime, version, capabilities as declared, verified, granted and available, rights, state, health, workload, formats, cancellation, usage reporting and isolation. [The agent contract](docs/agent-contract.md)
+- A2A: the agent card is read and checked before the first task. A service that this client cannot speak to is refused with the reason.
+- ACP: the agent is asked to stop before it is ended. A run has a limit for memory and processes. `--memory-mb` and `--processes` now also work for Claude Code and Codex without a container.
+- MCP: all pages of a server's tools are found. A tool is compared with what you allowed right before each call, and a changed one is not called. Tools with an output schema need to be enabled once more after the next discovery.
+- Answers that do not follow a protocol end the run with that reason.
+
 ### M61 · Validation with real agents (preview)
 
 - Every agent run has a report that a program can read: agent, runtime, model, mission, task, times, attempts, tokens, cost by source, deliverables, tests, reviews, help by people, decision and outcome. Failed and lost runs have one too. `GET /evaluation/runs`, and `GET /evaluation/compare` for one line per program and model. [Validate your agents](docs/validation.md)

@@ -5,6 +5,7 @@
 !recovery.py
 !doctor.py
 !evaluation.py
+!agent_contract.py
 !capabilities.py
 !agent_memory.py
 !contracts.py

@@ -7,6 +7,7 @@ A2A reaches an agent on another system over HTTPS. ACP starts an agent on this c
 
 import argparse
 import base64
+import contextlib
 import ipaddress
 import json
 import os
@@ -39,6 +40,20 @@ class Failure(Exception):
 
 def tell(kind, **values):
     print(json.dumps({"type": kind, **values}), flush=True)
+
+
+def shape(value):
+    """What the other side sent, if it is an object. Anything else counts as empty."""
+    return value if isinstance(value, dict) else {}
+
+
+def names(values, limit=10):
+    """Short names without commas, because they travel as one line."""
+    found = [value for value in values or [] if isinstance(value, str)]
+    clean = [
+        " ".join(re.sub(r"[^\w ./*+-]+", " ", value).split())[:60] for value in found
+    ]
+    return [value for value in dict.fromkeys(clean) if value][:limit]
 
 
 def check_address(url):
@@ -112,7 +127,48 @@ class A2A:
             found = json.loads(data) if status == 200 else {}
         except ValueError:
             found = {}
-        return found if isinstance(found, dict) else {}
+        return shape(found)
+
+    def discover(self):
+        """What the agent says of itself, and whether this client can speak to it."""
+        card = self.card()
+        spoken = [
+            (str(item.get("protocolBinding")), str(item.get("protocolVersion")))
+            for item in map(shape, card.get("supportedInterfaces") or [])
+        ]
+        if not spoken and card.get("protocolVersion"):
+            # Before 1.0 the card had one main transport and a list of others.
+            others = map(shape, card.get("additionalInterfaces") or [])
+            spoken = [
+                (str(name or "JSONRPC"), str(card["protocolVersion"]))
+                for name in (
+                    card.get("preferredTransport"),
+                    *(item.get("transport") for item in others),
+                )
+            ]
+        if spoken and not any(
+            binding.upper() == "JSONRPC"
+            and (version + ".").startswith(self.protocol + ".")
+            for binding, version in spoken
+        ):
+            offered = ", ".join(sorted({f"{one} {two}" for one, two in spoken}))
+            raise Failure(
+                f"The agent offers {offered[:200]}, and not JSONRPC {self.protocol}."
+            )
+        inputs = names(card.get("defaultInputModes"))
+        if inputs and not any(
+            item in ("text", "*/*") or item.startswith("text/") for item in inputs
+        ):
+            raise Failure("The agent takes no text.")
+        return {
+            "name": str(card.get("name") or "")[:80],
+            "version": str(card.get("version") or "")[:80],
+            "inputs": ["text/plain"],
+            "outputs": names(card.get("defaultOutputModes")),
+            "skills": names(
+                shape(item).get("name") for item in card.get("skills") or []
+            ),
+        }
 
     def send(self, text, session):
         message: dict[str, Any] = {"messageId": uuid4().hex}
@@ -295,11 +351,13 @@ class ACP:
 
     READING = ("read", "search", "think")
     WRITING = ("edit", "delete", "move")
+    PATIENCE = 3
 
     def __init__(self, command, folder, write, commands):
         self.folder, self.write, self.commands = folder.resolve(), write, commands
         self.number, self.said, self.listening = 0, "", False
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self.prompting, self.stopping = "", False
         self.process = subprocess.Popen(
             command, cwd=folder, stdin=subprocess.PIPE, stdout=subprocess.PIPE
         )
@@ -336,14 +394,26 @@ class ACP:
                     if code == -32000:
                         raise Failure("The agent is not signed in.")
                     raise Failure(f"The agent refused {method}: {str(text)[:200]}")
-                return item.get("result") or {}
+                return shape(item.get("result"))
         raise Failure("The agent ended without an answer.", True)
 
+    def cancel(self, *_):
+        """Tell the agent first. It has a few seconds to end its turn by itself."""
+        if self.stopping or not self.prompting:
+            raise SystemExit(1)
+        self.stopping = True
+        signal.signal(signal.SIGALRM, self.cancel)
+        signal.alarm(self.PATIENCE)
+        with contextlib.suppress(Failure):
+            self.write_line(
+                {"method": "session/cancel", "params": {"sessionId": self.prompting}}
+            )
+
     def serve(self, item):
-        params = item.get("params") if isinstance(item.get("params"), dict) else {}
+        params = shape(item.get("params"))
         if "id" not in item:
             if item["method"] == "session/update":
-                self.update(params.get("update") or {})
+                self.update(shape(params.get("update")))
             return
         try:
             if item["method"] == "session/request_permission":
@@ -357,7 +427,7 @@ class ACP:
                 error = {"code": -32601, "message": "Not available here."}
                 self.write_line({"id": item["id"], "error": error})
                 return
-        except (OSError, ValueError, KeyError, TypeError) as error:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
             reason = {"code": -32602, "message": str(error)[:200]}
             self.write_line({"id": item["id"], "error": reason})
             return
@@ -368,7 +438,7 @@ class ACP:
             return  # A loaded session repeats what was said before.
         kind = item.get("sessionUpdate")
         if kind == "agent_message_chunk":
-            content = item.get("content") or {}
+            content = shape(item.get("content"))
             if content.get("type") == "text":
                 self.said = (self.said + str(content.get("text", "")))[-MAX_TEXT:]
         elif kind == "tool_call":
@@ -389,6 +459,8 @@ class ACP:
         return found
 
     def allowed(self, call):
+        if self.stopping:
+            return False
         kind = call.get("kind") or "other"
         try:
             places = [self.inside(item["path"]) for item in call.get("locations") or []]
@@ -401,6 +473,8 @@ class ACP:
         return kind == "execute" and self.commands
 
     def permit(self, params):
+        if self.stopping:
+            return {"outcome": "cancelled"}
         wanted = (
             "allow_once" if self.allowed(params.get("toolCall") or {}) else "reject"
         )
@@ -447,14 +521,15 @@ class ACP:
         return found
 
     def run(self, text, session):
-        able = self.start().get("agentCapabilities") or {}
+        signal.signal(signal.SIGTERM, self.cancel)
+        able = shape(self.start().get("agentCapabilities"))
         place = {"cwd": str(self.folder), "mcpServers": []}
         name = session
         if session and able.get("loadSession"):
             self.call("session/load", {"sessionId": session, **place})
         else:
             name = str(self.call("session/new", place).get("sessionId") or "")
-        self.listening = True
+        self.listening, self.prompting = True, name
         prompt = [{"type": "text", "text": text}]
         result = self.call("session/prompt", {"sessionId": name, "prompt": prompt})
         reason = result.get("stopReason")
@@ -492,17 +567,18 @@ def main(arguments=None):
             token = os.environ.get(chosen.token_env, "") if chosen.token_env else ""
             remote = A2A(chosen.url, chosen.version, token)
             if chosen.probe:
-                card = remote.card()
-                tell(
-                    "found", name=card.get("name", ""), version=card.get("version", "")
-                )
+                tell("found", **remote.discover())
             else:
                 remote.run(sys.stdin.read(), chosen.session, Path.cwd())
             return 0
         agent = ACP(command, Path.cwd(), chosen.write, chosen.commands)
         if chosen.probe:
-            info = agent.start().get("agentInfo") or {}
-            tell("found", name=info.get("name", ""), version=info.get("version", ""))
+            info = shape(agent.start().get("agentInfo"))
+            tell(
+                "found",
+                name=str(info.get("name") or "")[:80],
+                version=str(info.get("version") or "")[:80],
+            )
         else:
             agent.run(sys.stdin.read(), chosen.session)
     except Failure as error:
@@ -510,6 +586,10 @@ def main(arguments=None):
         return 1
     except (httpx.HTTPError, OSError) as error:
         tell("error", text=f"The agent could not be reached. {error}", retry=True)
+        return 1
+    except (AttributeError, KeyError, TypeError, ValueError):
+        # Repeating the request would bring the same answer.
+        tell("error", text="The agent's answer did not follow its protocol.")
         return 1
     finally:
         if agent:

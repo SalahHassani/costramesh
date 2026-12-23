@@ -40,6 +40,7 @@ NOTE_SECONDS = 5
 LINE = 8 * 1024 * 1024
 LOG = 5 * 1024 * 1024
 DISK_SECONDS = 10
+LOAD_SECONDS = 2
 # The tool gets this as an argument, so it must not look like an option.
 SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 
@@ -51,6 +52,14 @@ class Disk:
     run: int = 2048 * storage.MIB
     total: int = 10240 * storage.MIB
     keep_days: float = 14
+
+
+@dataclass(frozen=True)
+class Load:
+    """How much one run without a container may use. Zero means no limit."""
+
+    memory: int = 0
+    processes: int = 0
 
 
 class Refused(Exception):
@@ -130,8 +139,8 @@ class Gateway:
 class Job:
     """One claimed run and the process that works on it."""
 
-    def __init__(self, data):
-        self.data = data
+    def __init__(self, data, grace=0.0):
+        self.data, self.grace = data, grace
         self.process = None
         self.stopped = threading.Event()
         self.reason = ""
@@ -145,7 +154,7 @@ class Job:
                 self.stopped.set()
             process = self.process
         if process:
-            end_group(process.pid)
+            end_group(process.pid, self.grace)
 
     def begin(self, process):
         with self.lock:
@@ -155,8 +164,43 @@ class Job:
             end_group(process.pid)
 
 
-def end_group(pid):
+def running(process):
+    try:
+        return process.is_running() and process.status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+
+
+def family(pid):
+    """The processes of a tool, also those that left its group but kept their parent."""
+    found = {}
+    with contextlib.suppress(psutil.Error):
+        found = {item.pid: item for item in psutil.Process(pid).children(True)}
+    for item in psutil.process_iter():
+        with contextlib.suppress(psutil.Error, OSError):
+            if os.getpgid(item.pid) == pid:
+                found[item.pid] = item
+    return [item for item in found.values() if running(item)]
+
+
+def end_group(pid, grace=0.0):
     """Stop the tool and everything it started."""
+    others = family(pid)
+    if grace:
+        with contextlib.suppress(psutil.Error, OSError):
+            leader = psutil.Process(pid)
+            os.kill(pid, signal.SIGTERM)
+            limit = time.monotonic() + grace
+            while running(leader) and time.monotonic() < limit:
+                time.sleep(0.05)
+    end_processes(pid)
+    for item in others:
+        with contextlib.suppress(psutil.Error):
+            if running(item):
+                item.kill()
+
+
+def end_processes(pid):
     for sign, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 1.0)):
         try:
             os.killpg(pid, sign)
@@ -194,12 +238,14 @@ class Worker:
         timeout=1800,
         extra=(),
         disk=Disk(),
+        load=Load(),
     ):
         self.gateway, self.runtime, self.options = gateway, runtime, options
         self.container = runtime.container
         self.root = root = storage.prepare_root(root)
         self.slots, self.timeout, self.extra = slots, timeout, extra
         self.disk, self.full = disk, False
+        self.load = load
         self.process = str(uuid4())
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
@@ -263,6 +309,7 @@ class Worker:
                     if self.options.commands
                     else "off",
                     "model": self.options.model or "tool default",
+                    **self.runtime.describe(),
                 },
                 "capabilities": self.features(),
                 "slots": self.slots,
@@ -376,7 +423,7 @@ class Worker:
                         delay = max(delay, 5.0)
                 if data:
                     delay = 2.0
-                    job = Job(data)
+                    job = Job(data, self.runtime.grace)
                     self.jobs[data["run"]] = job
                     thread = threading.Thread(target=self.work, args=(job,))
                     thread.start()
@@ -633,6 +680,8 @@ class Worker:
             target=self.watch_disk, args=(process, home, seen, ended)
         )
         space.start()
+        load = threading.Thread(target=self.watch_load, args=(process, seen, ended))
+        load.start()
         try:
             assert process.stdin and process.stdout
             with contextlib.suppress(BrokenPipeError), process.stdin as given:
@@ -647,6 +696,7 @@ class Worker:
             drain.join()
             notes.join()
             space.join()
+            load.join()
             (home / "process.json").unlink(missing_ok=True)
         self.runtime.conclude(job.data, seen)
         if seen.stopped:
@@ -660,7 +710,7 @@ class Worker:
         """End the tool for good. Its report no longer counts."""
         seen.stopped = short(reason)
         seen.retry = False
-        end_group(process.pid)
+        end_group(process.pid, self.runtime.grace)
 
     def watch_disk(self, process, home, seen, ended):
         """Stop a tool that fills the disk. It can pass the limit between two checks."""
@@ -669,6 +719,28 @@ class Worker:
                 size = self.disk.run // storage.MIB
                 self.expire(
                     process, seen, f"The run used more than {size} MiB of disk space."
+                )
+                return
+
+    def watch_load(self, process, seen, ended):
+        """Stop a tool that takes too much of this computer. A container has real limits."""
+        limit = self.load
+        if self.container or not (limit.memory or limit.processes):
+            return
+        while not ended.wait(LOAD_SECONDS):
+            used, found = 0, family(process.pid)
+            for item in found:
+                with contextlib.suppress(psutil.Error):
+                    used += item.memory_info().rss
+            if limit.memory and used > limit.memory:
+                size = limit.memory // storage.MIB
+                self.expire(
+                    process, seen, f"The run used more than {size} MiB of memory."
+                )
+                return
+            if limit.processes and len(found) > limit.processes:
+                self.expire(
+                    process, seen, f"The run had more than {limit.processes} processes."
                 )
                 return
 
@@ -845,9 +917,17 @@ def main(arguments=None):
         metavar="HOST",
         help="one more host that isolated runs may reach",
     )
-    parser.add_argument("--memory-mb", type=int, default=4096)
+    parser.add_argument(
+        "--memory-mb",
+        type=int,
+        help="memory for one run (4096 in a container and for an ACP agent)",
+    )
     parser.add_argument("--cpus", type=float, default=2)
-    parser.add_argument("--processes", type=int, default=512)
+    parser.add_argument(
+        "--processes",
+        type=int,
+        help="processes for one run (512 in a container and for an ACP agent)",
+    )
     parser.add_argument("--agent-url", default="", help="address of an A2A agent")
     parser.add_argument("--a2a-version", choices=["1.0", "0.3"], default="1.0")
     parser.add_argument(
@@ -868,6 +948,9 @@ def main(arguments=None):
         if "MESH_WORKER_TOKEN" in chosen.pass_env:
             parser.error("The tool never receives the worker credential.")
         kind = RUNTIMES[chosen.runtime]
+        if chosen.isolate or chosen.runtime == "acp":
+            chosen.memory_mb = chosen.memory_mb or 4096
+            chosen.processes = chosen.processes or 512
         container = None
         if chosen.isolate:
             if chosen.binary:
@@ -917,6 +1000,7 @@ def main(arguments=None):
                 chosen.max_total_mb * storage.MIB,
                 chosen.keep_days,
             ),
+            load=Load((chosen.memory_mb or 0) * storage.MIB, chosen.processes or 0),
         )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)

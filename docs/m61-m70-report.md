@@ -7,8 +7,17 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | Milestone | State | Commit |
 | --- | --- | --- |
 | [M61 · Validation with real agents](#m61--validation-with-real-agents) | Done, no real model used yet | `feat(m61)` |
+| [M62 · Agent interoperability](#m62--agent-interoperability) | Done, no foreign agent used yet | `feat(m62)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
+
+## Choices that differ from the specification
+
+SHassani allowed this on 23 December 2026: where another way is better, take it and say why.
+
+| Milestone | Specification | What was done, and why |
+| --- | --- | --- |
+| M62 | Every agent exposes a normalized contract | The server derives it. An agent that describes its own rights would be believed, and a stored copy would be old as soon as a worker disconnects |
 
 ## Before the first change
 
@@ -28,3 +37,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | No real model was used, so nothing here says how good a model is. The version of a model is what the provider answers with, and Codex does not name one. Confirmed and invoiced amounts exist per period, not per run |
 | Docs | [Validation](validation.md), [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
 | Remaining | Section 4 of the real runs |
+
+## M62 · Agent interoperability
+
+**What it does.** One contract describes every agent, with declared, verified, granted and available capabilities in separate lists. The clients for A2A, ACP and MCP check what the other side sends, and stop it in the order that its protocol defines.
+
+| | |
+| --- | --- |
+| Files | New `agent_contract.py`, `tests/test_agent_contract.py`, `docs/agent-contract.md`. Changed `bridges/remote.py`, `bridges/runtimes.py`, `bridges/worker.py`, `tool_runtime.py`, `server.py`, image lists, tests, docs |
+| Architecture | The contract is calculated for each request. A worker sends what the other side says of itself in the `environment` that version 1 of the protocol already has, so older servers and workers still fit |
+| Database | No change |
+| Tests | 24 new ones. A2A: agent cards, unsupported versions, malformed answers. ACP: orderly cancel, limits of processes and memory, malformed messages. MCP: a real server over HTTP with a result, a failure, a tool that changed after approval, and an answer outside its schema. Contract: every state of an external agent, other sandboxes, worker keys. Full suite: 402 passed, 7 skipped, none failed |
+| Security | A tool that changes after a person allowed it is not called any more. Skills that a remote service claims have no effect. Child processes that leave the agent's group are ended too |
+| Limits | The partners in the tests are scripts of ours, or an MCP server built with the official library. The specification says that this is not enough evidence of interoperability, and it is not. Memory of a program without a container is measured every two seconds, not enforced by the kernel |
+| Docs | [The agent contract](agent-contract.md), [agents with their own protocol](remote-agents.md) |
+| Remaining | Section 10 of the [real runs](real-runs.md), with an agent of somebody else for each protocol |

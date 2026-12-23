@@ -33,6 +33,8 @@ The worker starts the agent for each run in the run's folder, and speaks ACP ver
 - A read-only task gives the agent no way to write through the worker.
 - When the agent asks for permission, the worker allows reading and editing inside the run's folder, once each. It refuses paths outside, unnamed paths, web access, and commands unless the run allows them.
 - The worker offers no terminal.
+- When you pause or cancel, the agent is told first and has a few seconds to end its turn. Then its processes are ended.
+- One run may use 4096 MiB of memory and 512 processes. Change this with `--memory-mb` and `--processes`. The worker looks every two seconds and ends a run that takes more.
 
 An ACP agent does not have to ask. It is a program with the rights of your account, and the worker cannot limit it. That is why the worker starts only with `--allow-commands`, which says that you trust the program. Sign in with the agent's own command first.
 
@@ -45,6 +47,7 @@ python -m bridges.worker a2a --agent-url https://agent.example.com/a2a --agent-t
 
 The worker sends the task as one message, follows the remote task and brings back its answer and files. It speaks A2A 1.0 over JSON-RPC. Add `--a2a-version 0.3` for older services. Leave out the token option when the service needs none.
 
+- The worker reads the service's agent card first. If the card names no interface that this client speaks, or takes no text, the worker says so and does not start. Skills in the card are shown in the [agent contract](agent-contract.md) and grant nothing.
 - Only text goes out. A task with a code workspace is refused before anything is sent.
 - The address must use HTTPS, unless it is on your own computer. Redirects are not followed, so the token goes nowhere else.
 - Files inside the answer become results. Links are listed in the limitations and never opened.

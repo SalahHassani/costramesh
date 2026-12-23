@@ -166,7 +166,9 @@ def test_mcp_discovery_grants_nothing_and_changes_void_grants(desk, monkeypatch)
     offered = [Tool(name="find", description="Find", inputSchema=definition)]
     monkeypatch.setattr(tool_runtime, "discover", lambda server: offered)
     monkeypatch.setattr(
-        tool_runtime, "call_mcp", lambda server, name, args: {"text": args["q"]}
+        tool_runtime,
+        "call_mcp",
+        lambda server, name, args, version: {"text": args["q"]},
     )
 
     def discover():

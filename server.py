@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
 
 import access_control as acl
+import agent_contract
 import agent_memory
 import agent_messages
 import agent_registry
@@ -442,6 +443,7 @@ app.include_router(ledger.routes(access))
 app.include_router(usage.routes(access))
 app.include_router(analytics.routes(access))
 app.include_router(evaluation.routes(access))
+app.include_router(agent_contract.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))

@@ -8,9 +8,11 @@ import contextlib
 import json
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import psutil  # type: ignore[import-untyped]
 import pytest
 from gateway_worker import WORK, Worker, archive, connect
 from office_team import agent, control, start, task
@@ -32,6 +34,8 @@ class Service:
         self.seen: list = []
         self.answers: list = []
         self.redirect, self.auth = "", ""
+        self.card: dict = {"name": "Translator", "version": "2.4.0"}
+        self.raw: object = None
         self.direct: list = []
         service = self
 
@@ -47,7 +51,7 @@ class Service:
                 self.wfile.write(data)
 
             def do_GET(self):
-                self.reply({"name": "Translator", "version": "2.4.0"})
+                self.reply(service.card)
 
             def do_POST(self):
                 size = int(self.headers["Content-Length"])
@@ -65,6 +69,10 @@ class Service:
                     self.reply({}, 401)
                     return
                 service.seen.append((body, dict(self.headers)))
+                if service.raw is not None:
+                    answer = {"jsonrpc": "2.0", "id": body["id"], "result": service.raw}
+                    self.reply(answer)
+                    return
                 result = service.answer(body)
                 self.reply({"jsonrpc": "2.0", "id": body["id"], "result": result})
 
@@ -331,6 +339,143 @@ def test_a_read_only_acp_run_writes_nothing(desk):
     result = reported(desk.run(rid))
     assert json.loads(result["summary"]) == {"write": False}
     assert "artifacts" not in result
+
+
+def test_a_card_says_what_the_agent_is_and_never_what_it_may_do(desk, service):
+    remote_agent = service()
+    remote_agent.card |= {
+        "supportedInterfaces": [
+            {"url": "x", "protocolBinding": "JSONRPC", "protocolVersion": "1.0"}
+        ],
+        "defaultInputModes": ["text/plain"],
+        "defaultOutputModes": ["text/plain", "image/png"],
+        "skills": [{"name": "Translate, <b>legal</b> text"}, {"name": 5}, "odd"],
+    }
+    tool = RUNTIMES["a2a"]()
+    tool.configure(chosen(agent_url=remote_agent.url))
+    assert tool.describe() == {
+        "inputs": "text/plain",
+        "outputs": "text/plain, image/png",
+        "skills": "Translate b legal /b text",
+    }
+    desk.ask("a2a", "Translate")
+    remote_agent.answers = [{"state": "completed", "says": "Done"}]
+    worker(desk, "a2a", agent_url=remote_agent.url).run(once=True)
+    found = desk.client.get("/agent-contracts", headers=desk.headers).json()
+    [mine] = [item for item in found if item["runtime"]["id"] == "a2a"]
+    skill = "Translate b legal /b text"
+    assert mine["capabilities"]["said_by_itself"] == [skill]
+    assert not any(
+        "Translate" in name
+        for level in ("declared", "verified", "granted", "available")
+        for name in mine["capabilities"][level]
+    )
+    assert mine["formats"]["outputs"] == ["text/plain", "image/png"]
+    assert mine["cancellation"]["how"] == "asked"
+    assert mine["usage_reporting"] == {
+        "tokens": False,
+        "cost": None,
+        "note": "What it uses is unknown, unless its worker reports it.",
+    }
+
+
+@pytest.mark.parametrize(
+    "card,reason",
+    [
+        (
+            {
+                "supportedInterfaces": [
+                    {"protocolBinding": "GRPC", "protocolVersion": "1.0"}
+                ]
+            },
+            "offers GRPC 1.0",
+        ),
+        ({"protocolVersion": "0.3.0"}, "offers JSONRPC 0.3.0"),
+        ({"defaultInputModes": ["audio/wav"]}, "takes no text"),
+        ({"supportedInterfaces": 7}, "did not follow its protocol"),
+    ],
+)
+def test_an_agent_that_cannot_be_spoken_to_is_found_out_first(service, card, reason):
+    remote_agent = service()
+    remote_agent.card = card
+    tool = RUNTIMES["a2a"]()
+    tool.configure(chosen(agent_url=remote_agent.url))
+    with pytest.raises(RuntimeError, match=reason):
+        tool.signed_in()
+    assert not remote_agent.seen
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"task": 5},
+        {
+            "task": {
+                "id": "t",
+                "status": {"state": "TASK_STATE_COMPLETED"},
+                "artifacts": [{"parts": 3}],
+            }
+        },
+        {"message": "x"},
+    ],
+)
+def test_a_malformed_answer_ends_the_run_with_a_reason(desk, service, answer):
+    remote_agent = service()
+    remote_agent.raw = answer
+    rid = desk.ask("a2a", "Translate")
+    worker(desk, "a2a", agent_url=remote_agent.url).run(once=True)
+    run = desk.run(rid)
+    assert run["state"] in ("failed", "ready")
+    assert "did not follow its protocol" in json.dumps(run)
+
+
+def acp(desk, name="acp", **values):
+    command = f"{sys.executable} {AGENT}"
+    made = worker(desk, name, agent_command=command, allow_commands=True)
+    for key, value in values.items():
+        setattr(made, key, value)
+    return made
+
+
+def test_an_acp_agent_is_asked_before_it_is_ended(desk):
+    rid = desk.ask("acp", "LONG", external={"access": "write", "commands": False})
+    made = acp(desk)
+    done = threading.Thread(target=made.run, kwargs={"once": True})
+    done.start()
+    folder = desk.folder / "acp" / "runs" / rid / "work"
+    desk.wait(lambda: made.jobs and next(iter(made.jobs.values())).process)
+    desk.wait(lambda: "Working" in str(desk.run(rid)))
+    began = time.monotonic()
+    next(iter(made.jobs.values())).stop("Stopped by a person.")
+    done.join(20)
+    assert not done.is_alive() and time.monotonic() - began < 8
+    assert (folder / "heard.txt").read_text() == "stopped in order"
+
+
+def test_an_acp_agent_that_takes_too_much_is_stopped(desk):
+    rid = desk.ask("acp", "HUNGRY", external={"access": "write", "commands": False})
+    acp(desk, load=supervisor.Load(processes=8)).run(once=True)
+    run = desk.run(rid)
+    assert run["state"] == "failed" and "more than 8 processes" in json.dumps(run)
+    # Children that left the group of the agent end too.
+    assert not [
+        item
+        for item in psutil.process_iter(["cmdline"])
+        if item.info["cmdline"] == ["sleep", "60"] and item.status() != "zombie"
+    ]
+    rid = desk.ask(
+        "acp-memory", "PLAIN LONG", external={"access": "write", "commands": False}
+    )
+    acp(desk, load=supervisor.Load(memory=1024)).run(once=True)
+    assert "of memory" in json.dumps(desk.run(rid))
+
+
+def test_nonsense_from_an_acp_agent_does_not_stop_the_client(desk):
+    rid = desk.ask(
+        "acp", "NONSENSE PLAIN", external={"access": "write", "commands": False}
+    )
+    acp(desk).run(once=True)
+    assert reported(desk.run(rid))["summary"] == "It works"
 
 
 def test_an_acp_agent_needs_trust_and_the_right_version(monkeypatch):

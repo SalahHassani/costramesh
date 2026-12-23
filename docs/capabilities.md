@@ -41,6 +41,8 @@ The needs are checked when an agent is suggested or delegated to, when a run sta
 
 Not covered: the contract does not test a program by itself. An announcement of a real tool is compared with reality only by accepted work or by a person.
 
+The [agent contract](agent-contract.md) shows these levels together with an agent's state, workload, formats and limits.
+
 ## Adding a runtime
 
 A worker sends its abilities as `capabilities` when it registers. `files.read`, `files.return` and `code.edit` are part of the worker protocol and need no announcement. Unknown names are kept but have no effect. In `bridges/runtimes.py`, a runtime lists its own in `features`.

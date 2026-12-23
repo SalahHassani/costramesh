@@ -270,6 +270,8 @@ class Runtime:
 
     hosts: ClassVar[tuple[str, ...]] = ()  # What the tool needs to reach its model.
     keys: ClassVar[tuple[str, ...]] = ()  # Variables that can hold its sign-in.
+    # Seconds between asking the program to stop and ending everything it started.
+    grace: ClassVar[float] = 0
     features: ClassVar[tuple[str, ...]] = ()  # Capabilities beyond the common ones.
     common: ClassVar[tuple[str, ...]] = (
         "files.read",
@@ -297,6 +299,9 @@ class Runtime:
 
     def bundled(self):
         return None
+
+    def describe(self):
+        return {}
 
     def ask(self, *arguments):
         if self.container:
@@ -593,6 +598,7 @@ class Connected(Runtime):
 
     program = sys.executable
     protocol: ClassVar[str]
+    grace = 5  # The client tells the agent first, and waits less than this.
 
     def __init__(self, configured="", container=None):
         if configured or container:
@@ -625,6 +631,15 @@ class Connected(Runtime):
 
     def secret(self):
         return {}
+
+    def describe(self):
+        """What the agent says of itself. The server shows it and grants nothing for it."""
+        found = self.probe() or {}
+        return {
+            name: ", ".join(found[name])[:200]
+            for name in ("inputs", "outputs", "skills")
+            if found.get(name)
+        }
 
     def version(self):
         return short((self.probe() or {}).get("version", ""), 80)
