@@ -85,13 +85,14 @@ class Owner:
         self.page = self.open()
         self.headers = {"Authorization": self.session}
 
-    def open(self):
+    def open(self, sock=None):
         # Nobody reads these pages here, so their events must not fill a queue.
         page = connect(
             URL.replace("http", "ws", 1) + "/stream",
             proxy=None,
             ping_interval=None,
             max_queue=None,
+            sock=sock,
         )
         page.send(json.dumps(self.joining))
         self.session = json.loads(page.recv())["authorization"]

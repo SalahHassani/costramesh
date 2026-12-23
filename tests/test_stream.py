@@ -31,18 +31,14 @@ def test_pending_read_survives_poll(monkeypatch):
                     return {"key": "command", "text": "hello"}
                 raise WebSocketDisconnect()
 
-        class Database:
-            def close(self):
-                pass
-
         loop = asyncio.get_running_loop()
 
-        def exchange(db, j, cursor, post, joining, previous):
+        def exchange(j, cursor, post, joining, previous):
             if not joining and post is None:
                 loop.call_soon_threadsafe(polled.set)
             return None, 0, ("Alex", [], "worker", "open"), None, []
 
-        monkeypatch.setattr(server.store, "connect", Database)
+        monkeypatch.setattr(server.pulse, "look", lambda rooms: {})
         monkeypatch.setattr(server, "exchange", exchange)
         await asyncio.wait_for(server.serve_socket(cast(server.WebSocket, Socket())), 3)
         assert replies[-1] == {"type": "ack", "key": "command"}

@@ -9,6 +9,7 @@
 
 ### M52 · Performance and load (preview)
 
+- Fixed: about 95 open pages stopped the whole server, because each page kept a database connection. Pages now borrow one only while they read, and one shared query tells them when there is news. 100 pages and 31 reporting agents are part of the load check.
 - `python -m examples.performance` measures latency, lock waits, complete tasks in one and four sandboxes, archives and memory, and fails when a limit is missed. CI runs it. [Baseline and bottlenecks](docs/performance.md)
 
 ### M51 · Failures and recovery (preview)

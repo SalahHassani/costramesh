@@ -22,6 +22,7 @@ import time
 from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 import httpx
@@ -39,6 +40,9 @@ LIMITS = {
     "alone.idle_claim.p95_ms": ("<", 150),
     "mixed.read.p95_ms": ("<", 1000),
     "mixed.heartbeat.p95_ms": ("<", 1500),
+    "crowd.beat.p95_ms": ("<", 1500),
+    "crowd.note.p95_ms": ("<", 2500),
+    "crowd.page.p95_ms": ("<", 1500),
     "work.one_sandbox.per_second": (">", 1),
     "work.four_sandboxes.per_second": (">", 1),
     "work.gain": (">", 0.6),
@@ -189,6 +193,28 @@ def work(rooms, external, seconds):
         "failed": failed,
         "recorded": finished,
     }
+
+
+def crowd(rooms, held, stack, load):
+    """100 open pages and 32 agents that report every second, over all sandboxes."""
+    host = urlsplit(os.environ["MESH_URL"])
+    for number in range(100):
+        # One address may open 48 pages, so these come from four.
+        source = (f"127.0.0.{2 + number // 25}", 0)
+        link = socket.create_connection((host.hostname, host.port), 10, source)
+        stack.callback(rooms[number % len(rooms)].open(link).close)
+    for number, (headers, instance, job) in enumerate(held):
+        lease = {"run": job["run"], "lease": job["lease"]}
+        beat = {"instance": instance, "runs": [lease]}
+        load.loop("beat", headers, "POST", "/gateway/worker/heartbeat", 1.0, json=beat)
+        place = f"/gateway/worker/runs/{job['run']}/progress"
+
+        def note(number=number):
+            return {"note": f"Agent {number} at {time.monotonic()}"}
+
+        load.loop("note", headers, "POST", place, 1.0, json=note)
+    for room in rooms:
+        load.loop("page", room.headers, "GET", "/runtime/progress", 1.0)
 
 
 def archives(call, external, archive):
@@ -345,13 +371,33 @@ def measure():
                     four["per_second"] / max(one["per_second"], 0.01), 2
                 )
                 result["archive"] = archives(rooms[2], external, archive)
+                load = Load()
+                agents = [
+                    prepare(room, made["id"], number)
+                    for room, made in [
+                        (
+                            room,
+                            room(
+                                "POST", "/projects?name=C", content=archive({"a": "b"})
+                            ),
+                        )
+                        for room in rooms
+                    ]
+                    for number in range(10, 17 if room is rooms[0] else 16)
+                ]
+                crowd(rooms, agents[:32], stack, load)
+                with Waits(uri) as waits:
+                    result["crowd"] = load.measure(SECONDS)
+                result["crowd"]["agents"] = {"count": len(agents[:32])}
+                result["crowd"]["lock_waits"] = waits.result()
+
                 after = psutil.Process(pid).memory_info().rss
                 result["server"] = {"growth_mb": round((after - before) / 2**20, 1)}
         result["worker"] = worker_memory(folder)
     result["errors"] = (
         sum(
             row["errors"]
-            for part in ("alone", "mixed")
+            for part in ("alone", "mixed", "crowd")
             for row in result[part].values()
             if "errors" in row
         )
@@ -384,7 +430,7 @@ def main():
     if chosen.json:
         print(json.dumps(result, indent=1))
         return
-    for part in ("mixed", "work"):
+    for part in ("mixed", "crowd", "work"):
         for name, row in result[part].items():
             print(part, name, json.dumps(row))
     if missed := compare(result):

@@ -3,6 +3,8 @@ import logging
 import os
 import re
 import secrets
+import time
+from collections import Counter
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from queue import Empty, Full, LifoQueue
@@ -246,6 +248,7 @@ async def sweep():
 
 @asynccontextmanager
 async def lifespan(app):
+    pulse.reset()
     url = os.getenv("DATABASE_URL")
     embedded_worker = os.getenv("MESH_EMBEDDED_WORKER", "1")
     if embedded_worker not in ("0", "1"):
@@ -692,151 +695,202 @@ def visible_tasks(db, room, name):
     return items
 
 
-def exchange(db, j, cursor, post=None, joining=False, previous=None):
-    # Serialize writes per room so a later cursor never commits first. A poll without a
-    # command reads one snapshot, so open pages never wait for work or delay it.
-    polling = post is None and not joining
-    db.read_only = polling
-    db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ if polling else None
-    with db.transaction():
-        row = db.execute(
-            "select id,board_version,security,signing_scope::text,expires='infinity' from rooms where invite=%s and expires>now()"
-            + ("" if polling else " for update"),
-            (j.sandbox_id,),
-        ).fetchone()
-        if not row:
+def exchange(j, cursor, post=None, joining=False, previous=None):
+    """One step of an open page. It borrows a database connection only for the step, so
+    pages that wait cost none."""
+    if post is None and not joining:
+        # One snapshot, so open pages never wait for work or delay it.
+        with store.read_transaction() as db:
+            return advance(db, j, cursor, None, False, previous)
+    # Serialize writes per room so a later cursor never commits first.
+    with store.connect() as db:
+        return advance(db, j, cursor, post, joining, previous)
+
+
+def advance(db, j, cursor, post, joining, previous):
+    writing = joining or post is not None
+    row = db.execute(
+        "select id,board_version,security,signing_scope::text,expires='infinity' from rooms where invite=%s and expires>now()"
+        + (" for update" if writing else ""),
+        (j.sandbox_id,),
+    ).fetchone()
+    if not row:
+        raise PermissionError
+    room, version, security, j.signing_scope, j.persistent = row
+    if not auth.valid(db, room, security, j):
+        raise PermissionError
+    if joining:
+        if not policy.check(j.name, "join", room):
             raise PermissionError
-        room, version, security, j.signing_scope, j.persistent = row
-        if not auth.valid(db, room, security, j):
-            raise PermissionError
-        if joining:
-            if not policy.check(j.name, "join", room):
-                raise PermissionError
-            db.execute(
-                "insert into assignments(room,name,powers,capabilities,human,role) values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
-                (room, j.name, POWERS, j.capabilities, j.human, j.role),
-            )
-            identity = db.execute(
-                "select human from assignments where room=%s and name=%s",
-                (room, j.name),
-            ).fetchone()
-            if identity[0] != j.human:
-                raise PermissionError
-            audit.write(db, room, j.name, "join")
-        actor = db.execute(
-            "select name,powers,role from assignments where room=%s and name=%s",
+        db.execute(
+            "insert into assignments(room,name,powers,capabilities,human,role) values (%s,%s,%s,%s,%s,%s) on conflict do nothing",
+            (room, j.name, POWERS, j.capabilities, j.human, j.role),
+        )
+        identity = db.execute(
+            "select human from assignments where room=%s and name=%s",
             (room, j.name),
         ).fetchone()
-        if actor:
-            actor = (*actor, security)
-        if not actor or not policy.check(actor, "read", room):
+        if identity[0] != j.human:
             raise PermissionError
-        response = None
-        board = None
-        if isinstance(post, tasks.Command):
-            if "tasks" not in j.capabilities or not policy.check(
-                actor, "task." + post.action, room
-            ):
-                return (
-                    {
-                        "type": "error",
-                        "key": post.key,
-                        "message": "Task action denied.",
-                    },
-                    version,
-                    actor,
-                    None,
-                    [],
-                )
-            try:
-                reason = collaboration.guard(db, room, j.name)
-                if (
-                    reason
-                    and not db.execute(
-                        "select 1 from task_requests where room=%s and actor=%s and nonce=%s",
-                        (room, j.name, post.key),
-                    ).fetchone()
-                ):
-                    raise ValueError(reason)
-                tid, changed = tasks.apply(db, room, j.name, post)
-                if changed:
-                    version += 1
-                    db.execute(
-                        "update rooms set board_version=%s where id=%s", (version, room)
-                    )
-                    audit.write(db, room, j.name, f"task.{post.action} {tid}")
-                response = {"type": "ack", "key": post.key, "id": tid}
-            except ValueError as exc:
-                response = {"type": "error", "key": post.key, "message": str(exc)}
-        elif post:
-            if not policy.check(actor, "post", room):
-                return (
-                    {"type": "error", "key": post.key, "message": "Posting denied."},
-                    version,
-                    actor,
-                    None,
-                    [],
-                )
-            protected = security == "key"
-            if protected and not signing.valid(
-                j.signer,
-                post.signature,
-                signing.payload(j.signing_scope, j.name, j.human, post.key, post.text),
-            ):
-                response = {
+        audit.write(db, room, j.name, "join")
+    actor = db.execute(
+        "select name,powers,role from assignments where room=%s and name=%s",
+        (room, j.name),
+    ).fetchone()
+    if actor:
+        actor = (*actor, security)
+    if not actor or not policy.check(actor, "read", room):
+        raise PermissionError
+    response = None
+    board = None
+    if isinstance(post, tasks.Command):
+        if "tasks" not in j.capabilities or not policy.check(
+            actor, "task." + post.action, room
+        ):
+            return (
+                {
                     "type": "error",
                     "key": post.key,
-                    "message": "A valid session signature is required.",
-                }
-            duplicate = db.execute(
-                "select 1 from messages where room=%s and name=%s and nonce=%s",
-                (room, j.name, post.key),
-            ).fetchone()
-            reason = collaboration.guard(db, room, j.name, post.text)
-            if response is not None:
-                pass
-            elif reason and not duplicate:
-                response = {"type": "error", "message": reason, "key": post.key}
-            elif inserted := db.execute(
-                "insert into messages(room,name,body,nonce,signer,signature) values(%s,%s,%s,%s,%s,%s) on conflict do nothing returning id",
-                (
-                    room,
-                    j.name,
-                    post.text,
-                    post.key,
-                    j.signer if protected else None,
-                    post.signature if protected else None,
-                ),
-            ).fetchone():
-                if protected:
-                    wake.enqueue(
-                        db,
-                        room,
-                        set(re.findall(r"@([\w-]+)", post.text)) - {j.name},
-                        "mention",
-                        inserted[0],
-                    )
-                audit.write(db, room, j.name, "post")
-        if "tasks" in j.capabilities:
-            if not policy.check(actor, "task.read", room):
-                raise PermissionError
-            if version != previous:
-                board = visible_tasks(db, room, j.name)
-        if (
-            security == "key"
-            and "mission-events" in j.capabilities
-            and policy.check(actor, "read", room)
+                    "message": "Task action denied.",
+                },
+                version,
+                actor,
+                None,
+                [],
+            )
+        try:
+            reason = collaboration.guard(db, room, j.name)
+            if (
+                reason
+                and not db.execute(
+                    "select 1 from task_requests where room=%s and actor=%s and nonce=%s",
+                    (room, j.name, post.key),
+                ).fetchone()
+            ):
+                raise ValueError(reason)
+            tid, changed = tasks.apply(db, room, j.name, post)
+            if changed:
+                version += 1
+                db.execute(
+                    "update rooms set board_version=%s where id=%s", (version, room)
+                )
+                audit.write(db, room, j.name, f"task.{post.action} {tid}")
+            response = {"type": "ack", "key": post.key, "id": tid}
+        except ValueError as exc:
+            response = {"type": "error", "key": post.key, "message": str(exc)}
+    elif post:
+        if not policy.check(actor, "post", room):
+            return (
+                {"type": "error", "key": post.key, "message": "Posting denied."},
+                version,
+                actor,
+                None,
+                [],
+            )
+        protected = security == "key"
+        if protected and not signing.valid(
+            j.signer,
+            post.signature,
+            signing.payload(j.signing_scope, j.name, j.human, post.key, post.text),
         ):
-            j._work_events = planning.events_after(db, room, j.work_cursor)
-        return (
-            response,
-            version,
-            actor,
-            board,
-            messages(db, room, cursor),
-        )
+            response = {
+                "type": "error",
+                "key": post.key,
+                "message": "A valid session signature is required.",
+            }
+        duplicate = db.execute(
+            "select 1 from messages where room=%s and name=%s and nonce=%s",
+            (room, j.name, post.key),
+        ).fetchone()
+        reason = collaboration.guard(db, room, j.name, post.text)
+        if response is not None:
+            pass
+        elif reason and not duplicate:
+            response = {"type": "error", "message": reason, "key": post.key}
+        elif inserted := db.execute(
+            "insert into messages(room,name,body,nonce,signer,signature) values(%s,%s,%s,%s,%s,%s) on conflict do nothing returning id",
+            (
+                room,
+                j.name,
+                post.text,
+                post.key,
+                j.signer if protected else None,
+                post.signature if protected else None,
+            ),
+        ).fetchone():
+            if protected:
+                wake.enqueue(
+                    db,
+                    room,
+                    set(re.findall(r"@([\w-]+)", post.text)) - {j.name},
+                    "mention",
+                    inserted[0],
+                )
+            audit.write(db, room, j.name, "post")
+    if "tasks" in j.capabilities:
+        if not policy.check(actor, "task.read", room):
+            raise PermissionError
+        if version != previous:
+            board = visible_tasks(db, room, j.name)
+    if (
+        security == "key"
+        and "mission-events" in j.capabilities
+        and policy.check(actor, "read", room)
+    ):
+        j._work_events = planning.events_after(db, room, j.work_cursor)
+    return (
+        response,
+        version,
+        actor,
+        board,
+        messages(db, room, cursor),
+    )
 
 
+class Pulse:
+    """Tell open pages whether their sandbox has anything new, with one query for all.
+
+    Only a hint to look sooner. The page's own step reads the data and checks access, and
+    it also runs every two seconds, so a revoked page ends without any news.
+    """
+
+    EVERY = 0.25
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        """Start again with the event loop of a new server."""
+        self.pages: Counter[str] = Counter()
+        self.marks: dict[str, tuple] = {}
+        self.read, self.reading = 0.0, asyncio.Lock()
+
+    def look(self, rooms):
+        with store.read_transaction() as db:
+            return {
+                invite: tuple(mark)
+                for invite, *mark in db.execute(
+                    """select r.invite,r.board_version,
+                      (select max(m.id) from messages m where m.room=r.id),
+                      (select max(e.cursor) from work_events e where e.room=r.id)
+                    from rooms r where r.invite=any(%s)""",
+                    (rooms,),
+                )
+            }
+
+    async def mark(self, room):
+        """The newest entries of a sandbox, or nothing when they are not known."""
+        async with self.reading:
+            if time.monotonic() - self.read >= self.EVERY:
+                try:
+                    self.marks = await asyncio.to_thread(self.look, list(self.pages))
+                except Exception:  # noqa: BLE001 - the page's own step reports the problem
+                    self.marks = {}
+                self.read = time.monotonic()
+        return self.marks.get(room)
+
+
+pulse = Pulse()
 socket_admission = websocket_access.Admission()
 
 
@@ -864,15 +918,17 @@ async def serve_socket(ws: WebSocket):
             raise PermissionError
         cursor = j.cursor
         session = "Bearer " + secrets.token_urlsafe(32)
-        db = await asyncio.to_thread(store.connect)
         incoming = None
+        pulse.pages[j.sandbox_id] += 1
         try:
             previous = None
             joining = True
             post: Post | tasks.Command | None = None
             while True:
+                # Taken before the step, so a change during it is seen as new afterwards.
+                mark, stepped = await pulse.mark(j.sandbox_id), time.monotonic()
                 response, previous, actor, board, rows = await asyncio.to_thread(
-                    exchange, db, j, cursor, post, joining, previous
+                    exchange, j, cursor, post, joining, previous
                 )
                 if post is not None:
                     task_stream.notify(j.sandbox_id)
@@ -924,7 +980,15 @@ async def serve_socket(ws: WebSocket):
                 # at the same instant a command arrives can discard that command.
                 if incoming is None:
                     incoming = asyncio.create_task(ws.receive_json())
-                ready, _ = await asyncio.wait({incoming}, timeout=0.3)
+                ready: set = set()
+                while not ready:
+                    ready, _ = await asyncio.wait({incoming}, timeout=0.3)
+                    if (
+                        time.monotonic() - stepped > 2
+                        or mark is None
+                        or await pulse.mark(j.sandbox_id) != mark
+                    ):
+                        break
                 if not ready:
                     continue
                 packet = incoming.result()
@@ -935,7 +999,7 @@ async def serve_socket(ws: WebSocket):
                     post = Post.model_validate(packet)
         finally:
             sessions.pop(session, None)
-            db.close()
+            pulse.pages -= Counter([j.sandbox_id])
             if incoming is not None:
                 incoming.cancel()
                 await asyncio.gather(incoming, return_exceptions=True)

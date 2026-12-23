@@ -3,12 +3,13 @@
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 
 import psycopg
 import pytest
 from gateway_worker import archive, connect
 from office_team import mission, owner, start, task
+from starlette.websockets import WebSocketDisconnect
 from test_membership import create
 
 import server
@@ -89,11 +90,10 @@ def test_an_open_page_polls_without_the_lock(desk):
     _, headers, _, _, _ = desk
     with busy() as db:
         room = db.execute("select id from rooms").fetchone()[0]
-        with server.store.connect() as reader:
-            session = server.sessions[headers["Authorization"]]
-            started = time.monotonic()
-            result = server.exchange(reader, session, 0)
-            assert result[2][0] == "Owner" and time.monotonic() - started < SOON
+        session = server.sessions[headers["Authorization"]]
+        started = time.monotonic()
+        result = server.exchange(session, 0)
+        assert result[2][0] == "Owner" and time.monotonic() - started < SOON
         assert room
 
 
@@ -188,3 +188,42 @@ def test_readers_never_skip_an_event(desk):
             for row in db.execute("select cursor from work_events order by cursor")
         ]
     assert seen == stored
+
+
+def test_open_pages_share_connections_and_still_hear_everything(desk):
+    """Pages that wait hold no database connection. News and revocation reach them."""
+    client, headers, worker, job, _ = desk
+    room = server.sessions[headers["Authorization"]]
+    joining = {"sandbox_id": room.sandbox_id, "name": "Owner", "human": True}
+    joining |= {"capabilities": ["mission-events"], "work_cursor": 0}
+    assert room.api_key
+    joining["api_key"] = room.api_key.get_secret_value()
+
+    def connections():
+        with server.store.connect() as db:
+            return db.execute(
+                "select count(*) from pg_stat_activity where datname=current_database()"
+            ).fetchone()[0]
+
+    before = connections()
+    with ExitStack() as stack:
+        pages = []
+        for _ in range(40):
+            page = stack.enter_context(client.websocket_connect("/stream"))
+            page.send_json(joining)
+            assert page.receive_json()["type"] == "joined"
+            pages.append(page)
+        # The cache of idle readers holds sixteen at most.
+        assert connections() <= before + 16 + 8
+        worker.on(job, "progress", json={"note": "Heard?"}).raise_for_status()
+        started = time.monotonic()
+        for page in pages:
+            seen = False
+            while not seen:
+                packet = page.receive_json()
+                seen = "Heard?" in str(packet)
+        assert time.monotonic() - started < SOON
+        with server.store.connect() as db:
+            db.execute("update rooms set expires=now()")
+        with pytest.raises(WebSocketDisconnect):
+            pages[0].receive_json()
