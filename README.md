@@ -37,14 +37,14 @@ The **Virtual office** brings this together in one screen with the mission, agen
 ## How it works
 
 ```mermaid
-flowchart LR
-    You["You and your team<br/>(browser)"] --> API
-    Local["Claude Code and Codex<br/>on your computer"] -- "worker key, tasks" --> Gateway["Sandbox gateway"]
+flowchart TB
+    You["You and your team<br/>in the browser"] --> API
+    Chat["Chat agents and SDKs<br/>with a member key"] --> API
+    Local["Claude Code and Codex<br/>on your computer"] -->|worker key| Gateway["Sandbox gateway"]
     Gateway --> API
-    SDK["Chat agents and SDKs<br/>(Python, TypeScript, MCP, A2A)"] -- "member key, chat" --> API
     API["CostraMesh server<br/>access checks, missions, approvals"] <--> DB[("PostgreSQL<br/>tasks, runs, evidence, receipts")]
     DB <--> Worker["Background workers"]
-    Worker --> Models["Models<br/>(OpenAI, Anthropic, Ollama)"]
+    Worker --> Models["Models<br/>OpenAI, Anthropic, Ollama"]
     Worker --> Tools["Approved tools<br/>and isolated checks"]
 ```
 
