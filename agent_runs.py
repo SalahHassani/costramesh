@@ -67,6 +67,14 @@ create table agent_run_steps(
 """
 
 
+class External(BaseModel):
+    """What an external agent may do in its own environment during one run."""
+
+    model_config = ConfigDict(extra="forbid")
+    access: Literal["read", "write"] = "write"
+    commands: bool = False
+
+
 class Start(BaseModel):
     model_config = ConfigDict(extra="forbid")
     key: str = Field(min_length=1, max_length=100)
@@ -78,6 +86,7 @@ class Start(BaseModel):
     max_steps: int = Field(default=6, ge=2, le=12)
     instructions: str = Field(default="", max_length=2000)
     preference: Literal["balanced", "economy", "quality"] = "balanced"
+    external: External = Field(default_factory=External)
 
 
 class Control(BaseModel):
@@ -163,6 +172,14 @@ def transition(db, room, run, next_state, **changes):
     )
 
 
+def close_step(db, room, run, state, receipt):
+    db.execute(
+        """update agent_run_steps set state=%s,receipt=%s
+        where room=%s and run=%s and step=%s and state='running'""",
+        (state, Jsonb(receipt), room, run["id"], run["step_count"]),
+    )
+
+
 def note(db, room, run, item):
     previous = run["checkpoint"].get("journal", [])
     checkpoint = {**run["checkpoint"], "journal": [*previous[-15:], item]}
@@ -211,7 +228,7 @@ def principal(db, room, agent, actor):
         join member_keys k on k.room=a.room and k.name=a.name
         left join agent_credentials c on c.room=g.room and c.agent=g.id
         where r.id=%s and g.id=%s and r.security='key' and r.expires>now() and k.expires>now()
-          and g.config->'permissions' ? 'task.execute' and g.config->>'provider'<>'external'""",
+          and g.config->'permissions' ? 'task.execute'""",
         (actor, room, agent),
     ).fetchone()
 
@@ -258,7 +275,7 @@ def cancel_for_revision(db, room, key, reason):
     run = load(db, room, row[0])
     if run["state"] == "running":
         db.execute(
-            """update agent_run_steps set state=case when route->>'provider'='deterministic'
+            """update agent_run_steps set state=case when route->>'provider' in ('deterministic','external')
                 then 'cancelled' else 'indeterminate' end
             where room=%s and run=%s and state='running'""",
             (room, run["id"]),
@@ -272,13 +289,16 @@ def create(db, room, actor, body):
         (room, actor, body.key),
     ).fetchone()
     settings = body.model_dump(
-        mode="json", exclude={"key", "task", "tools", "connected_tools"}
+        mode="json", exclude={"key", "task", "tools", "connected_tools", "external"}
     )
     if body.connected_tools:
         settings["connected_tools"] = sorted(body.connected_tools)
     settings["tools"] = sorted(body.tools)
     if previous:
         run = load(db, room, previous[0])
+        limits = body.external.model_dump()
+        if previous[1].get("runtime") == "external":
+            settings.update(runtime="external", external=limits)
         if run["task"] != body.task or previous[1] != settings:
             raise HTTPException(409, "The run key already names a different request.")
         return present(run)
@@ -298,7 +318,7 @@ def create(db, room, actor, body):
     identity = principal(db, room, agent, actor)
     if not identity:
         raise HTTPException(
-            403, "Use your own shared server agent with task execution permission."
+            403, "Use your own shared agent with task execution permission."
         )
     config = identity[7]
     if not match(config, item, planning.mission(db, room)):
@@ -306,6 +326,16 @@ def create(db, room, actor, body):
             409,
             "The agent cannot meet the task's capability and language requirements.",
         )
+    if config["provider"] == "external":
+        if body.tools or body.connected_tools:
+            raise HTTPException(422, "External agents use the tools of their own runtime.")
+        if not db.execute(
+            """select 1 from gateway_credentials where room=%s and agent=%s and revoked is null
+            and expires>now()""",
+            (room, agent),
+        ).fetchone():
+            raise HTTPException(409, "Connect a worker to this external agent first.")
+        settings.update(runtime="external", external=body.external.model_dump())
     if not tool_catalog.approved(config, body.tools):
         raise HTTPException(403, "The run requests a tool outside the agent profile.")
     if body.connected_tools:
@@ -404,7 +434,19 @@ def control(db, room, rid, actor, body, policy):
             tool=pending["tool"],
         )
         return present(load(db, room, rid))
-    if action in ("pause", "cancel") and state == "running":
+    external = run["settings"].get("runtime") == "external"
+    if action in ("pause", "cancel") and state == "running" and external:
+        # Taking the fence away works even when the worker cannot be reached.
+        close_step(db, room, run, "cancelled", {"reason": f"Run {action} requested."})
+        set_task_state(db, room, run, "blocked" if action == "pause" else "waiting")
+        transition(
+            db,
+            room,
+            run,
+            "paused" if action == "pause" else "cancelled",
+            reason=body.message,
+        )
+    elif action in ("pause", "cancel") and state == "running":
         db.execute(
             "update agent_runs set directive=%s,version=version+1 where room=%s and id=%s",
             (action, room, rid),
@@ -555,6 +597,9 @@ def routes(access, policy):
                     (room, rid),
                 )
             ]
+            from gateway import artifacts
+
+            run["artifacts"] = artifacts(db, room, rid)
             return run
 
     @router.post("/runs", status_code=202)

@@ -115,6 +115,10 @@ RUNTIME_TABLES = (
     "workspaces",
     "workspace_revisions",
     "workspace_checks",
+    "gateway_credentials",
+    "gateway_workers",
+    "gateway_requests",
+    "run_artifacts",
 )
 
 
@@ -256,6 +260,10 @@ def restore(directory, target):
             db.execute("delete from generation_jobs")
             db.execute("delete from worker_heartbeats")
             db.execute("delete from wasm_jobs")
+            # The archive may predate a revocation, so every worker must connect again.
+            db.execute("update gateway_credentials set revoked=now() where revoked is null")
+            db.execute("update gateway_workers set heartbeat=null")
+            db.execute("delete from gateway_requests")
             db.execute("""
                 update artifact_checks set state='cancelled',fence=null,deadline=null
                 where state in ('queued','running')

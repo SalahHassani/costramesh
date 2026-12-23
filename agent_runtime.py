@@ -47,7 +47,8 @@ def referenced_evidence(run, review):
     ] + [item["id"] for item in (review or {}).get("evidence", [])]
 
 
-def build_context(db, room, run, task, config):
+def work_packet(db, room, run, task, config):
+    """Collect what an agent may know about its task, whatever runtime it uses."""
     mission = planning.mission(db, room)
     role = db.execute(
         "select role,instructions from mission_roles where room=%s and agent=%s",
@@ -88,6 +89,29 @@ def build_context(db, room, run, task, config):
         }
         for ref, row in zip(evidence, findings, strict=True)
     ]
+    team = {"agent.message", "task.delegate"}.intersection(config["permissions"])
+    payload = {
+        "objective": mission["objective"],
+        "constraints": mission.get("constraints", ""),
+        "task": task["title"],
+        "instructions": task["instructions"],
+        "completion_criteria": task["criteria"],
+        "required_artifact_checks": task.get("file_checks", []),
+        "required_output_language": task.get("output_language")
+        or mission.get("output_language"),
+        "dependency_results": dependencies,
+        "shared_evidence": evidence_context,
+        "recent_checkpoints": run["checkpoint"].get("journal", [])[-6:],
+        "messages": run["checkpoint"].get("inbox", []),
+        "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
+        "review": review,
+        "model_steps_remaining": run["settings"]["max_steps"] - run["step_count"],
+    }
+    return payload, evidence, role, review
+
+
+def build_context(db, room, run, task, config):
+    payload, evidence, role, review = work_packet(db, room, run, task, config)
     settings = run["settings"]
     system = "\n".join(
         filter(
@@ -107,25 +131,6 @@ def build_context(db, room, run, task, config):
             ],
         )
     )
-    journal = run["checkpoint"].get("journal", [])
-    team = {"agent.message", "task.delegate"}.intersection(config["permissions"])
-    payload = {
-        "objective": mission["objective"],
-        "constraints": mission.get("constraints", ""),
-        "task": task["title"],
-        "instructions": task["instructions"],
-        "completion_criteria": task["criteria"],
-        "required_artifact_checks": task.get("file_checks", []),
-        "required_output_language": task.get("output_language")
-        or mission.get("output_language"),
-        "dependency_results": dependencies,
-        "shared_evidence": evidence_context,
-        "recent_checkpoints": journal[-6:],
-        "messages": run["checkpoint"].get("inbox", []),
-        "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
-        "review": review,
-        "model_steps_remaining": settings["max_steps"] - run["step_count"],
-    }
     return Context(
         system,
         [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
@@ -313,7 +318,10 @@ def claim(store, policy):
         candidate = db.execute(
             """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
             join work_tasks t on t.room=a.room and t.key=a.task
-            where (not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
+            join agents g on g.room=a.room and g.id=a.agent
+            where a.settings->>'runtime' is distinct from 'external'
+              and (not g.paused or a.state='running')
+              and (not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
                 or a.state='running') and ((a.state='waiting_for_tool'
                 and not coalesce(a.checkpoint->'pending_tool' ? 'execution',false) and (
                 not coalesce((a.checkpoint->>'tool_review')::boolean,false)
@@ -363,7 +371,7 @@ def claim(store, policy):
         return prepare_step(db, room, run, item, principal[7]) or True
 
 
-def submit(db, room, run, action, refs):
+def submit(db, room, run, action, refs, **delivered):
     seen = {ref["id"]: ref["version"] for ref in run["checkpoint"].get("evidence", [])}
     seen.update({ref["id"]: ref["version"] for ref in refs})
     selected = [str(eid) for eid in dict.fromkeys(action.evidence)]
@@ -387,6 +395,7 @@ def submit(db, room, run, action, refs):
             "summary": action.summary,
             "limitations": action.limitations,
             "evidence": verification,
+            **{name: value for name, value in delivered.items() if value},
         },
         verification={
             "structured_submission": True,
@@ -466,6 +475,28 @@ def ask_review(db, room, run, principal, action):
     return {"kind": "review_requested", "id": str(rid), "task": key}
 
 
+def ask_person(db, room, run, action):
+    db.execute(
+        "update work_questions set superseded=true where room=%s and task=%s and answer is null",
+        (room, run["task"]),
+    )
+    db.execute(
+        """insert into work_questions(room,id,task,actor,question,agent,run,details)
+        values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            room,
+            uuid4(),
+            run["task"],
+            run["actor"],
+            action.question,
+            run["agent"],
+            run["id"],
+            Jsonb(action.model_dump(exclude={"action", "question"})),
+        ),
+    )
+    block_task(db, room, run, "waiting_for_human", action.question)
+
+
 def call_tool(db, room, run, _principal, action):
     tool_runtime.propose(db, room, run, action)
 
@@ -528,25 +559,7 @@ def apply_action(db, room, run, principal, policy, output, refs):
         cooperate(db, room, run, principal, action, call_tool)
         return
     if isinstance(action, actions.Question):
-        db.execute(
-            "update work_questions set superseded=true where room=%s and task=%s and answer is null",
-            (room, run["task"]),
-        )
-        db.execute(
-            """insert into work_questions(room,id,task,actor,question,agent,run,details)
-            values(%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (
-                room,
-                uuid4(),
-                run["task"],
-                run["actor"],
-                action.question,
-                run["agent"],
-                run["id"],
-                Jsonb(action.model_dump(exclude={"action", "question"})),
-            ),
-        )
-        block_task(db, room, run, "waiting_for_human", action.question)
+        ask_person(db, room, run, action)
         return
     if isinstance(action, actions.Delegate):
         cooperate(db, room, run, principal, action, delegate)

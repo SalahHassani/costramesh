@@ -1,0 +1,1041 @@
+"""Each sandbox's own gateway for agents that run in someone else's environment.
+
+A worker credential opens one agent in one sandbox and nothing else. The worker makes
+every request itself. A claimed run is an ordinary agent run, held through a fence that
+heartbeats renew, so pausing, review, acceptance and history match native agents.
+"""
+
+import hashlib
+import io
+import json
+import secrets
+import zipfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
+from urllib.parse import unquote
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi.encoders import jsonable_encoder
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+
+import access_control as acl
+import agent_actions
+import agent_runs as runs
+import agent_runtime
+import knowledge
+import knowledge_index
+import planning
+import resources
+import workspaces
+from agent_registry import Tag, check_human
+from coding import protected
+
+SCHEMA = """
+alter table agents add column paused boolean not null default false;
+create table gateway_credentials(
+ room bigint not null, id uuid not null, agent uuid not null, digest bytea not null unique,
+ label text not null, issuer text not null, created timestamptz not null default clock_timestamp(),
+ expires timestamptz not null, revoked timestamptz, primary key(room,id),
+ foreign key(room,agent) references agents(room,id) on delete cascade);
+create index gateway_credential_agent on gateway_credentials(room,agent);
+create table gateway_workers(
+ room bigint not null, agent uuid not null, instance uuid not null, credential uuid not null,
+ runtime text not null, version text not null, details jsonb not null, slots int not null,
+ heartbeat timestamptz, connected timestamptz not null default clock_timestamp(),
+ connections int not null default 1, primary key(room,agent,instance),
+ foreign key(room,agent) references agents(room,id) on delete cascade,
+ foreign key(room,credential) references gateway_credentials(room,id) on delete cascade);
+create table gateway_requests(
+ room bigint not null, agent uuid not null, key text not null, digest text not null,
+ response jsonb not null, created timestamptz not null default clock_timestamp(),
+ primary key(room,agent,key),
+ foreign key(room,agent) references agents(room,id) on delete cascade);
+create table run_artifacts(
+ room bigint not null, run uuid not null, file text not null, version int not null, sha text not null,
+ primary key(room,run,file,version),
+ foreign key(room,run) references agent_runs(room,id) on delete cascade,
+ foreign key(room,file,version) references versions(room,id,version) on delete cascade);
+"""
+LEASE = 90
+HEARTBEAT = 20
+PROGRESS_EVENTS = 200
+MAX_ARTIFACTS = 40
+Short = Annotated[
+    str, Field(min_length=1, max_length=200, pattern=r"^[^\x00]*\S[^\x00]*$")
+]
+LeaseHeader = Annotated[UUID, Header(alias="X-Lease")]
+Key = Annotated[str, Field(min_length=8, max_length=100, pattern=r"^[!-~]+$")]
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class NewCredential(Model):
+    label: Short = "Worker"
+    hours: int = Field(default=720, ge=1, le=2160)
+
+
+class Pause(Model):
+    paused: bool
+
+
+class Registration(Model):
+    instance: UUID
+    runtime: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    version: str = Field(default="", max_length=80, pattern=r"^[^\x00]*$")
+    environment: dict[
+        Short, Annotated[str, Field(max_length=200, pattern=r"^[^\x00]*$")]
+    ] = Field(default_factory=dict, max_length=12)
+    capabilities: list[Tag] = Field(default_factory=list, max_length=32)
+    slots: int = Field(default=1, ge=1, le=4)
+
+
+class Held(Model):
+    run: UUID
+    lease: UUID
+
+
+class Beat(Model):
+    instance: UUID
+    runs: list[Held] = Field(default_factory=list, max_length=4)
+
+
+class Claim(Model):
+    instance: UUID
+    key: Key
+
+
+class Progress(Model):
+    note: str = Field(default="", max_length=500, pattern=r"^[^\x00]*$")
+    session: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9_-]*$")
+
+
+class Stopped(Model):
+    key: Key
+    reason: Short
+    retry: bool = True
+
+
+class Usage(Model):
+    model: str = Field(default="", max_length=100, pattern=r"^[^\x00]*$")
+    input_tokens: int = Field(default=0, ge=0, le=2**40)
+    cached_input_tokens: int = Field(default=0, ge=0, le=2**40)
+    output_tokens: int = Field(default=0, ge=0, le=2**40)
+    cost_usd: float | None = Field(default=None, ge=0, le=1e6, allow_inf_nan=False)
+
+
+class NewFinding(Model):
+    title: str = Field(max_length=180, pattern=r"\S")
+    content: str = Field(max_length=4000, pattern=r"\S")
+
+
+class Report(Model):
+    """What the agent says it did. Every part is checked again before it has an effect."""
+
+    outcome: Literal["submit", "question", "blocked"]
+    summary: str = Field(max_length=4000, pattern=r"\S")
+    limitations: str = Field(default="", max_length=2000)
+    evidence: list[str] = Field(default_factory=list, max_length=16)
+    findings: list[NewFinding] = Field(default_factory=list, max_length=5)
+
+
+class Finish(Model):
+    key: Key
+    report: Report
+    usage: Usage = Field(default_factory=Usage)
+    duration_ms: int = Field(default=0, ge=0, le=2**40)
+
+
+@dataclass(frozen=True)
+class Caller:
+    db: Any
+    room: int
+    agent: UUID
+    credential: UUID
+
+
+def live(alias="c"):
+    return f"{alias}.revoked is null and {alias}.expires>clock_timestamp()"
+
+
+@contextmanager
+def entry(store, authorization):
+    """Open one agent in one sandbox. The credential itself names both."""
+    digest = acl.digest(authorization.removeprefix("Bearer "))
+    with store.connect() as db:
+        found = db.execute(
+            f"""select r.id from gateway_credentials c join rooms r on r.id=c.room
+            where c.digest=%s and {live()} and r.security='key' and r.expires>now()
+            for update of r""",
+            (digest,),
+        ).fetchone()
+        # Revocation may have held the room lock while this request waited.
+        row = (
+            found
+            and db.execute(
+                f"""select c.id,c.agent from gateway_credentials c join agents g
+              on g.room=c.room and g.id=c.agent
+            join member_keys k on k.room=g.room and k.name=g.owner and k.expires>now()
+            where c.room=%s and c.digest=%s and {live()} and g.shared
+              and g.config->>'provider'='external' and g.config->'permissions' ? 'task.execute'""",
+                (found[0], digest),
+            ).fetchone()
+        )
+        if not row:
+            raise HTTPException(401, "This worker credential is not valid.")
+        yield Caller(db, found[0], row[1], row[0])
+
+
+def once(caller, key, kind, body, perform):
+    """Answer a repeated request with its first response."""
+    digest = hashlib.sha256(
+        json.dumps([kind, body], sort_keys=True, default=str).encode()
+    ).hexdigest()
+    row = caller.db.execute(
+        "select digest,response from gateway_requests where room=%s and agent=%s and key=%s",
+        (caller.room, caller.agent, key),
+    ).fetchone()
+    if row:
+        if row[0] != digest:
+            raise HTTPException(409, "That request key names a different request.")
+        return row[1]
+    response = jsonable_encoder(perform())
+    if response is not None:
+        caller.db.execute(
+            "insert into gateway_requests(room,agent,key,digest,response) values(%s,%s,%s,%s,%s)",
+            (caller.room, caller.agent, key, digest, Jsonb(response)),
+        )
+    return response
+
+
+def is_external(run):
+    return run["settings"].get("runtime") == "external"
+
+
+def held(caller, rid, lease):
+    run = runs.load(caller.db, caller.room, rid)
+    if run["agent"] != caller.agent or not is_external(run):
+        raise HTTPException(404, "Agent run unavailable.")
+    current = caller.db.execute(
+        """select 1 from agent_runs where room=%s and id=%s and state='running' and fence=%s
+        and deadline>clock_timestamp()""",
+        (caller.room, rid, lease),
+    ).fetchone()
+    if not current or run["checkpoint"].get("credential") != str(caller.credential):
+        raise HTTPException(409, "This run lease is no longer active.")
+    return run
+
+
+def release(db, room, run, reason, retry=True):
+    """End an attempt without a result. The run waits for another attempt or fails."""
+    runs.close_step(db, room, run, "interrupted", {"reason": reason})
+    if not retry or run["step_count"] >= run["settings"]["max_steps"]:
+        agent_runtime.block_task(db, room, run, "failed", reason)
+    else:
+        runs.set_task_state(db, room, run, "waiting")
+        runs.transition(db, room, run, "ready", reason=reason)
+
+
+def authorized(caller, run, policy):
+    principal = runs.authorized(caller.db, caller.room, run, policy)
+    if not principal:
+        runs.close_step(
+            caller.db,
+            caller.room,
+            run,
+            "cancelled",
+            {"reason": "Authorization changed."},
+        )
+        runs.set_task_state(caller.db, caller.room, run, "waiting")
+        runs.transition(
+            caller.db,
+            caller.room,
+            run,
+            "cancelled",
+            reason="Run authorization changed.",
+        )
+    return principal
+
+
+def open_workspace(db, room, run):
+    row = db.execute(
+        """select id from workspaces where room=%s and task=%s and agent=%s and state='open'
+        order by created desc limit 1""",
+        (room, run["task"], run["agent"]),
+    ).fetchone()
+    return workspaces.workspace(db, room, row[0], run["agent"]) if row else None
+
+
+def claim(caller, body, policy):
+    db, room = caller.db, caller.room
+    worker = db.execute(
+        "select slots,runtime,version from gateway_workers where room=%s and agent=%s and instance=%s",
+        (room, caller.agent, body.instance),
+    ).fetchone()
+    if not worker:
+        raise HTTPException(409, "Register this worker first.")
+    busy = db.execute(
+        """select count(*) from agent_runs where room=%s and agent=%s and state='running'
+        and checkpoint->>'worker'=%s""",
+        (room, caller.agent, str(body.instance)),
+    ).fetchone()[0]
+    if busy >= worker[0]:
+        return None
+    candidates = db.execute(
+        """select a.id from agent_runs a join agents g on g.room=a.room and g.id=a.agent
+        join work_tasks t on t.room=a.room and t.key=a.task
+        where a.room=%s and a.agent=%s and a.state='ready' and not g.paused
+          and a.settings->>'runtime'='external'
+          and not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
+          and (t.revision<>a.task_revision or not exists(
+            select 1 from work_dependencies d join work_tasks p on p.room=d.room and p.key=d.requires
+            where d.room=a.room and d.task=a.task and p.status<>'completed'))
+        order by (t.body->>'priority')::int desc,a.created,a.id limit 8""",
+        (room, caller.agent),
+    ).fetchall()
+    for (rid,) in candidates:
+        run = runs.load(db, room, rid)
+        item = runs.task(db, room, run["task"])
+        if item["revision"] != run["task_revision"]:
+            runs.cancel_for_revision(db, room, run["task"], "Task revision advanced.")
+            continue
+        principal = authorized(caller, run, policy)
+        if not principal:
+            continue
+        if run["step_count"] >= run["settings"]["max_steps"]:
+            agent_runtime.block_task(db, room, run, "failed", "Attempt limit reached.")
+            continue
+        if agent_runtime.own_task(db, room, run, item):
+            return start(caller, body.instance, worker, run, item, principal[7])
+    return None
+
+
+def start(caller, instance, worker, run, item, config):
+    db, room = caller.db, caller.room
+    payload, evidence, role, _ = agent_runtime.work_packet(db, room, run, item, config)
+    previous = run["checkpoint"]
+    session = (
+        previous.get("session") if previous.get("worker") == str(instance) else None
+    )
+    lease, number = uuid4(), run["step_count"] + 1
+    known = {ref["id"]: ref for ref in [*previous.get("evidence", []), *evidence]}
+    runs.transition(
+        db,
+        room,
+        run,
+        "running",
+        worker=str(instance),
+        credential=str(caller.credential),
+        session=session,
+        evidence=list(known.values())[-24:],
+        reason="",
+        progress=None,
+    )
+    db.execute(
+        """update agent_runs set fence=%s,step_count=%s,
+            deadline=clock_timestamp()+%s*interval '1 second' where room=%s and id=%s""",
+        (lease, number, LEASE, room, run["id"]),
+    )
+    db.execute(
+        """insert into agent_run_steps(room,run,step,state,route,reservation)
+        values(%s,%s,%s,'running',%s,0)""",
+        (
+            room,
+            run["id"],
+            number,
+            Jsonb(
+                {
+                    "provider": "external",
+                    "runtime": worker[1],
+                    "version": worker[2],
+                    "worker": str(instance),
+                }
+            ),
+        ),
+    )
+    desk = open_workspace(db, room, run)
+    return {
+        "run": run["id"],
+        "lease": lease,
+        "task": run["task"],
+        "attempt": number,
+        "session": session,
+        "lease_seconds": LEASE,
+        "policy": run["settings"]["external"],
+        "publish_findings": run["settings"]["publish_findings"],
+        "permissions": sorted(config["permissions"]),
+        "role": {"name": role[0], "instructions": role[1]} if role else None,
+        "instructions": [
+            text
+            for text in (
+                config["instructions"],
+                config["rules"],
+                run["settings"]["instructions"],
+            )
+            if text
+        ],
+        "context": payload,
+        "workspace": {
+            "id": desk["id"],
+            "revision": desk["head"],
+            "profile": desk["profile"],
+            "review_note": desk["note"],
+        }
+        if desk
+        else None,
+    }
+
+
+def publish_findings(caller, run, principal, policy, findings):
+    db, room = caller.db, caller.room
+    if not findings:
+        return []
+    if (
+        not run["settings"]["publish_findings"]
+        or "knowledge.publish" not in principal[7]["permissions"]
+        or not policy.check(principal[:4], "studio.write", room)
+    ):
+        runs.note(
+            db,
+            room,
+            run,
+            {
+                "kind": "finding_rejected",
+                "reason": "This run may not publish findings.",
+            },
+        )
+        return []
+    published = []
+    for item in findings:
+        eid = uuid4()
+        entry_ = knowledge.Entry(
+            title=item.title, content=item.content, visibility="sandbox"
+        )
+        db.execute(
+            "insert into knowledge_entries(room,id,owner,visibility) values(%s,%s,%s,'sandbox')",
+            (room, eid, run["actor"]),
+        )
+        knowledge.publish(db, room, run["actor"], eid, 1, "sandbox", entry_)
+        runs.note(
+            db, room, run, {"kind": "finding", "id": str(eid), "title": item.title}
+        )
+        planning.event(
+            db,
+            room,
+            run["task"],
+            f"agent:{run['agent']}",
+            "agent.knowledge.published",
+            run=str(run["id"]),
+            entry=str(eid),
+        )
+        published.append({"id": str(eid), "version": 1})
+    return published
+
+
+def usable_evidence(db, room, run, cited, extra):
+    """Keep only citations the agent was shown that are still current."""
+    seen = {ref["id"]: ref["version"] for ref in run["checkpoint"].get("evidence", [])}
+    chosen = [
+        eid
+        for eid in dict.fromkeys(cited)
+        if eid in seen
+        and knowledge_index.current_evidence(db, room, eid) == (seen[eid], True)
+    ]
+    if len(chosen) < len(set(cited)):
+        runs.note(
+            db,
+            room,
+            run,
+            {"kind": "evidence_dropped", "reason": "Unknown or outdated citations."},
+        )
+    return [UUID(eid) for eid in [*(ref["id"] for ref in extra), *chosen][:8]]
+
+
+def artifacts(db, room, rid):
+    return [
+        {"file": file, "version": version, "name": name, "sha256": sha}
+        for file, version, name, sha in db.execute(
+            """select a.file,a.version,f.name,a.sha from run_artifacts a
+            join files f on f.room=a.room and f.id=a.file
+            where a.room=%s and a.run=%s order by f.name,a.version""",
+            (room, rid),
+        )
+    ]
+
+
+def finish(caller, rid, lease, body, policy):
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    principal = authorized(caller, run, policy)
+    if not principal:
+        return {"state": "cancelled"}
+    report = body.report
+    agent_actions.document(report.model_dump_json())
+    receipt = {**body.usage.model_dump(), "latency_ms": body.duration_ms}
+    runs.close_step(db, room, run, "completed", receipt)
+    refs = publish_findings(caller, run, principal, policy, report.findings)
+    if report.outcome == "blocked":
+        agent_runtime.block_task(db, room, run, "failed", report.summary)
+    elif report.outcome == "question":
+        agent_runtime.ask_person(
+            db,
+            room,
+            run,
+            agent_actions.Question(action="question", question=report.summary),
+        )
+    else:
+        cited = usable_evidence(db, room, run, report.evidence, refs)
+        desk = open_workspace(db, room, run)
+        agent_runtime.submit(
+            db,
+            room,
+            run,
+            agent_actions.Submit(
+                action="submit",
+                summary=report.summary,
+                evidence=cited,
+                limitations=report.limitations,
+            ),
+            refs,
+            artifacts=artifacts(db, room, rid),
+            workspace={"id": str(desk["id"]), "revision": desk["head"]}
+            if desk
+            else None,
+        )
+    return {"state": run["state"]}
+
+
+def register(caller, body):
+    db, room = caller.db, caller.room
+    returning = db.execute(
+        "select 1 from gateway_workers where room=%s and agent=%s and instance=%s",
+        (room, caller.agent, body.instance),
+    ).fetchone()
+    if (
+        not returning
+        and db.execute(
+            "select count(*) from gateway_workers where room=%s and agent=%s",
+            (room, caller.agent),
+        ).fetchone()[0]
+        >= 20
+    ):
+        db.execute(
+            """delete from gateway_workers where room=%s and agent=%s and instance=(
+              select instance from gateway_workers where room=%s and agent=%s
+              order by heartbeat nulls first limit 1)""",
+            (room, caller.agent, room, caller.agent),
+        )
+    db.execute(
+        """insert into gateway_workers(room,agent,instance,credential,runtime,version,details,slots,heartbeat)
+        values(%s,%s,%s,%s,%s,%s,%s,%s,clock_timestamp())
+        on conflict(room,agent,instance) do update set credential=excluded.credential,
+          runtime=excluded.runtime,version=excluded.version,details=excluded.details,
+          slots=excluded.slots,heartbeat=excluded.heartbeat,connected=clock_timestamp(),
+          connections=gateway_workers.connections+1""",
+        (
+            room,
+            caller.agent,
+            body.instance,
+            caller.credential,
+            body.runtime,
+            body.version,
+            Jsonb({"environment": body.environment, "capabilities": body.capabilities}),
+            body.slots,
+        ),
+    )
+    # A worker registers when it starts, so it no longer holds what it ran before.
+    released = []
+    for (rid,) in db.execute(
+        """select id from agent_runs where room=%s and agent=%s and state='running'
+        and settings->>'runtime'='external' and checkpoint->>'worker'=%s""",
+        (room, caller.agent, str(body.instance)),
+    ).fetchall():
+        release(db, room, runs.load(db, room, rid), "The worker restarted.")
+        released.append(rid)
+    db.execute(
+        """delete from gateway_requests where room=%s and agent=%s
+        and created<clock_timestamp()-interval '1 day'""",
+        (room, caller.agent),
+    )
+    name, config = db.execute(
+        "select name,config from agents where room=%s and id=%s", (room, caller.agent)
+    ).fetchone()
+    worker_event(
+        db,
+        room,
+        caller.agent,
+        "agent.worker.reconnected" if returning else "agent.worker.connected",
+        runtime=body.runtime,
+        instance=str(body.instance),
+    )
+    return {
+        "agent": {
+            "id": caller.agent,
+            "name": name,
+            "capabilities": config["capabilities"],
+            "permissions": sorted(config["permissions"]),
+        },
+        "heartbeat_seconds": HEARTBEAT,
+        "lease_seconds": LEASE,
+        "released": released,
+    }
+
+
+def worker_event(db, room, agent, kind, **payload):
+    if db.execute("select 1 from primary_missions where room=%s", (room,)).fetchone():
+        planning.event(
+            db, room, None, f"agent:{agent}", kind, agent=str(agent), **payload
+        )
+
+
+def beat(caller, body):
+    db, room = caller.db, caller.room
+    if not db.execute(
+        """update gateway_workers set heartbeat=clock_timestamp() where room=%s and agent=%s
+        and instance=%s and credential=%s returning instance""",
+        (room, caller.agent, body.instance, caller.credential),
+    ).fetchone():
+        raise HTTPException(409, "Register this worker first.")
+    halted = db.execute(
+        "select 1 from primary_missions where room=%s and halted", (room,)
+    ).fetchone()
+    answer = []
+    for item in body.runs:
+        reason = ""
+        try:
+            run = held(caller, item.run, item.lease)
+            if halted:
+                release(db, room, run, "The mission was stopped.")
+                reason = "The mission was stopped."
+            else:
+                db.execute(
+                    """update agent_runs set deadline=clock_timestamp()+%s*interval '1 second'
+                    where room=%s and id=%s""",
+                    (LEASE, room, item.run),
+                )
+                db.execute(
+                    """update work_leases set expires=clock_timestamp()+interval '180 seconds'
+                    where room=%s and task=%s and token=%s""",
+                    (room, run["task"], run["work_token"]),
+                )
+        except HTTPException as error:
+            reason = str(error.detail)
+        answer.append({"run": item.run, "continue": not reason, "reason": reason})
+    return {"runs": answer}
+
+
+def progress(caller, rid, lease, body):
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    changes: dict[str, Any] = {}
+    if body.session:
+        changes["session"] = body.session
+    if body.note.strip():
+        changes["progress"] = body.note.strip()
+    # The version stays the same, so a person's pending decision is not refused.
+    db.execute(
+        "update agent_runs set checkpoint=checkpoint||%s where room=%s and id=%s",
+        (Jsonb(changes), room, rid),
+    )
+    if (
+        body.note.strip()
+        and db.execute(
+            """select count(*) from work_events where room=%s and task=%s
+            and kind='agent.run.progress' and payload->>'run'=%s""",
+            (room, run["task"], str(rid)),
+        ).fetchone()[0]
+        < PROGRESS_EVENTS
+    ):
+        planning.event(
+            db,
+            room,
+            run["task"],
+            f"agent:{caller.agent}",
+            "agent.run.progress",
+            run=str(rid),
+            note=body.note.strip(),
+        )
+    return {"recorded": True}
+
+
+def save_artifact(caller, rid, lease, filename, data, policy):
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    principal = authorized(caller, run, policy)
+    if not principal:
+        return None
+    if not policy.check(principal[:4], "resource.write", room):
+        raise HTTPException(403, "This run may not add files.")
+    sha = hashlib.sha256(data).hexdigest()
+    done = artifacts(db, room, rid)
+    for item in done:
+        if (item["name"], item["sha256"]) == (filename, sha):
+            return item
+    if len(done) >= MAX_ARTIFACTS:
+        raise HTTPException(413, "This run already returned its limit of files.")
+    author = f"agent:{caller.agent}"
+    item = resources.append(db, room, author, filename, data)
+    db.execute(
+        "insert into run_artifacts values(%s,%s,%s,%s,%s)",
+        (room, rid, item["id"], item["version"], sha),
+    )
+    planning.event(
+        db,
+        room,
+        run["task"],
+        author,
+        "agent.artifact.added",
+        run=str(rid),
+        file=item["id"],
+        version=item["version"],
+        name=filename,
+    )
+    return {
+        "file": item["id"],
+        "version": item["version"],
+        "name": filename,
+        "sha256": sha,
+    }
+
+
+def read_workspace(caller, rid, lease):
+    run = held(caller, rid, lease)
+    desk = open_workspace(caller.db, caller.room, run)
+    if not desk:
+        raise HTTPException(404, "This run has no workspace.")
+    content = workspaces.blobs(caller.db, caller.room, desk["tree"].values())
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, sha in sorted(desk["tree"].items()):
+            archive.writestr(path, content[sha])
+    return output.getvalue(), desk["head"]
+
+
+def write_workspace(caller, rid, lease, base, data, policy):
+    """Store the whole returned tree as one revision, so a change is never half applied."""
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    principal = authorized(caller, run, policy)
+    if not principal:
+        return None
+    if run["settings"]["external"]["access"] != "write" or not policy.check(
+        principal[:4], "code.write", room
+    ):
+        raise HTTPException(403, "This run may only read its workspace.")
+    desk = open_workspace(db, room, run)
+    if not desk:
+        raise HTTPException(404, "This run has no workspace.")
+    files = workspaces.unpack(data)
+    tree = {
+        path: hashlib.sha256(content).hexdigest() for path, content in files.items()
+    }
+    if tree == desk["tree"]:
+        return {"revision": desk["head"], "digest": desk["digest"], "changed": False}
+    if desk["head"] != base:
+        raise HTTPException(409, "The workspace changed while the agent was working.")
+    changed = [
+        files[path] for path, sha in tree.items() if sha != desk["tree"].get(path)
+    ]
+    workspaces.store_blobs(db, room, changed)
+    return {
+        **workspaces.revise(
+            db,
+            room,
+            desk,
+            tree,
+            f"agent:{caller.agent}",
+            f"Attempt {run['step_count']} of {run['task']}",
+        ),
+        "changed": True,
+    }
+
+
+def reap(store):
+    """Return runs whose worker stopped answering to the queue."""
+    with store.connect() as db:
+        row = db.execute(
+            """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
+            where a.state='running' and a.settings->>'runtime'='external'
+              and a.deadline<=clock_timestamp()
+            order by a.deadline limit 1 for update of r skip locked"""
+        ).fetchone()
+        if not row:
+            return False
+        run = runs.load(db, *row)
+        if run["state"] != "running" or db.execute(
+            "select deadline>clock_timestamp() from agent_runs where room=%s and id=%s",
+            row,
+        ).fetchone() != (False,):
+            return False
+        release(db, row[0], run, "The worker stopped responding.")
+        return True
+
+
+def overview(db, room, agent=None):
+    """Connection state for this sandbox only. Credentials are never returned."""
+    result = []
+    for aid, name, owner, paused in db.execute(
+        """select id,name,owner,paused from agents where room=%s and config->>'provider'='external'
+        and (%s::uuid is null or id=%s) order by name,id""",
+        (room, agent, agent),
+    ).fetchall():
+        result.append(
+            {
+                "agent": aid,
+                "name": name,
+                "owner": owner,
+                "paused": paused,
+                "credentials": [
+                    dict(zip(("id", "label", "created", "expires", "active"), row))
+                    for row in db.execute(
+                        f"""select c.id,c.label,c.created,c.expires,{live()} from gateway_credentials c
+                        where c.room=%s and c.agent=%s order by c.created desc limit 20""",
+                        (room, aid),
+                    )
+                ],
+                "workers": [
+                    {
+                        "instance": row[0],
+                        "runtime": row[1],
+                        "version": row[2],
+                        **row[3],
+                        "slots": row[4],
+                        "heartbeat": row[5],
+                        "connected_since": row[6],
+                        "connections": row[7],
+                        "online": row[8],
+                    }
+                    for row in db.execute(
+                        f"""select w.instance,w.runtime,w.version,w.details,w.slots,w.heartbeat,
+                            w.connected,w.connections,
+                            {live()} and w.heartbeat>clock_timestamp()-interval '45 seconds'
+                        from gateway_workers w join gateway_credentials c
+                          on c.room=w.room and c.id=w.credential
+                        where w.room=%s and w.agent=%s order by w.heartbeat desc nulls last""",
+                        (room, aid),
+                    )
+                ],
+            }
+        )
+    return result
+
+
+def revoke(db, room, agent, credential=None):
+    ended = [
+        row[0]
+        for row in db.execute(
+            """update gateway_credentials set revoked=clock_timestamp() where room=%s and agent=%s
+            and revoked is null and (%s::uuid is null or id=%s) returning id""",
+            (room, agent, credential, credential),
+        )
+    ]
+    for (rid,) in db.execute(
+        """select id from agent_runs where room=%s and agent=%s and state='running'
+        and settings->>'runtime'='external' and checkpoint->>'credential'=any(%s)""",
+        (room, agent, [str(cid) for cid in ended]),
+    ).fetchall():
+        release(db, room, runs.load(db, room, rid), "The worker's access was revoked.")
+    return ended
+
+
+async def body_of(request, limit):
+    data = bytearray()
+    async for part in request.stream():
+        data.extend(part)
+        if len(data) > limit:
+            raise HTTPException(413, "Uploads are limited to 5 MiB.")
+    return bytes(data)
+
+
+def routes(access, store, policy):
+    router = APIRouter(prefix="/gateway")
+
+    def manageable(db, room, agent):
+        row = db.execute(
+            """select owner,shared from agents where room=%s and id=%s
+            and config->>'provider'='external'""",
+            (room, agent),
+        ).fetchone()
+        if not row:
+            raise HTTPException(404, "External agent unavailable.")
+        return row
+
+    @router.get("")
+    def state(authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            return overview(db, room)
+
+    @router.post("/agents/{agent}/credentials", status_code=201)
+    def issue(agent: UUID, body: NewCredential, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            check_human(db, room, actor)
+            owner, shared = manageable(db, room, agent)
+            if owner != actor:
+                raise HTTPException(403, "Only the agent's owner can connect a worker.")
+            if not shared:
+                raise HTTPException(409, "Share this agent with the sandbox first.")
+            if (
+                db.execute(
+                    f"select count(*) from gateway_credentials c where room=%s and agent=%s and {live()}",
+                    (room, agent),
+                ).fetchone()[0]
+                >= 10
+            ):
+                raise HTTPException(409, "Revoke an unused credential first.")
+            token, cid = "cmw_" + secrets.token_urlsafe(32), uuid4()
+            expires = db.execute(
+                """insert into gateway_credentials(room,id,agent,digest,label,issuer,expires)
+                select id,%s,%s,%s,%s,%s,least(expires,now()+%s*interval '1 hour')
+                from rooms where id=%s returning expires""",
+                (cid, agent, acl.digest(token), body.label, actor, body.hours, room),
+            ).fetchone()[0]
+            worker_event(
+                db, room, agent, "agent.credential.issued", credential=str(cid)
+            )
+            return {"id": cid, "token": token, "expires": expires}
+
+    @router.delete("/agents/{agent}/credentials/{credential}")
+    def withdraw(agent: UUID, credential: UUID, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            manageable(db, room, agent)
+            if not revoke(db, room, agent, credential):
+                raise HTTPException(404, "No active credential found.")
+            worker_event(
+                db, room, agent, "agent.credential.revoked", credential=str(credential)
+            )
+            return {"revoked": True}
+
+    @router.put("/agents/{agent}/pause")
+    def pause(agent: UUID, body: Pause, authorization: str = Header()):
+        """Give the agent no further work. A run in progress keeps its own controls."""
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+            if not db.execute(
+                "update agents set paused=%s where room=%s and id=%s and shared returning id",
+                (body.paused, room, agent),
+            ).fetchone():
+                raise HTTPException(404, "Agent unavailable.")
+            worker_event(
+                db, room, agent, "agent.paused" if body.paused else "agent.resumed"
+            )
+            return {"paused": body.paused}
+
+    @router.post("/worker/register")
+    def worker_register(body: Registration, authorization: str = Header()):
+        with entry(store, authorization) as caller:
+            return register(caller, body)
+
+    @router.post("/worker/heartbeat")
+    def worker_beat(body: Beat, authorization: str = Header()):
+        with entry(store, authorization) as caller:
+            return beat(caller, body)
+
+    @router.post("/worker/claim")
+    def worker_claim(body: Claim, authorization: str = Header()):
+        with entry(store, authorization) as caller:
+            return once(
+                caller,
+                body.key,
+                "claim",
+                body.model_dump(mode="json"),
+                lambda: claim(caller, body, policy),
+            )
+
+    @router.post("/worker/runs/{rid}/progress")
+    def worker_progress(
+        rid: UUID, body: Progress, x_lease: LeaseHeader, authorization: str = Header()
+    ):
+        with entry(store, authorization) as caller:
+            return progress(caller, rid, x_lease, body)
+
+    @router.post("/worker/runs/{rid}/finish")
+    def worker_finish(
+        rid: UUID, body: Finish, x_lease: LeaseHeader, authorization: str = Header()
+    ):
+        with entry(store, authorization) as caller:
+            try:
+                return once(
+                    caller,
+                    body.key,
+                    "finish",
+                    [str(rid), str(x_lease), body.model_dump(mode="json")],
+                    lambda: finish(caller, rid, x_lease, body, policy),
+                )
+            except ValueError as error:
+                raise HTTPException(422, "The report cannot be stored.") from error
+
+    @router.post("/worker/runs/{rid}/stop")
+    def worker_stop(
+        rid: UUID, body: Stopped, x_lease: LeaseHeader, authorization: str = Header()
+    ):
+        def perform():
+            run = held(caller, rid, x_lease)
+            release(caller.db, caller.room, run, body.reason, body.retry)
+            return {"state": run["state"]}
+
+        with entry(store, authorization) as caller:
+            return once(
+                caller,
+                body.key,
+                "stop",
+                [str(rid), str(x_lease), body.model_dump(mode="json")],
+                perform,
+            )
+
+    @router.put("/worker/runs/{rid}/artifacts")
+    async def worker_artifact(
+        rid: UUID,
+        request: Request,
+        x_lease: LeaseHeader,
+        authorization: str = Header(),
+        x_filename: str = Header(max_length=1800),
+    ):
+        def save():
+            with entry(store, authorization) as caller:
+                return save_artifact(caller, rid, x_lease, filename, data, policy)
+
+        filename = resources.simple_name(unquote(x_filename))
+        data = await body_of(request, resources.LIMIT)
+        return active(await run_in_threadpool(save))
+
+    @router.get("/worker/runs/{rid}/workspace")
+    def worker_workspace(
+        rid: UUID, x_lease: LeaseHeader, authorization: str = Header()
+    ):
+        with entry(store, authorization) as caller:
+            data, revision = read_workspace(caller, rid, x_lease)
+        return Response(
+            data,
+            media_type="application/zip",
+            headers={"X-Revision": str(revision)},
+        )
+
+    @router.put("/worker/runs/{rid}/workspace")
+    async def worker_changes(
+        rid: UUID,
+        request: Request,
+        x_lease: LeaseHeader,
+        authorization: str = Header(),
+        x_base: int = Header(ge=0),
+    ):
+        def save():
+            with entry(store, authorization) as caller:
+                return write_workspace(caller, rid, x_lease, x_base, data, policy)
+
+        data = await body_of(request, workspaces.MAX_TREE)
+        return active(await run_in_threadpool(save))
+
+    def active(result):
+        # The transaction that ended the run has been saved before this refusal.
+        if result is None:
+            raise HTTPException(409, "Run authorization changed.")
+        return result
+
+    return router

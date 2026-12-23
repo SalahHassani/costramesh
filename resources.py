@@ -41,6 +41,52 @@ def listing(db, room, actor):
     ]
 
 
+def simple_name(filename):
+    if (
+        not filename.strip()
+        or len(filename) > 150
+        or filename in (".", "..")
+        or not filename.isprintable()
+        or "/" in filename
+        or "\\" in filename
+    ):
+        raise HTTPException(400, "Choose a simple file name up to 150 characters.")
+    return filename
+
+
+def reserve(db, room, size):
+    count, used = db.execute(
+        "select count(*),coalesce(sum(octet_length(content)),0) from versions where room=%s",
+        (room,),
+    ).fetchone()
+    if count >= 500 or used + size > 50 * 1024 * 1024:
+        raise HTTPException(413, "Room storage limit reached.")
+
+
+def append(db, room, author, filename, data):
+    """Add an agent's file. An agent never adds versions to someone else's file."""
+    row = db.execute(
+        """select f.id,max(v.version),bool_and(v.author=%s) and not f.restricted
+        from files f join versions v using(room,id) where f.room=%s and f.name=%s
+        group by f.id,f.restricted""",
+        (author, room, filename),
+    ).fetchone()
+    if row and not row[2]:
+        raise HTTPException(409, "That file name belongs to someone else.")
+    reserve(db, room, len(data))
+    fid, version = (row[0], row[1] + 1) if row else (uuid4().hex, 1)
+    if not row:
+        db.execute(
+            "insert into files(room,id,name,restricted) values(%s,%s,%s,false)",
+            (room, fid, filename),
+        )
+    db.execute(
+        "insert into versions(room,id,version,author,content) values(%s,%s,%s,%s,%s)",
+        (room, fid, version, author, data),
+    )
+    return {"id": fid, "name": filename, "version": version}
+
+
 def routes(access):
     router = APIRouter()
 
@@ -75,12 +121,7 @@ def routes(access):
                 raise HTTPException(
                     409, "This file changed. Check its latest version first."
                 )
-            count, size = db.execute(
-                "select count(*),coalesce(sum(octet_length(content)),0) from versions where room=%s",
-                (room,),
-            ).fetchone()
-            if count >= 500 or size + len(data) > 50 * 1024 * 1024:
-                raise HTTPException(413, "Room storage limit reached.")
+            reserve(db, room, len(data))
             fid = row[0] if row else uuid4().hex
             if not row:
                 db.execute(
@@ -101,16 +142,7 @@ def routes(access):
         x_restricted: bool = Header(default=False),
         x_base: int = Header(default=0, ge=0),
     ):
-        filename = unquote(x_filename)
-        if (
-            not filename.strip()
-            or len(filename) > 150
-            or filename in (".", "..")
-            or not filename.isprintable()
-            or "/" in filename
-            or "\\" in filename
-        ):
-            raise HTTPException(400, "Choose a simple file name up to 150 characters.")
+        filename = simple_name(unquote(x_filename))
         data = bytearray()
         async for part in request.stream():
             if len(data) + len(part) > LIMIT:

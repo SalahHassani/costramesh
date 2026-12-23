@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 import agent_runtime
 import artifact_checks
 import conversations
+import gateway
 import generation
 import isolated_tools
 import knowledge_index
@@ -232,6 +233,7 @@ def dispatch_reply(store, policy):
 
 def step(store, policy, start):
     reap_task_leases(store)
+    gateway.reap(store)
     queues = (
         lambda: dispatch_reply(store, policy),
         lambda: agent_runtime.dispatch(store, policy),

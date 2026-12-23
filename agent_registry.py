@@ -124,7 +124,13 @@ def profile_rows(db, room, actor, agent=None):
                   (select ar.state from agent_runs ar where ar.room=a.room and ar.agent=a.id
                     and ar.state not in ('completed','failed','cancelled')
                     order by array_position(array['running','indeterminate','waiting_for_human',
-                      'waiting_for_tool','verifying','paused','ready'],ar.state) limit 1)
+                      'waiting_for_tool','verifying','paused','ready'],ar.state) limit 1),
+                  exists(select 1 from gateway_workers w join gateway_credentials gc
+                    on gc.room=w.room and gc.id=w.credential where w.room=a.room and w.agent=a.id
+                    and gc.revoked is null and gc.expires>now()
+                    and w.heartbeat>now()-interval '45 seconds'),
+                  (select w.runtime from gateway_workers w where w.room=a.room and w.agent=a.id
+                    order by w.heartbeat desc nulls last limit 1),a.paused
         from agents a left join member_keys k on k.room=a.room and k.name=a.worker
             and k.expires>now()
         left join agent_credentials c on c.room=a.room and c.agent=a.id
@@ -147,13 +153,22 @@ def profile_rows(db, room, actor, agent=None):
         assigned,
         last_run,
         active_run,
+        attached,
+        runtime,
+        paused,
     ) in rows:
+        connected = connected or attached
+        working = working or (config["provider"] == "external" and active_run == "running")
         if config["provider"] == "external":
             status = "offline"
             if connected or working:
                 status = (
                     "working"
                     if working
+                    else "reserved"
+                    if active_run == "ready"
+                    else "waiting"
+                    if active_run
                     else {
                         "waiting": "reserved",
                         "blocked": "waiting",
@@ -188,6 +203,10 @@ def profile_rows(db, room, actor, agent=None):
             "description": config["description"],
             "capabilities": config["capabilities"],
             "languages": config["languages"],
+            "runtime": (runtime or "external")
+            if config["provider"] == "external"
+            else "native",
+            "paused": paused,
         }
         if actor in (owner, worker):
             result.update(config, revision=revision, worker=worker)
@@ -265,6 +284,10 @@ def routes(access):
                 (room, actor, name, aid),
             ).fetchone():
                 raise HTTPException(409, "You already have an agent with that name.")
+            if config["provider"] == "external" != body.provider:
+                from gateway import revoke
+
+                revoke(db, room, aid)
             if config["provider"] != body.provider:
                 db.execute(
                     "delete from agent_credentials where room=%s and agent=%s",

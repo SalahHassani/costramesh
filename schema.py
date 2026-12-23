@@ -6,6 +6,7 @@ import agent_runs
 import artifact_checks
 import conversations
 import coordination
+import gateway
 import generation
 import isolated_tools
 import knowledge
@@ -21,7 +22,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 20
+VERSION = 21
 
 
 def begin(db):
@@ -102,6 +103,9 @@ def migrate(db, previous):
     if previous < 20:
         db.execute(operations.SCHEMA)
         db.execute("update mesh_schema set revision=20")
+    if previous < 21:
+        db.execute(gateway.SCHEMA)
+        db.execute("update mesh_schema set revision=21")
 
 
 def rollback_indexes(db):

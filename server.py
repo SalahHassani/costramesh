@@ -34,6 +34,7 @@ import collaboration
 import conversations
 import coordination
 import federation
+import gateway
 import generation
 import grants
 import invitations
@@ -383,6 +384,7 @@ app.include_router(teamwork.routes(access))
 app.include_router(tool_runtime.routes(access))
 app.include_router(workspaces.routes(access))
 app.include_router(operations.routes(access))
+app.include_router(gateway.routes(access, store, policy))
 app.include_router(orchestration.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
