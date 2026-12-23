@@ -429,6 +429,22 @@ def test_a_malformed_answer_ends_the_run_with_a_reason(desk, service, answer):
     assert "did not follow its protocol" in json.dumps(run)
 
 
+def test_a_remote_agent_gets_only_the_requests_its_limit_allows(desk, service):
+    remote_agent = service()
+    remote_agent.answers = [{"state": "working"}]
+    limit = {"scope": "provider", "subject": "a2a", "requests": 2}
+    desk.client.put(
+        "/usage/limits", headers=desk.headers, json=limit
+    ).raise_for_status()
+    rid = desk.ask("a2a", "Translate")
+    worker(desk, "a2a", agent_url=remote_agent.url).run(once=True)
+    # The last one tells the service to stop.
+    assert remote_agent.methods() == ["SendMessage", "GetTask", "CancelTask"]
+    assert "only 2 requests" in json.dumps(desk.run(rid))
+    [used] = desk.client.get("/usage/attempts", headers=desk.headers).json()
+    assert (used["requests"], used["state"]) == (3, "unknown")
+
+
 def acp(desk, name="acp", **values):
     command = f"{sys.executable} {AGENT}"
     made = worker(desk, name, agent_command=command, allow_commands=True)

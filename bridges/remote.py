@@ -79,7 +79,8 @@ class A2A:
     }
     WAITING = ("submitted", "working", "unspecified", "unknown", "")
 
-    def __init__(self, url, version, token=""):
+    def __init__(self, url, version, token="", most=0):
+        self.requests, self.most = 0, most
         self.url, self.protocol = check_address(url), version
         headers = {"A2A-Version": version} if version != "0.3" else {}
         if token:
@@ -98,6 +99,11 @@ class A2A:
             return reply.status_code, bytes(data)
 
     def call(self, operation, params):
+        # Telling the other side to stop is always allowed.
+        if self.most and self.requests >= self.most and operation != 2:
+            self.leave()
+            raise Failure(f"The run may send only {self.most} requests.")
+        self.requests += 1
         method = self.NAMES[self.protocol][operation]
         body = {"jsonrpc": "2.0", "id": uuid4().hex, "method": method, "params": params}
         status, data = self.fetch("POST", self.url, json=body)
@@ -275,6 +281,11 @@ class A2A:
             self.saved += 1
 
     def cancel(self, *_):
+        self.leave()
+        tell("spent", requests=self.requests)
+        raise SystemExit(1)
+
+    def leave(self):
         """Tell the other side to stop as well. It decides whether it does."""
         if self.task:
             try:
@@ -282,7 +293,6 @@ class A2A:
                 self.call(2, {"id": self.task})
             except (Failure, httpx.HTTPError):
                 pass
-        raise SystemExit(1)
 
     def run(self, text, session, folder):
         self.saved = 0
@@ -552,6 +562,7 @@ def main(arguments=None):
     parser.add_argument("--url", default="")
     parser.add_argument("--version", choices=sorted(A2A.NAMES), default="1.0")
     parser.add_argument("--token-env", default="")
+    parser.add_argument("--max-requests", type=int, default=0)
     parser.add_argument("--session", default="")
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--commands", action="store_true")
@@ -565,11 +576,15 @@ def main(arguments=None):
     try:
         if chosen.protocol == "a2a":
             token = os.environ.get(chosen.token_env, "") if chosen.token_env else ""
-            remote = A2A(chosen.url, chosen.version, token)
+            remote = A2A(chosen.url, chosen.version, token, chosen.max_requests)
             if chosen.probe:
                 tell("found", **remote.discover())
             else:
-                remote.run(sys.stdin.read(), chosen.session, Path.cwd())
+                try:
+                    remote.run(sys.stdin.read(), chosen.session, Path.cwd())
+                finally:
+                    if remote.requests:
+                        tell("spent", requests=remote.requests)
             return 0
         agent = ACP(command, Path.cwd(), chosen.write, chosen.commands)
         if chosen.probe:

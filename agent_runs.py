@@ -87,6 +87,7 @@ class Start(BaseModel):
     key: str = Field(min_length=1, max_length=100)
     task: planning.TaskKey
     allow_provider: bool = False
+    allow_unknown_cost: bool = False
     tools: set[agent_actions.ToolName] = Field(default_factory=set)
     connected_tools: set[str] = Field(default_factory=set, max_length=24)
     publish_findings: bool = False
@@ -108,6 +109,7 @@ class Control(BaseModel):
         "retry",
         "approve_tool",
         "reject_tool",
+        "approve_cost",
     ]
     version: int = Field(ge=1)
     message: str = Field(default="", max_length=2000)
@@ -310,6 +312,8 @@ def create(db, room, actor, body, **origin):
     )
     if body.connected_tools:
         settings["connected_tools"] = sorted(body.connected_tools)
+    if not body.allow_unknown_cost:  # Requests from before M63 do not have it.
+        del settings["allow_unknown_cost"]
     settings["tools"] = sorted(body.tools)
     if previous:
         run = load(db, room, previous[0])
@@ -409,9 +413,14 @@ def control(db, room, rid, actor, body, policy):
     if run["version"] != body.version:
         raise HTTPException(409, "The run changed. Refresh before updating it.")
     state, action = run["state"], body.action
-    if action in ("answer", "accept", "revise", "resume", "retry") and not authorized(
-        db, room, run, policy
-    ):
+    if action in (
+        "answer",
+        "accept",
+        "revise",
+        "resume",
+        "retry",
+        "approve_cost",
+    ) and not authorized(db, room, run, policy):
         raise HTTPException(
             409, "Run authorization changed. Cancel and create a fresh run."
         )
@@ -573,6 +582,13 @@ def control(db, room, rid, actor, body, policy):
             )
         set_task_state(db, room, run, "waiting")
         transition(db, room, run, "ready", reason="")
+    elif action == "approve_cost" and state == "paused":
+        if not run["checkpoint"].get("cost_review"):
+            raise HTTPException(409, "This run does not wait for a cost approval.")
+        set_task_state(db, room, run, "waiting")
+        transition(
+            db, room, run, "ready", reason="", cost_review=False, cost_approved=actor
+        )
     elif (state, action) in (
         ("paused", "resume"),
         ("waiting_for_human", "answer"),

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### M63 · Budgets that hold what is promised (preview)
+
+- An attempt reserves what it may need before it starts, in the budgets of its mission, agent, worker, task and provider at once. Agents that start together can no longer be promised the same money. [Budgets](docs/usage.md#budgets)
+- Budgets can also limit seconds, attempts and remote requests, for agents that report no cost.
+- A rule for agents whose cost nobody can tell: allow, ask a person, or refuse.
+- Every reservation stays in the history with its estimate and its result. Reported and estimated amounts are shown apart in each budget.
+- Changed: Claude Code gets an amount based on its earlier attempts, at least 5 dollars, and not everything that is left. This matters only with a budget in dollars. `MESH_ATTEMPT_USD` changes it.
+- Schema revision 31.
+
 ### M62 · One contract for every agent (preview)
 
 - `GET /agents/{id}/contract` describes an agent of any kind in one form: identity, runtime, version, capabilities as declared, verified, granted and available, rights, state, health, workload, formats, cancellation, usage reporting and isolation. [The agent contract](docs/agent-contract.md)

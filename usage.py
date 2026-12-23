@@ -48,20 +48,25 @@ def limit(db, room):
     return row[0] if row else DEFAULT_LIMIT
 
 
-def reserve(db, room, agent, amount, agent_limit):
-    if not amount:
-        return
+def reserve(db, room, agent, amount, agent_limit, route, output=0, task=None):
+    """Check one model call against every budget. The caller stores what comes back."""
     held, used, _ = totals(db, room)
     personal_held, personal_used, _ = totals(db, room, agent)
-    if (
+    if amount and (
         held + used + amount > limit(db, room)
         or personal_held + personal_used + amount > agent_limit
     ):
         raise HTTPException(
             409, "The model request would exceed its local token allowance."
         )
-    if reason := ledger.refusal(db, room, agent, tokens=held + amount, own=personal_held + amount):
-        raise HTTPException(409, reason)
+    want = ledger.Attempt(
+        agent, "native", route["provider"], route.get("model") or "", task=task
+    )
+    price = ledger.estimate(want.model, amount - output, 0, output) if amount else None
+    try:
+        return ledger.reserve(db, room, want, bound=(amount, price))
+    except ledger.Refused as error:
+        raise HTTPException(409, str(error)) from error
 
 
 def report(db, room):

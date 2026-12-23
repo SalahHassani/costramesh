@@ -251,6 +251,7 @@ class Worker:
         self.finished = threading.Event()
         self.failure = ""
         self.beating = 20
+        self.accepts: list[str] = []
         self.lease = 90
         flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
         # Held until the worker ends.
@@ -318,6 +319,7 @@ class Worker:
         reply.raise_for_status()
         answer = reply.json()
         self.beating, self.lease = answer["heartbeat_seconds"], answer["lease_seconds"]
+        self.accepts = answer.get("accepts") or []
         self.say(f"Connected as {answer['agent']['name']} with {self.runtime.name}.")
 
     def recover(self):
@@ -553,6 +555,8 @@ class Worker:
         options = Options(self.options.model, commands, bool(self.container))
         started = time.monotonic()
         seen = self.launch(job, home, folder, session, options)
+        if "usage.requests" not in self.accepts:
+            seen.usage.pop("requests", None)  # An older server would refuse the report.
         if self.options.model and seen.usage:
             seen.usage = {"model": self.options.model, **seen.usage}
         self.account(job.data, seen.usage)
@@ -666,8 +670,10 @@ class Worker:
             home / "process.json",
             json.dumps({"pid": process.pid, "started": started_at(process.pid)}),
         )
-        late = f"The tool did not finish within {self.timeout} seconds."
-        limit = threading.Timer(self.timeout, self.expire, (process, seen, late))
+        most = (job.data.get("limits") or {}).get("seconds") or self.timeout
+        most = min(most, self.timeout)
+        late = f"The tool did not finish within {most} seconds."
+        limit = threading.Timer(most, self.expire, (process, seen, late))
         limit.daemon = True
         limit.start()
         errors: list[bytes] = []

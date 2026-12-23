@@ -132,7 +132,7 @@ def create_server(desk):
         job = desk.take()
         if not job:
             return {"task": None, "note": "No task is ready."}
-        hidden = {"lease", "session", "lease_seconds", "budget_usd"}
+        hidden = {"lease", "session", "lease_seconds", "budget_usd", "limits"}
         return {
             **{name: value for name, value in job.items() if name not in hidden},
             "report_schema": report_schema(job),

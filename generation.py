@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 import context_builder
 import conversations
 import languages
+import ledger
 import model_adapters
 import model_router
 import usage
@@ -89,8 +90,22 @@ def enqueue(db, room, cid, actor, body, config, revision, context, *, intent="re
         if route["provider"] == "deterministic"
         else context.allowance(config["max_output_tokens"])
     )
-    usage.reserve(db, room, body.agent, allowance, config.get("token_budget", 30000))
+    held = usage.reserve(
+        db,
+        room,
+        body.agent,
+        allowance,
+        config.get("token_budget", 30000),
+        route,
+        config["max_output_tokens"],
+    )
     provider = route["provider"]
+    # Asking for this reply is the approval, because only the agent's owner can.
+    if (
+        ledger.unknown_cost(provider, "native", route.get("model") or "", False)
+        and ledger.policy(db, room, body.agent) == "refuse"
+    ):
+        raise HTTPException(409, "Work of unknown cost is not allowed in this sandbox.")
     if provider != "deterministic" and not body.allow_external:
         raise HTTPException(
             403,
@@ -115,6 +130,8 @@ def enqueue(db, room, cid, actor, body, config, revision, context, *, intent="re
         values(%s,%s,%s,%s,%s,%s,'queued',%s,%s)""",
         (room, rid, cid, body.agent, actor, body.key, Jsonb(route), allowance),
     )
+    if allowance:
+        ledger.begin(db, room, held, reference=f"reply:{rid}", requests=1)
     db.execute(
         """insert into generation_jobs(room,run,revision,actor_digest,credential_digest,context)
         values(%s,%s,%s,%s,%s,%s)""",

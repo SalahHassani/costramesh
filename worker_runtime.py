@@ -83,7 +83,7 @@ def authorized(db, room, run, policy):
     return None
 
 
-def finalize(db, room, run, state, receipt):
+def finalize(db, room, run, state, receipt, sent=True):
     charged = (
         receipt.get("input_tokens", 0) + receipt.get("output_tokens", 0)
         if "input_tokens" in receipt
@@ -94,7 +94,10 @@ def finalize(db, room, run, state, receipt):
         where room=%s and id=%s returning agent,route""",
         (state, Jsonb(receipt), charged, room, run),
     ).fetchone()
-    ledger.record(db, room, f"reply:{run}", agent, receipt, route)
+    if sent:
+        ledger.record(db, room, f"reply:{run}", agent, receipt, route)
+    else:
+        ledger.unused(db, room, f"reply:{run}")
     db.execute("delete from generation_jobs where room=%s and run=%s", (room, run))
 
 
@@ -139,6 +142,7 @@ def claim(store, policy):
                     rid,
                     "cancelled",
                     {"reason": "dispatch authorization expired"},
+                    sent=False,
                 )
                 return None
             try:
@@ -154,6 +158,7 @@ def claim(store, policy):
                     rid,
                     "failed",
                     {"reason": "provider credential unavailable"},
+                    sent=False,
                 )
                 return None
             lease = uuid4()
@@ -201,7 +206,9 @@ def finish(store, policy, job, state, text, receipt):
                 receipt["cursor"] = conversations.append(
                     db, room, cid, "agent:" + name, str(rid), "assistant", text
                 )
-        finalize(db, room, rid, state, receipt)
+        # Without tokens a failure means that every model refused the request.
+        sent = state != "failed" or "input_tokens" in receipt
+        finalize(db, room, rid, state, receipt, sent)
 
 
 def reap_task_leases(store):

@@ -655,6 +655,8 @@ class Connected(Runtime):
         kind = event.get("type")
         if kind == "note":
             seen.note = short(event.get("text", ""))
+        elif kind == "spent":
+            seen.usage = {"requests": int(event.get("requests") or 0)}
         elif kind == "error":
             seen.fail(event.get("text", ""))
             seen.retry = seen.retry and bool(event.get("retry"))
@@ -714,7 +716,11 @@ class A2A(Connected):
         return text.replace(RULES, OUTSIDE, 1)
 
     def command(self, job, folder, session, options):
-        return self.client(*(["--session", session] if session else []))
+        most = (job.get("limits") or {}).get("requests")
+        return self.client(
+            *(["--session", session] if session else []),
+            *(["--max-requests", str(most)] if most else []),
+        )
 
 
 class ACP(Connected):

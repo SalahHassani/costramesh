@@ -164,6 +164,8 @@ class Usage(Model):
     cached_input_tokens: int = Field(default=0, ge=0, le=2**40)
     output_tokens: int = Field(default=0, ge=0, le=2**40)
     cost_usd: float | None = Field(default=None, ge=0, le=1e6, allow_inf_nan=False)
+    # Requests to a remote service, for agents that report nothing else.
+    requests: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
 class NewFinding(Model):
@@ -394,9 +396,7 @@ def offers(caller, instance, process):
         and checkpoint->>'worker'=%s""",
         (room, caller.agent, str(instance)),
     ).fetchone()[0]
-    if busy >= worker[0] or ledger.refusal(db, room, None, instance).endswith(
-        "worker is reached."
-    ):
+    if busy >= worker[0] or ledger.full(db, room, instance):
         return worker, []
     candidates = db.execute(
         """select a.id from agent_runs a join agents g on g.room=a.room and g.id=a.agent
@@ -440,17 +440,74 @@ def claim(caller, body, policy):
                 db, room, run, "failed", "Attempt limit reached.", lost=True
             )
             continue
-        if reason := ledger.refusal(db, room, caller.agent, body.instance):
-            # A person raises the limit and resumes the run.
-            agent_runtime.block_task(db, room, run, "paused", reason)
+        want = attempt_of(run, body.instance, worker)
+        if agent_runtime.cost_unapproved(
+            db,
+            room,
+            run,
+            "external",
+            worker[1],
+            {"model": want.model},
+            want.stops_itself or "usage.cost" in worker[4].get("capabilities", []),
+        ):
+            continue
+        try:
+            ledger.reserve(db, room, want)
+        except ledger.Refused as error:
+            if error.waiting:
+                wait_for_budget(db, room, run, str(error))
+            else:
+                # A person raises the limit and resumes the run.
+                agent_runtime.block_task(db, room, run, "paused", str(error))
             continue
         if capabilities.unmet(
             db, room, caller.agent, item.get("requires"), body.instance
         ):
             continue  # Another worker of this agent may have it.
         if agent_runtime.own_task(db, room, run, item):
-            return start(caller, body.instance, worker, run, item, principal[7])
+            return start(caller, body.instance, worker, run, item, principal[7], want)
     return None
+
+
+def budget_of(want):
+    """Dollars for tools that can stop themselves. They get what was reserved for them."""
+    amount = want.amount if want.stops_itself else want.left
+    return None if amount is None or want.left is None else float(amount)
+
+
+def attempt_of(run, instance, worker):
+    said = worker[4].get("environment") or {}
+    model = said.get("model") or ""
+    return ledger.Attempt(
+        run["agent"],
+        worker[1],
+        ledger.provider_of("external", worker[1]),
+        "" if model == "tool default" else model,
+        worker=instance,
+        task=run["task"],
+        stops_itself=worker[1] == "claude-code",
+    )
+
+
+def wait_for_budget(db, room, run, reason):
+    """The run stays in the queue. Say so once, not at every look of a worker."""
+    if run["checkpoint"].get("waits_for") == reason:
+        return
+    checkpoint = {**run["checkpoint"], "waits_for": reason}
+    db.execute(
+        "update agent_runs set checkpoint=%s where room=%s and id=%s",
+        (Jsonb(checkpoint), room, run["id"]),
+    )
+    run["checkpoint"] = checkpoint
+    planning.event(
+        db,
+        room,
+        run["task"],
+        "system:usage",
+        "usage.waiting",
+        run=str(run["id"]),
+        reason=reason,
+    )
 
 
 def shared(caller, payload, evidence):
@@ -463,7 +520,7 @@ def shared(caller, payload, evidence):
     }, []
 
 
-def start(caller, instance, worker, run, item, config):
+def start(caller, instance, worker, run, item, config, want):
     db, room = caller.db, caller.room
     agent_runtime.receive_messages(db, room, run, config)
     payload, evidence, role, _ = agent_runtime.work_packet(db, room, run, item, config)
@@ -485,6 +542,7 @@ def start(caller, instance, worker, run, item, config):
         evidence=list(known.values())[-24:],
         reason="",
         progress=None,
+        waits_for=None,
     )
     db.execute(
         """update agent_runs set fence=%s,step_count=%s,
@@ -510,7 +568,15 @@ def start(caller, instance, worker, run, item, config):
         ),
     )
     agent_memory.used(db, room, run, payload["memory"])
-    ledger.begin(db, room, run, number, instance, lease, worker[1])
+    ledger.begin(
+        db,
+        room,
+        want,
+        reference=f"run:{run['id']}:{number}",
+        run=run["id"],
+        step=number,
+        lease=lease,
+    )
     desk = open_workspace(db, room, run)
     return {
         "run": run["id"],
@@ -520,7 +586,9 @@ def start(caller, instance, worker, run, item, config):
         "session": session,
         "lease_seconds": LEASE,
         "policy": run["settings"]["external"],
-        "budget_usd": ledger.remaining(db, room, caller.agent, instance),
+        "budget_usd": budget_of(want),
+        # What the worker must keep to itself. The server ends an attempt over its time.
+        "limits": {"seconds": want.seconds, "requests": want.requests},
         "publish_findings": run["settings"]["publish_findings"],
         "permissions": sorted(config["permissions"]),
         "share": caller.share,
@@ -925,6 +993,8 @@ def register(caller, body):
         "share": caller.share,
         "heartbeat_seconds": HEARTBEAT,
         "lease_seconds": LEASE,
+        # What this server takes beyond version 1. A worker sends it only if named here.
+        "accepts": ["usage.requests"],
         "released": released,
     }
 
@@ -967,6 +1037,11 @@ def beat(caller, body, *, alone=False):
             if halted:
                 release(db, room, run, "The mission was stopped.")
                 reason = "The mission was stopped."
+            elif out_of_time(db, room, item.lease):
+                if alone:
+                    raise Contended
+                reason = "The time that its limit allows is used up."
+                release(db, room, run, reason, retry=False)
             else:
                 if alone:
                     db.execute(
@@ -988,6 +1063,14 @@ def beat(caller, body, *, alone=False):
             reason = str(error.detail)
         answer.append({"run": item.run, "continue": not reason, "reason": reason})
     return {"runs": answer}
+
+
+def out_of_time(db, room, lease):
+    return db.execute(
+        """select 1 from usage_records where room=%s and lease=%s
+        and created+most_seconds*interval '1 second'<clock_timestamp()""",
+        (room, lease),
+    ).fetchone()
 
 
 class Contended(Exception):

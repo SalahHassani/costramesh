@@ -264,6 +264,7 @@ async def lifespan(app):
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
     ledger.prices()
+    ledger.guesses()
     websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
         import pgserver

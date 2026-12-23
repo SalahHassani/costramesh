@@ -303,6 +303,33 @@ def receive_messages(db, room, run, config):
     run["checkpoint"] = checkpoint
 
 
+def cost_unapproved(db, room, run, provider, runtime, route, reports_cost=False):
+    """Stop before the first request if nobody could tell its cost and that needs a yes."""
+    if not ledger.unknown_cost(
+        provider, runtime, route.get("model") or "", reports_cost
+    ):
+        return False
+    rule = ledger.policy(db, room, run["agent"])
+    if rule == "refuse":
+        block_task(
+            db,
+            room,
+            run,
+            "failed",
+            "Work of unknown cost is not allowed in this sandbox.",
+        )
+        return True
+    if (
+        rule == "approve"
+        and not run["settings"].get("allow_unknown_cost")
+        and not run["checkpoint"].get("cost_approved")
+    ):
+        reason = "Nobody can tell what this agent will cost. A person must approve it."
+        block_task(db, room, run, "paused", reason, cost_review=True)
+        return True
+    return False
+
+
 def prepare_step(db, room, run, item, config):
     if run["step_count"] >= run["settings"]["max_steps"]:
         block_task(db, room, run, "failed", "Model step limit reached.")
@@ -335,8 +362,17 @@ def prepare_step(db, room, run, item, config):
         reserved = (
             0 if route["provider"] == "deterministic" else context.allowance(limit)
         )
-        usage.reserve(
-            db, room, run["agent"], reserved, config.get("token_budget", 30000)
+        if cost_unapproved(db, room, run, route["provider"], "native", route):
+            return None
+        held = usage.reserve(
+            db,
+            room,
+            run["agent"],
+            reserved,
+            config.get("token_budget", 30000),
+            route,
+            limit,
+            run["task"],
         )
     except HTTPException as error:
         block_task(db, room, run, "failed", str(error.detail))
@@ -356,6 +392,16 @@ def prepare_step(db, room, run, item, config):
         values(%s,%s,%s,'running',%s,%s)""",
         (room, run["id"], number, Jsonb(route), reserved),
     )
+    if reserved:
+        ledger.begin(
+            db,
+            room,
+            held,
+            reference=f"run:{run['id']}:{number}",
+            run=run["id"],
+            step=number,
+            requests=1,
+        )
     return ModelStep(room, run["id"], fence, number, route, context, limit, secret)
 
 
@@ -756,6 +802,8 @@ def finish(store, policy, step, state, output, receipt):
         if not changed:
             return
         run = runs.load(db, step.room, step.run)
+        if state == "failed":  # Every model refused the request before it did anything.
+            ledger.unused(db, step.room, f"run:{step.run}:{step.number}")
         ledger.record(
             db,
             step.room,

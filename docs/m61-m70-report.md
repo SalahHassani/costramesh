@@ -8,16 +8,19 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | --- | --- | --- |
 | [M61 · Validation with real agents](#m61--validation-with-real-agents) | Done, no real model used yet | `feat(m61)` |
 | [M62 · Agent interoperability](#m62--agent-interoperability) | Done, no foreign agent used yet | `feat(m62)` |
+| [M63 · Budgets](#m63--budgets-and-reservations) | Done | `feat(m63)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
 ## Choices that differ from the specification
 
-SHassani allowed this on 23 December 2026: where another way is better, take it and say why.
+The owner of the project allowed this on 23 December 2026: where another way is better, take it and say why.
 
 | Milestone | Specification | What was done, and why |
 | --- | --- | --- |
 | M62 | Every agent exposes a normalized contract | The server derives it. An agent that describes its own rights would be believed, and a stored copy would be old as soon as a worker disconnects |
+| M63 | Record the reservation, reconcile it and release the rest | The reservation and the usage are one row, not two that must be matched. The row is the history of the attempt |
+| M63 | Reject what does not fit | A run waits when the budget is only held by running work, and is stopped only when the budget cannot cover it. Otherwise a person would have to restart runs that needed nothing but patience |
 
 ## Before the first change
 
@@ -52,3 +55,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | The partners in the tests are scripts of ours, or an MCP server built with the official library. The specification says that this is not enough evidence of interoperability, and it is not. Memory of a program without a container is measured every two seconds, not enforced by the kernel |
 | Docs | [The agent contract](agent-contract.md), [agents with their own protocol](remote-agents.md) |
 | Remaining | Section 10 of the [real runs](real-runs.md), with an agent of somebody else for each protocol |
+
+## M63 · Budgets and reservations
+
+**What it does.** Every attempt holds its estimated need in all budgets above it before it starts, and gives back what it did not use. There are budgets for tasks and providers, limits in time, attempts and requests, and a rule for unknown cost.
+
+| | |
+| --- | --- |
+| Files | `ledger.py`, `usage.py`, `gateway.py`, `agent_runtime.py`, `agent_runs.py`, `generation.py`, `worker_runtime.py`, `schema.py`, `lifecycle.py`, the bridges, new `tests/test_budgets.py`, docs |
+| Architecture | `ledger.reserve` checks and `ledger.begin` stores, in the transaction that starts the attempt and under the sandbox lock. A trigger closes the reservation when the step ends, so no path of the code can forget it |
+| Database | Revision 31: more columns in `usage_records` and `usage_limits`, new `usage_policies`, one trigger. Existing records are filled from the run steps. Going back is tested with `tests/old_schema.py` |
+| Tests | 13 new ones in `tests/test_budgets.py`: two agents that ask for the same remainder at once, waiting and refusal, every kind of budget, unknown cost, time limits, lost and late reports, a restart, and going back to revision 30. One more for the request limit of A2A. Full suite: 416 passed, 7 skipped, none failed |
+| Security | Only coordinators see and change budgets. A worker can report only for its own attempts, and once |
+| Limits | A forecast can be too low. The server ends an attempt over its time at the next heartbeat. Requests are known only for native models and A2A. Which provider bills Claude Code or Codex is assumed, because the tools do not say |
+| Docs | [Usage, cost and limits](usage.md) |
+| Remaining | The screens for the new limits come with M70. Section 2 of the [real runs](real-runs.md) checks the amounts with real tools |

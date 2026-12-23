@@ -105,6 +105,7 @@ Set these in the API and worker environments. Rooms and agents cannot change the
 | `MESH_CHECK_CONTAINER` | `docker` or `podman`, on a dedicated worker host |
 | `MESH_PYTHON_RUN_IMAGE`, `MESH_NODE_RUN_IMAGE`, `MESH_TYPESCRIPT_RUN_IMAGE`, `MESH_JAVA_RUN_IMAGE`, `MESH_CPP_RUN_IMAGE` | Pinned image digests for workspace checks |
 | `MESH_MODEL_PRICES` | Prices for cost estimates. See [usage](usage.md) |
+| `MESH_ATTEMPT_TOKENS`, `MESH_ATTEMPT_USD` | What a limit sets aside for an attempt that nothing better is known about. Defaults 50000 and 5. See [budgets](usage.md#budgets) |
 | `MESH_KEEP_HISTORY_DAYS`, `MESH_ARCHIVE_DIR` | Archive the history of accepted missions. See [data lifecycle](retention.md) |
 
 A worker that starts containers controls its host's container service. Give it a separate host without other secrets, and never mount the container socket into the application containers.

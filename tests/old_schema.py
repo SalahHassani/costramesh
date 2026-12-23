@@ -2,6 +2,17 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    31: """drop table usage_policies; drop index usage_record_step; drop trigger close_attempt on agent_run_steps;
+        drop trigger close_attempt on generation_runs; drop function close_attempt;
+        delete from usage_limits where scope in ('task','provider') or num_nonnulls(tokens,amount_usd)=0;
+        alter table usage_limits drop column seconds,drop column attempts,drop column requests,
+          drop constraint usage_limits_scope_check,
+          add constraint usage_limits_scope_check check(scope in ('mission','agent','worker')),
+          add constraint usage_limits_check check(tokens is not null or amount_usd is not null);
+        delete from usage_records where runtime='native' and not settled;
+        alter table usage_records drop column task,drop column provider,drop column reserved_tokens,
+          drop column reserved_usd,drop column estimate,drop column requests,
+          drop column most_seconds,drop column state,drop column closed""",
     30: "drop table mission_templates",
     29: "alter table gateway_credentials drop column share",
     28: "drop table agent_memory_versions,agent_memories",

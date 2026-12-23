@@ -63,6 +63,8 @@ services:
       MESH_EMBEDDED_WORKER: "0"
       MESH_BROWSER_ORIGINS: https://${MESH_DOMAIN}
       MESH_MODEL_PRICES: ${MESH_MODEL_PRICES:-}
+      MESH_ATTEMPT_TOKENS: ${MESH_ATTEMPT_TOKENS:-}
+      MESH_ATTEMPT_USD: ${MESH_ATTEMPT_USD:-}
       FORWARDED_ALLOW_IPS: ${MESH_PROXY_ADDRESS:-172.30.87.2}
     secrets: [database_url, vault_key]
     networks: [outside, data]

@@ -12,7 +12,7 @@ Uses a little of your plan. Needs Linux with Docker.
 4. If the tool cannot connect, look for refused hosts in the same file. Add one with `--allow-host` only if the tool needs it.
 5. Repeat with `codex` and `CODEX_API_KEY`. Whether Codex follows the proxy setting is not confirmed by its documentation.
 
-## 2. Limits and costs with real tools (M49)
+## 2. Limits and costs with real tools (M49, M63)
 
 Uses a few cents or a little of your plan.
 
@@ -20,6 +20,8 @@ Uses a few cents or a little of your plan.
 2. Expect that Claude Code stops itself or that the next run is paused with "The usage limit of this mission is reached".
 3. Remove the limit. Run one task with `codex --model NAME`, with that name in `MESH_MODEL_PRICES`. Expect an estimated cost and no reported cost.
 4. After a day, add the figure from the provider's console under **Provider figures** and compare it with the records of the same days. Other uses of the same key are part of the provider's figure.
+5. Set a mission limit of 1 US dollar and start two tasks at once. While they run, expect an amount under **reserved**, and afterwards only what they really used.
+6. Run Codex without a price in `MESH_MODEL_PRICES` under a money limit. Expect that the run asks you before it starts, because its cost cannot be known.
 
 ## 3. A worker on a second computer (M51)
 
@@ -81,7 +83,7 @@ Uses about eight short runs with Claude Code and Codex in one sandbox.
 2. Open two workspaces of one project for the two agents, and ask both to change the same function. Approve one, choose **Let the agent merge** on the other and request a revision. Expect a file without marks, and passing tests.
 3. Create a task with one required review for Claude Code. Expect that Codex is asked, and check whether its findings are useful.
 
-## 10. Agents with their own protocol (M59)
+## 10. Agents with their own protocol (M59, M62)
 
 Needs one real agent of each kind. See [how to connect them](remote-agents.md).
 
@@ -90,6 +92,8 @@ Needs one real agent of each kind. See [how to connect them](remote-agents.md).
 3. MCP: add the server to an app that uses MCP. Ask it to take a task, return one file and finish. Leave it alone for three minutes in the middle and expect that the run stays alive.
 4. Run `python -m examples.worker_check` with the ACP worker's command.
 5. Repeat step 1 with the worker on a second computer.
+6. Open each agent's contract with `GET /agents/{id}/contract`. Compare what it says about the protocol, files and cancelling with what you saw. For A2A, compare it with the agent card of the service.
+7. Cancel an ACP run in the middle. Expect that the agent reports it as cancelled within a few seconds, before its process is ended.
 
 ## 11. Templates with real agents (M60)
 
