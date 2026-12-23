@@ -336,9 +336,9 @@ def routes(access, store, policy):
 
     @router.post("/federation/open")
     def enroll(authorization: str = Header(), x_owner: str = Header(default="")):
-        config()
         with access(authorization, "peer.manage") as (db, room, actor):
             check(db, room, x_owner)
+            config()
             db.execute(
                 "delete from peer_links where room=%s and expires<=now()", (room,)
             )

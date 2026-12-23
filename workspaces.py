@@ -15,6 +15,7 @@ import stat
 import subprocess
 import tempfile
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Literal
@@ -197,7 +198,14 @@ def unpack(data):
                 if len(content) > MAX_FILE or path in files:
                     raise HTTPException(422, "A file is too large or repeated.")
                 files[path] = content
-    except (zipfile.BadZipFile, NotImplementedError, OSError, RuntimeError) as exc:
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+        OSError,
+        RuntimeError,
+    ) as exc:
         raise HTTPException(422, "Expected a valid zip archive.") from exc
     check_tree(files)
     return files
@@ -858,6 +866,11 @@ def routes(access):
                 for name, item in RUNTIMES.items()
             ]
 
+    def confirm(authorization):
+        """Refuse before the body is read or unpacked. The change checks again."""
+        with access(authorization, "mission.manage") as (db, room, _):
+            protected(db, room)
+
     def create(authorization, name, data):
         files = unpack(data)
         with access(authorization, "mission.manage") as (db, room, actor):
@@ -906,6 +919,7 @@ def routes(access):
         name: str = Query(min_length=1, max_length=80, pattern=r"\S"),
         authorization: str = Header(),
     ):
+        await run_in_threadpool(confirm, authorization)
         data = bytearray()
         async for part in request.stream():
             data.extend(part)

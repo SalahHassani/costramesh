@@ -116,7 +116,10 @@ class Claim(Model):
 
 class Progress(Model):
     note: str = Field(default="", max_length=500, pattern=r"^[^\x00]*$")
-    session: str = Field(default="", max_length=100, pattern=r"^[A-Za-z0-9_-]*$")
+    # The tool gets this as an argument, so it must not look like an option.
+    session: str = Field(
+        default="", max_length=100, pattern=r"^([A-Za-z0-9][A-Za-z0-9_-]*)?$"
+    )
 
 
 class Stopped(Model):

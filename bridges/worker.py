@@ -41,6 +41,8 @@ NOTE_SECONDS = 5
 LINE = 8 * 1024 * 1024
 LOG = 5 * 1024 * 1024
 DISK_SECONDS = 10
+# The tool gets this as an argument, so it must not look like an option.
+SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
 
 
 @dataclass(frozen=True)
@@ -438,7 +440,12 @@ class Worker:
                 saved = json.load(source)
         except (OSError, ValueError):
             saved = None
-        if data["session"] and folder.is_dir() and saved and saved["base"] == base:
+        if (
+            SESSION.fullmatch(data["session"] or "")
+            and folder.is_dir()
+            and saved
+            and saved["base"] == base
+        ):
             self.add_inputs(job, folder)
             return home, folder, data["session"], saved["files"]
         storage.remove(home)
@@ -478,7 +485,7 @@ class Worker:
         if job.stopped.is_set():
             raise Lost(job.reason)
         elapsed = int((time.monotonic() - started) * 1000)
-        if re.fullmatch(r"[\w-]{1,100}", seen.session):
+        if SESSION.fullmatch(seen.session):
             self.ask(job, "POST", "progress", json={"session": seen.session})
         if not seen.report:
             self.give_back(

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### M50 · Security attack tests (preview)
+
+- `tests/test_adversary.py` attacks every route in the API description with missing, wrong, observer and other-sandbox credentials, so a new route is covered without a new test. It also covers hostile archives and names, a misled agent, revoked keys, races between finish and cancel, and secrets in replies.
+- `examples.security_browser` puts markup in every text field and opens all office pages.
+- Fixed: a damaged zip archive gave a server error. It is now refused.
+- Fixed: file and project uploads were read, and archives unpacked, before the caller's access was checked.
+- Fixed: a session name from an external tool could begin with a dash, and so be read as an option by the tool on the next start.
+- Fixed: `/federation/open` told callers without access whether federation is configured.
+
 ### M49 · Usage and cost (preview)
 
 - Every attempt has a usage record, also when it failed, was cancelled or lost its lease. Before, their usage was lost.

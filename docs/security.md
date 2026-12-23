@@ -16,6 +16,22 @@ The local tests exercise cross-room access, revoked credentials, private convers
 
 The built-in execution profile covers constrained WebAssembly integer tools. Read the [private topic threat model](private-topics.md), [peer setup and recovery guide](federation.md) and [release limits](release.md) before widening access. Independent security review and a second-host recovery exercise remain release gates.
 
+## Attack tests
+
+`tests/test_adversary.py` runs with the normal tests, and `python -m examples.security_browser` runs against a started server. Both run in CI.
+
+| Attack | What must happen |
+| --- | --- |
+| Any route without a valid credential, with a worker key, or from another sandbox | Refused. The list of routes comes from the API description, and public routes are named one by one |
+| An observer calls every route that changes something | Nothing changes in the database |
+| Archives with `..`, absolute paths, links, duplicates, damaged data or very high compression | Refused before anything is stored |
+| Instructions in tasks, messages and files | They reach the agent as data. An agent that obeys them still has only its own permissions |
+| A key revoked, or a run cancelled, while a result arrives | One outcome, and no artifact from a refused caller |
+| Reading every page as the coordinator | No provider key, worker key or session token in any reply |
+| Markup in every text field | The browser shows it and does not run it |
+
+A model can still be misled within the permissions it has. Keep permissions small and review results.
+
 ## Report a concern
 
 Contact the repository maintainer privately with the affected version, what you observed, and any impact you can confirm using synthetic data. Keep credentials, database snapshots and private room contents out of public issues.

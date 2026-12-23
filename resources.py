@@ -95,6 +95,11 @@ def routes(access):
         with access(authorization, "resource.list") as (db, room, _name):
             return listing(db, room, _name)
 
+    def confirm(authorization, action):
+        """Refuse before the body is read. The change checks again."""
+        with access(authorization, action):
+            pass
+
     def save(authorization, filename, base, data, restricted):
         with access(authorization, "resource.write" if base else "resource.share") as (
             db,
@@ -143,6 +148,9 @@ def routes(access):
         x_base: int = Header(default=0, ge=0),
     ):
         filename = simple_name(unquote(x_filename))
+        await run_in_threadpool(
+            confirm, authorization, "resource.write" if x_base else "resource.share"
+        )
         data = bytearray()
         async for part in request.stream():
             if len(data) + len(part) > LIMIT:
