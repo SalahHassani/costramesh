@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
@@ -263,7 +265,25 @@ def test_snapshot_boundaries(client, monkeypatch):
             server.policy, "check", lambda actor, action, target: action != "task.read"
         )
         assert client.get("/tasks", headers=h).status_code == 403
-    assert client.get("/messages", headers=h).status_code == 401
+    assert ended(client, h)
+
+
+def ended(client, headers):
+    """A closed page takes its session along, a moment later."""
+    for _ in range(100):
+        if client.get("/messages", headers=headers).status_code == 401:
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_every_closed_page_ends_its_session(client):
+    """The server may stop the task of a page while it still cleans up."""
+    r = client.post("/sandboxes").json()
+    for number in range(10):
+        with client.websocket_connect("/stream") as ws:
+            headers = session(ws, r, f"Visitor{number}")
+        assert ended(client, headers)
 
 
 def test_plugins(client, monkeypatch):

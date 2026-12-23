@@ -1071,6 +1071,9 @@ async def stream(ws: WebSocket):
         socket_admission.release(peer)
 
 
+endings: set[asyncio.Future] = set()
+
+
 async def serve_socket(ws: WebSocket, address):
     await ws.accept()
     try:
@@ -1185,11 +1188,18 @@ async def serve_socket(ws: WebSocket, address):
             await ws.close(1012)
         finally:
             pulse.pages -= Counter([j.sandbox_id])
+            # The session ends with its page, also when this task is cancelled meanwhile.
+            ending = token and asyncio.ensure_future(
+                asyncio.to_thread(processes.close, store.connect, token)
+            )
+            if ending:
+                endings.add(ending)
+                ending.add_done_callback(endings.discard)
             if incoming is not None:
                 incoming.cancel()
                 await asyncio.gather(incoming, return_exceptions=True)
-            if token:
-                await asyncio.to_thread(processes.close, store.connect, token)
+            if ending:
+                await asyncio.shield(ending)
     except WebSocketDisconnect:
         pass
     except api_state.TooMany:

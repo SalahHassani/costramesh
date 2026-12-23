@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Fixed:** when a page closed at the wrong moment, its session could stay valid until the server stopped (since M65). It now always ends with its page.
+
 ### M68 · Audit trail (preview)
 
 - New office page **Audit Trail**: a timeline of the mission, every event with filters, and the complete record of a task from its creation to the person who accepted it. [Audit trail](docs/audit-trail.md)
