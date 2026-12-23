@@ -8,11 +8,13 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 import capabilities
+import contracts
 import execution_profiles
 import languages
 from agent_registry import Tag, member_is_human
 from capabilities import Need
 from coding import protected
+from contracts import Contract
 
 SCHEMA = """
 create table primary_missions(
@@ -82,6 +84,7 @@ class Task(BaseModel):
     runtimes: list[Tag] = Field(default_factory=list, max_length=8)
     requires: list[Need] = Field(default_factory=list, max_length=12)
     reviews: int = Field(default=0, ge=0, le=3)
+    contract: Contract | None = None
 
 
 class WorkResult(BaseModel):
@@ -127,6 +130,62 @@ def task_rows(db, room):
             (room,),
         )
     ]
+
+
+def save_mission(db, room, actor, body):
+    current = mission(db, room)
+    if (current["revision"] if current else 0) != body.revision:
+        raise HTTPException(409, "Reload the current objective.")
+    tasks = task_rows(db, room)
+    requested = set(body.affected)
+    if requested - {item["key"] for item in tasks}:
+        raise HTTPException(422, "An affected task does not exist.")
+    # Invalidate downstream work whenever an input task is re-opened.
+    affected = requested.copy()
+    while True:
+        downstream = {
+            item["key"] for item in tasks if affected.intersection(item["depends_on"])
+        }
+        if downstream <= affected:
+            break
+        affected.update(downstream)
+    revision = body.revision + 1
+    content = body.model_dump(exclude={"revision", "affected"})
+    db.execute(
+        """insert into primary_missions(room,revision) values(%s,%s)
+        on conflict(room) do update set revision=excluded.revision""",
+        (room, revision),
+    )
+    db.execute(
+        "insert into primary_mission_versions(room,revision,actor,content) values(%s,%s,%s,%s)",
+        (room, revision, actor, Jsonb(content)),
+    )
+    from agent_runs import cancel_for_revision
+
+    for key in sorted(affected):
+        cancel_for_revision(db, room, key, "The mission revision reopened this task.")
+        db.execute("delete from work_leases where room=%s and task=%s", (room, key))
+        db.execute(
+            """update work_tasks set status='waiting',attempts=0,result=null,revision=revision+1
+            where room=%s and key=%s and status<>'cancelled'""",
+            (room, key),
+        )
+        db.execute("delete from wasm_jobs where room=%s and task=%s", (room, key))
+        db.execute(
+            "update work_questions set superseded=true where room=%s and task=%s and answer is null",
+            (room, key),
+        )
+        event(db, room, key, actor, "task.invalidated", mission_revision=revision)
+    event(
+        db,
+        room,
+        None,
+        actor,
+        "mission.revised",
+        revision=revision,
+        affected=sorted(affected),
+    )
+    return {**content, "revision": revision, "affected": sorted(affected)}
 
 
 def check_dependencies(db, room, key, dependencies):
@@ -315,6 +374,23 @@ def eligible(db, room, actor):
     ]
 
 
+def by_hand(db, room, actor, key, outcome):
+    """Requirements that nobody checks when work is finished without an agent run."""
+    row = db.execute(
+        "select body from work_tasks where room=%s and key=%s", (room, key)
+    ).fetchone()
+    unproven = contracts.requirements(row[0]) if row and outcome == "completed" else []
+    if unproven and (
+        "a second person" in unproven or not member_is_human(db, room, actor)
+    ):
+        raise HTTPException(
+            409,
+            "This task has requirements that only an accepted agent run can meet: "
+            + ", ".join(unproven),
+        )
+    return unproven
+
+
 def start_work(db, room, actor, task):
     key = task["key"]
     token = uuid4()
@@ -370,69 +446,7 @@ def routes(access):
     def update(body: Mission, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            current = mission(db, room)
-            if (current["revision"] if current else 0) != body.revision:
-                raise HTTPException(409, "Reload the current objective.")
-            tasks = task_rows(db, room)
-            requested = set(body.affected)
-            if requested - {item["key"] for item in tasks}:
-                raise HTTPException(422, "An affected task does not exist.")
-            # Invalidate downstream work whenever an input task is re-opened.
-            affected = requested.copy()
-            while True:
-                downstream = {
-                    item["key"]
-                    for item in tasks
-                    if affected.intersection(item["depends_on"])
-                }
-                if downstream <= affected:
-                    break
-                affected.update(downstream)
-            revision = body.revision + 1
-            content = body.model_dump(exclude={"revision", "affected"})
-            db.execute(
-                """insert into primary_missions(room,revision) values(%s,%s)
-                on conflict(room) do update set revision=excluded.revision""",
-                (room, revision),
-            )
-            db.execute(
-                "insert into primary_mission_versions(room,revision,actor,content) values(%s,%s,%s,%s)",
-                (room, revision, actor, Jsonb(content)),
-            )
-            from agent_runs import cancel_for_revision
-
-            for key in sorted(affected):
-                cancel_for_revision(
-                    db, room, key, "The mission revision reopened this task."
-                )
-                db.execute(
-                    "delete from work_leases where room=%s and task=%s", (room, key)
-                )
-                db.execute(
-                    """update work_tasks set status='waiting',attempts=0,result=null,revision=revision+1
-                    where room=%s and key=%s and status<>'cancelled'""",
-                    (room, key),
-                )
-                db.execute(
-                    "delete from wasm_jobs where room=%s and task=%s", (room, key)
-                )
-                db.execute(
-                    "update work_questions set superseded=true where room=%s and task=%s and answer is null",
-                    (room, key),
-                )
-                event(
-                    db, room, key, actor, "task.invalidated", mission_revision=revision
-                )
-            event(
-                db,
-                room,
-                None,
-                actor,
-                "mission.revised",
-                revision=revision,
-                affected=sorted(affected),
-            )
-            return {**content, "revision": revision, "affected": sorted(affected)}
+            return save_mission(db, room, actor, body)
 
     @router.get("/tasks")
     def tasks(authorization: str = Header()):
@@ -489,6 +503,7 @@ def routes(access):
                 db, room, actor
             ):
                 raise HTTPException(403)
+            unproven = by_hand(db, room, actor, key, body.outcome)
             row = db.execute(
                 """delete from work_leases where room=%s and task=%s and actor=%s and token=%s
                 and expires>clock_timestamp() returning attempt""",
@@ -511,6 +526,7 @@ def routes(access):
                 attempt=row[0],
                 status=state,
                 result=body.result,
+                **({"unproven": unproven} if unproven else {}),
             )
             return {"status": state}
 

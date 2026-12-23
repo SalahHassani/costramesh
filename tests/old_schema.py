@@ -2,6 +2,7 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    30: "drop table mission_templates",
     29: "alter table gateway_credentials drop column share",
     28: "drop table agent_memory_versions,agent_memories",
     27: "drop table capability_proofs",

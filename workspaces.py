@@ -992,6 +992,35 @@ def review(db, room, wid, actor, body):
     return {"state": state, **result}
 
 
+def assign(db, room, actor, pid, body):
+    """Open a workspace of a project for one task and its agent."""
+    row = db.execute(
+        "select version from projects where room=%s and id=%s", (room, pid)
+    ).fetchone()
+    if not row:
+        raise HTTPException(404)
+    if not db.execute(
+        """select 1 from agents g join work_tasks t on t.room=g.room and t.key=%s
+        where g.room=%s and g.id=%s and g.shared and g.owner=%s""",
+        (body.task, room, body.agent, actor),
+    ).fetchone():
+        raise HTTPException(422, "Choose a task and one of your shared agents.")
+    tree = project_tree(db, room, pid, row[0])
+    wid = uuid4()
+    db.execute(
+        """insert into workspaces(room,id,project,base,task,agent,actor,profile)
+        values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (room, wid, pid, row[0], body.task, body.agent, actor, body.profile),
+    )
+    db.execute(
+        """insert into workspace_revisions(room,workspace,number,tree,digest,author,message)
+        values(%s,%s,0,%s,%s,%s,'Base')""",
+        (room, wid, Jsonb(tree), digest(tree), actor),
+    )
+    planning.event(db, room, body.task, actor, "workspace.opened", workspace=str(wid))
+    return {"id": wid, "base": row[0], "digest": digest(tree)}
+
+
 def routes(access):
     router = APIRouter(prefix="/projects")
 
@@ -1106,33 +1135,7 @@ def routes(access):
     def open_workspace(pid: UUID, body: Open, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            row = db.execute(
-                "select version from projects where room=%s and id=%s", (room, pid)
-            ).fetchone()
-            if not row:
-                raise HTTPException(404)
-            if not db.execute(
-                """select 1 from agents g join work_tasks t on t.room=g.room and t.key=%s
-                where g.room=%s and g.id=%s and g.shared and g.owner=%s""",
-                (body.task, room, body.agent, actor),
-            ).fetchone():
-                raise HTTPException(422, "Choose a task and one of your shared agents.")
-            tree = project_tree(db, room, pid, row[0])
-            wid = uuid4()
-            db.execute(
-                """insert into workspaces(room,id,project,base,task,agent,actor,profile)
-                values(%s,%s,%s,%s,%s,%s,%s,%s)""",
-                (room, wid, pid, row[0], body.task, body.agent, actor, body.profile),
-            )
-            db.execute(
-                """insert into workspace_revisions(room,workspace,number,tree,digest,author,message)
-                values(%s,%s,0,%s,%s,%s,'Base')""",
-                (room, wid, Jsonb(tree), digest(tree), actor),
-            )
-            planning.event(
-                db, room, body.task, actor, "workspace.opened", workspace=str(wid)
-            )
-            return {"id": wid, "base": row[0], "digest": digest(tree)}
+            return assign(db, room, actor, pid, body)
 
     @router.get("/workspaces")
     def workspaces(authorization: str = Header()):

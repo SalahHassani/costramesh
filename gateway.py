@@ -75,6 +75,7 @@ TASK_ONLY = (
     "task",
     "instructions",
     "completion_criteria",
+    "acceptance_contract",
     "required_artifact_checks",
     "required_output_language",
     "dependency_results",

@@ -3,6 +3,7 @@
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+import contracts
 import planning
 import plugins
 from coding import protected
@@ -110,10 +111,15 @@ def routes(access):
             ).fetchone():
                 raise HTTPException(409, "An agent run already owns this task.")
             state = db.execute(
-                "select status from work_tasks where room=%s and key=%s", (room, task)
+                "select status,body from work_tasks where room=%s and key=%s",
+                (room, task),
             ).fetchone()
             if not state or state[0] != "waiting":
                 raise HTTPException(409, "Choose a waiting task.")
+            if needed := contracts.requirements(state[1]):
+                raise HTTPException(
+                    409, "A tool alone cannot meet: " + ", ".join(needed)
+                )
             row = db.execute(
                 """select sha256(t.code),k.digest from shared_tools t join member_keys k using(room)
                 where t.room=%s and t.name=%s and k.name=%s and k.expires>now()""",

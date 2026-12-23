@@ -145,7 +145,8 @@ End with one report:
 - outcome "blocked" when the task cannot be done. summary is the reason.
 - evidence lists ids from shared_evidence that you used. findings lists facts that
   teammates should reuse. Use empty lists when there are none.
-Never claim a check that you did not run."""
+Never claim a check that you did not run. The server checks context.acceptance_contract
+itself: returned or changed files, passed tests and cited evidence."""
 REVIEWING = """This task is an independent review. Check the claim in context.review yourself.
 Report outcome "submit" with a verdict: supports, disputes or inconclusive. summary holds
 what you checked and found, and disagreements the specific points you dispute."""

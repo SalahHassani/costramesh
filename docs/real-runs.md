@@ -89,3 +89,12 @@ Needs one real agent of each kind. See [how to connect them](remote-agents.md).
 3. MCP: add the server to an app that uses MCP. Ask it to take a task, return one file and finish. Leave it alone for three minutes in the middle and expect that the run stays alive.
 4. Run `python -m examples.worker_check` with the ACP worker's command.
 5. Repeat step 1 with the worker on a second computer.
+
+## 11. Templates with real agents (M60)
+
+Uses about ten runs. Use a small project of your own with tests, and at least two agents, one of which may review.
+
+1. Use **Fix a bug** for a real small bug. Expect a cause with file and line, a test that fails on the old code, and a review of the exact change. Note how often you had to correct the agents.
+2. Use **Answer a question with sources** for a question whose answer you know. Check every cited finding.
+3. Use **Write a document**. Expect one Markdown file, and invented facts in none of its parts.
+4. Do one of these again without a template, with your own words. Compare the time, the cost and the number of revisions in **Analytics**. Change the templates where they did not help.

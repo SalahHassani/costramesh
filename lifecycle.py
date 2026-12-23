@@ -33,7 +33,7 @@ ACTIVE, TEMPORARY, HISTORY = "active state", "temporary", "mission history"
 AUDIT, DELIVERABLE, ANALYTICS = "audit and security", "deliverable", "analytics"
 CLASSES = {
     ACTIVE: """agents assignments circles code_leases code_projects conversation_agents
-        credentials generation_jobs installations member_keys memory mission_roles
+        credentials generation_jobs installations member_keys memory mission_roles mission_templates
         mesh_schema peer_links primary_missions profiles registered_tools
         room_usage_budgets usage_limits rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",

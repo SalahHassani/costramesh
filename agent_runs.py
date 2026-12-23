@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import agent_actions
 import capabilities
+import contracts
 import languages
 import ledger
 import planning
@@ -111,6 +112,7 @@ class Control(BaseModel):
     version: int = Field(ge=1)
     message: str = Field(default="", max_length=2000)
     without_reviews: bool = False
+    without_contract: bool = False
     charged_tokens: int | None = Field(default=None, ge=0, le=10_000_000)
 
 
@@ -537,6 +539,10 @@ def control(db, room, rid, actor, body, policy):
         from knowledge_index import current_evidence
         from teamwork import check_acceptance
 
+        contract = task(db, room, run["task"]).get("contract")
+        contracts.check(
+            db, room, run, actor, contract, body.without_contract, body.message
+        )
         check_acceptance(db, room, run, actor, body)
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
@@ -640,6 +646,8 @@ def routes(access, policy):
             from gateway import artifacts
 
             run["artifacts"] = artifacts(db, room, rid)
+            contract = task(db, room, run["task"]).get("contract")
+            run["contract"] = contracts.points(db, room, run, contract)
             return run
 
     @router.post("/runs", status_code=202)

@@ -110,9 +110,11 @@
    write(activity,events.slice(-5).reverse(),eventCard,'No mission events yet.')
   })
  }
- async function mission(view){
+ async function mission(view,selection){
+  if(selection==='templates')return templates(view)
   const controls=row(), tasks=list()
   controls.append(action('Objective and task editor',()=>openLegacy('openMissionWorkspace')))
+  controls.append(action('Mission templates',()=>navigate('Mission','templates')))
   if(manageMission)controls.append(action('Plan with an agent',()=>plannerForm(controls,view),true),action('Proposal inbox',()=>openLegacy('openMissionWorkspace','missionWorkspaceNav','Inbox')))
   panel.append(controls,tasks)
   await source(view,()=>request('/plan/tasks'),items=>write(tasks,items,task=>{
@@ -120,10 +122,108 @@
    node.append(typed('p',task.instructions),typed('p','Completion criteria · '+task.criteria))
    if(task.depends_on.length)node.append(typed('p','Depends on '+task.depends_on.join(', '),'officeMuted'))
    if(task.requires?.length)node.append(typed('p','Needs '+task.requires.map(need=>need.capability+(need.verified?' (verified)':'')).join(', '),'officeMuted'))
+   if(task.contract)node.append(contractText(task.contract))
    if(task.result)node.append(typed('p',task.result,'officeResult'))
    if(manageMission&&task.assignee&&task.status==='waiting')node.append(action('Run assigned agent',()=>navigate('Execution',{task:task.key})))
    return node
   },'No mission tasks.'))
+ }
+ function contractText(contract){
+  const needs=[contract.output,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',contract.second_person&&'acceptance by a second person'].filter(Boolean)
+  return typed('p','The result must have · '+(needs.join(' · ')||'nothing more'),'officeMuted')
+ }
+ async function templates(view){
+  const cards=list(),controls=row()
+  controls.append(action('Back to the mission',()=>navigate('Mission')))
+  panel.append(controls,typed('p','A template is a mission that you can use again. It names the goal, the roles, the tasks and what each result must prove. It never starts an agent and never gives one a permission.','officeMuted'))
+  if(manageMission)panel.append(await templateEditor(view))
+  if(view!==turn)return
+  panel.append(cards)
+  const [items,agents,projects,runtimes]=await Promise.all([request('/templates'),request('/agents'),request('/projects'),request('/projects/runtimes')])
+  if(view!==turn)return
+  const staff=agents.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.execute'))
+  write(cards,items,item=>templateCard(item,staff,projects,runtimes),'No templates.')
+ }
+ function templateCard(item,staff,projects,runtimes){
+  const node=card(item.title,item.builtin?'built in':'version '+item.version)
+  node.append(typed('p',item.description))
+  const steps=typed('ol')
+  for(const task of item.tasks){
+   const line=typed('li',task.title+' '),who=item.roles.find(role=>role.name===task.role)
+   line.append(typed('small',[who?.title||'Anyone',task.depends_on.length&&'after '+task.depends_on.join(', '),task.reviews&&task.reviews+' independent review'+(task.reviews>1?'s':''),task.contract?.tests&&'passed tests',task.contract?.files?.length&&'files '+task.contract.files.join(', ')].filter(Boolean).join(' · ')))
+   steps.append(line)
+  }
+  node.append(steps)
+  const tools=row()
+  tools.append(action('Export',()=>{
+   const {title,description,objective,constraints,mode,blanks,roles,tasks}=item
+   const url=URL.createObjectURL(new Blob([JSON.stringify({title,description,objective,constraints,mode,blanks,roles,tasks},null,1)],{type:'application/json'})),link=typed('a')
+   link.href=url;link.download=item.key+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }))
+  if(manageMission&&!item.builtin)tools.append(action('Delete',async()=>{
+   if(!confirm('Delete this template with all its versions? Missions made from it stay.'))return
+   await request('/templates/'+item.key,'DELETE');await navigate('Mission','templates')
+  }))
+  node.append(tools)
+  if(!manageMission)return node
+  const form=typed('details');form.append(typed('summary','Use '+item.title))
+  const values=item.blanks.map(blank=>{
+   const input=field(form,blank.label+(blank.required?'':' (optional)'),{type:'textarea',value:blank.default})
+   input.maxLength=2000;return [blank.name,input]
+  })
+  const able=role=>staff.filter(agent=>role.permissions.every(name=>agent.permissions.includes(name)))
+  const roles=item.roles.map(role=>[role.name,field(form,'Who is the '+role.title,{type:'select',options:[['','Decide later'],...able(role).map(agent=>[agent.id,agent.name+' · '+runtimeName(agent.runtime)])]})])
+  for(const role of item.roles)if(!able(role).length)form.append(typed('p','None of your shared agents may be the '+role.title+'. It needs: '+['task.execute',...role.permissions].map(name=>permissionNames[name]||name).join(', ')+'.','officeMuted'))
+  const coded=item.tasks.some(task=>task.code)
+  const project=coded&&field(form,'Project for the code',{type:'select',options:[['','Decide later'],...projects.map(entry=>[entry.id,entry.name])]})
+  const profile=coded&&field(form,'Test command',{type:'select',options:runtimes.map(entry=>[entry.id,entry.id+' · '+entry.command+(entry.configured?'':' · not set up')])})
+  const place=field(form,'Where it goes',{type:'select',options:[['new','A new mission'],['add','More tasks in the current mission']]})
+  const shown=typed('div','','officeCard');shown.hidden=true;shown.setAttribute('role','status')
+  const answers=()=>({version:item.version,values:Object.fromEntries(values.map(([name,input])=>[name,input.value])),roles:Object.fromEntries(roles.map(([name,input])=>[name,input.value||null]))})
+  let key=crypto.randomUUID()
+  form.oninput=()=>{key=crypto.randomUUID();shown.hidden=true}
+  form.append(action('Show the mission',async()=>{
+   const plan=await request('/templates/'+item.key+'/preview','POST',answers()),tasks=typed('ol')
+   for(const task of plan.tasks){const line=typed('li',task.title);line.append(typed('p',task.instructions),typed('p','Completion criteria · '+task.criteria));if(task.contract)line.append(contractText(task.contract));tasks.append(line)}
+   shown.replaceChildren(typed('h4',place.value==='new'?plan.objective:'Tasks for the current mission'),tasks,action('Create these tasks',async()=>{
+    const mission=await request('/plan/mission')
+    const made=await request('/templates/'+item.key+'/start','POST',{...answers(),key,revision:mission?.revision||0,place:place.value,...(project&&project.value?{project:project.value,profile:profile.value}:{})})
+    await navigate('Mission')
+    const left=[made.without_agent.length&&'Without an agent: '+made.without_agent.join(', '),made.without_workspace.length&&'Without a code workspace: '+made.without_workspace.join(', ')].filter(Boolean)
+    panel.prepend(typed('p',['Created '+made.tasks.length+' tasks. No agent has started.',...left,'Go to Execution to start them.'].join(' '),'officeWorker'))
+   },true));shown.hidden=false
+  },true),shown)
+  node.append(form)
+  return node
+ }
+ async function templateEditor(view){
+  const node=typed('details','','officeCard');node.append(typed('summary','Make a template'))
+  const tasks=(await request('/plan/tasks')).filter(task=>task.status!=='cancelled')
+  if(view!==turn)return node
+  const title=field(node,'Name'),about=field(node,'What it is for')
+  title.maxLength=48;about.maxLength=1000
+  const from=typed('fieldset');from.append(typed('legend','Tasks of this mission to keep'))
+  const boxes=tasks.slice(0,40).map(task=>[task.key,field(from,task.title,{type:'checkbox',value:true})])
+  if(boxes.length)node.append(from)
+  const text=field(node,'Template as JSON',{type:'textarea'}),file=field(node,'Or open an exported template',{type:'file'})
+  file.accept='.json';text.rows=12
+  file.onchange=()=>file.files[0]?.text().then(value=>{text.value=value;try{title.value||=JSON.parse(value).title.slice(0,48)}catch{/* Saving reports what is wrong. */}})
+  if(boxes.length)node.append(action('Fill in from this mission',async()=>{
+   const chosen=boxes.filter(([,box])=>box.checked).map(([key])=>key)
+   if(!title.value.trim()||!chosen.length)throw Error('Enter a name and choose at least one task.')
+   text.value=JSON.stringify(await request('/templates/draft','POST',{title:title.value,description:about.value,tasks:chosen}),null,1)
+  }))
+  node.append(typed('p','Write {{name}} where the text changes each time, and list the name under "blanks" with a label. Read the text before you save it, because it is shown to everyone who uses the template.','officeMuted'),action('Save template',async()=>{
+   let template
+   try{template=JSON.parse(text.value)}catch{throw Error('This is not a valid template file.')}
+   const key=title.value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+   if(!key)throw Error('Enter a name with letters or numbers.')
+   const known=(await request('/templates')).find(item=>item.key===key)
+   if(known&&!known.builtin&&!confirm('Save this as a new version of '+known.title+'?'))return
+   await request('/templates/'+key,'PUT',{version:known&&!known.builtin?known.version:0,template})
+   await navigate('Mission','templates')
+  },true))
+  return node
  }
  async function plannerForm(anchor,view){
   if(anchor.nextElementSibling?.classList.contains('officePlanner'))return
@@ -790,13 +890,27 @@
   }))
   if(run.state==='waiting_for_human'&&pending)node.append(delegationCard(pending))
   else if(['waiting_for_human','verifying'].includes(run.state)){
+   const planned=team.tasks?.find(item=>item.key===run.task)
    const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(run.id)||''})
    response.oninput=()=>drafts.set(run.id,response.value)
    if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
    else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))
-   const needed=team.tasks?.find(item=>item.key===run.task)?.reviews||0
+   let lacking=false
+   if(run.state==='verifying'&&planned?.contract){
+    const points=typed('ul');node.append(contractText(planned.contract),points)
+    request('/runtime/runs/'+run.id).then(found=>{
+     points.replaceChildren(...found.contract.map(item=>typed('li',(item.met?'Found · ':'Missing · ')+item.text)))
+     if(found.contract.some(item=>!item.met))controls.append(action('Accept with gaps',async()=>{
+      if(!response.value.trim())throw Error('Write the reason in the text field first.')
+      await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_contract:true,without_reviews:lacking})
+      drafts.delete(run.id);await refresh?.()
+     }))
+    }).catch(reportOffice)
+   }
+   const needed=planned?.reviews||0
    const support=new Set(team.reviews.filter(item=>item.run===run.id&&item.exact&&(item.verdict==='supports'||item.resolution==='overruled')).map(item=>item.reviewer)).size
-   if(needed>support||team.reviews.some(item=>item.run===run.id&&item.current&&!item.verdict)){
+   lacking=needed>support||team.reviews.some(item=>item.run===run.id&&item.current&&!item.verdict)
+   if(lacking){
     if(needed)node.append(typed('p',support+' of '+needed+' required reviews support this result.','officeMuted'))
     controls.append(action('Accept without reviews',async()=>{
      if(!response.value.trim())throw Error('Write the reason in the text field first.')

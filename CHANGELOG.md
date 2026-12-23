@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M60 · Mission templates (preview)
+
+- A mission can start from a template: a goal with blanks, roles, a task graph, and what each result must prove. Four come with CostraMesh. You can make your own from a finished mission, with versions and export. [Mission templates](docs/templates.md)
+- You see the whole mission before it is created. A template never starts an agent and never gives one a permission.
+- A task can require files, passed tests of the exact code, cited findings, or acceptance by a second person. The server checks this. A person can accept a gap with a reason, which stays in the timeline.
+- Changed: a task with requirements can no longer be reported as finished by a worker without an agent run.
+- Schema revision 30.
+
 ### M59 · Agents with their own protocol (preview)
 
 - A2A services, ACP agents and apps that use MCP can do mission tasks, with the same rights and review as every other agent. [How to connect them](docs/remote-agents.md)

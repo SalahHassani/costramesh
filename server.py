@@ -65,6 +65,7 @@ import studio
 import task_stream
 import tasks
 import teamwork
+import templates
 import tool_runtime
 import usage
 import vault
@@ -434,6 +435,7 @@ app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
+app.include_router(templates.routes(access))
 app.include_router(generation.routes(access))
 app.include_router(ledger.routes(access))
 app.include_router(usage.routes(access))

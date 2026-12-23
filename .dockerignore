@@ -6,6 +6,9 @@
 !doctor.py
 !capabilities.py
 !agent_memory.py
+!contracts.py
+!templates.py
+!template_library.py
 !scheduling.py
 !handover.py
 !index.html

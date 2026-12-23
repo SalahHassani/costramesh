@@ -129,6 +129,7 @@ def work_packet(db, room, run, task, config):
         "task": task["title"],
         "instructions": task["instructions"],
         "completion_criteria": task["criteria"],
+        "acceptance_contract": task.get("contract") or {},
         "required_artifact_checks": task.get("file_checks", []),
         "required_output_language": task.get("output_language")
         or mission.get("output_language"),

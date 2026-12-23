@@ -62,6 +62,40 @@ def shared_worker(db, room, actor, permission):
     ).fetchone()
 
 
+def save_role(db, room, actor, agent, body):
+    if (
+        not planning.mission(db, room)
+        or not db.execute(
+            "select 1 from agents where room=%s and id=%s and shared",
+            (room, agent),
+        ).fetchone()
+    ):
+        raise HTTPException(404)
+    current = db.execute(
+        "select revision from mission_roles where room=%s and agent=%s",
+        (room, agent),
+    ).fetchone()
+    if (current[0] if current else 0) != body.revision:
+        raise HTTPException(409, "Reload the current responsibility.")
+    revision = body.revision + 1
+    db.execute(
+        """insert into mission_roles values(%s,%s,%s,%s,%s)
+        on conflict(room,agent) do update set role=excluded.role,
+        instructions=excluded.instructions,revision=excluded.revision""",
+        (room, agent, body.role, body.instructions, revision),
+    )
+    planning.event(
+        db,
+        room,
+        None,
+        actor,
+        "agent.role_changed",
+        agent=str(agent),
+        revision=revision,
+    )
+    return {"revision": revision}
+
+
 def order_tasks(tasks, existing):
     items = {task.key: task for task in tasks}
     if (
@@ -120,37 +154,7 @@ def routes(access):
     def set_role(agent: UUID, body: Role, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            if (
-                not planning.mission(db, room)
-                or not db.execute(
-                    "select 1 from agents where room=%s and id=%s and shared",
-                    (room, agent),
-                ).fetchone()
-            ):
-                raise HTTPException(404)
-            current = db.execute(
-                "select revision from mission_roles where room=%s and agent=%s",
-                (room, agent),
-            ).fetchone()
-            if (current[0] if current else 0) != body.revision:
-                raise HTTPException(409, "Reload the current responsibility.")
-            revision = body.revision + 1
-            db.execute(
-                """insert into mission_roles values(%s,%s,%s,%s,%s)
-                on conflict(room,agent) do update set role=excluded.role,
-                instructions=excluded.instructions,revision=excluded.revision""",
-                (room, agent, body.role, body.instructions, revision),
-            )
-            planning.event(
-                db,
-                room,
-                None,
-                actor,
-                "agent.role_changed",
-                agent=str(agent),
-                revision=revision,
-            )
-            return {"revision": revision}
+            return save_role(db, room, actor, agent, body)
 
     @router.get("/proposals")
     def inbox(authorization: str = Header()):
