@@ -21,6 +21,7 @@
   return control
  }
  function tags(value){return value.split(',').map(tag=>tag.trim()).filter(Boolean)}
+ const lines=value=>value.split('\n').map(line=>line.trim()).filter(Boolean)
  function languageFields(parent,record){
   const fields={
    source_language:field(parent,'Source language',{value:record.source_language}),
@@ -114,6 +115,11 @@
    const tests=field(form,'Passed tests of the exact code',{kind:'select',options:[['','Not required'],['1','Required']]})
    const evidence=field(form,'Cited findings that the result must have',{kind:'select',options:[['0','None'],['1','1'],['2','2'],['3','3'],['5','5']]})
    const second=field(form,'Who accepts the result',{kind:'select',options:[['','Any coordinator'],['1','Not the person who started the run']]})
+   const format=field(form,'Format of the result',{kind:'select',options:[['','Any'],['text','Text'],['markdown','Markdown'],['json','JSON'],['csv','CSV']]})
+   const conditions=field(form,'What must be true, one condition per line',{kind:'textarea'})
+   const failures=field(form,'What must not happen, one per line',{kind:'textarea'})
+   const verification=field(form,'How to verify it')
+   const other=field(form,'Reviewers',{kind:'select',options:[['','Any agent that did not work on it'],['1','Only with another tool or model']]})
    const language=languageFields(form,{})
    const assignee=field(form,'Assigned agent',{kind:'select',options:[
     ['','Unassigned'],...agents.filter(agent=>agent.shared).map(agent=>[agent.id,agent.name]),
@@ -122,10 +128,10 @@
     await request('/plan/tasks','PUT',{key:key.value,title:title.value,instructions:instructions.value,
      criteria:criteria.value,depends_on:tags(depends.value),technologies:tags(technology.value),
      requires:tags(needs.value).map(item=>({capability:item.replace(/!$/,''),verified:item.endsWith('!')})),
-     reviews:Number(reviews.value),contract:files.value.trim()||tests.value||evidence.value!=='0'||second.value?
-      {files:tags(files.value),tests:Boolean(tests.value),evidence:Number(evidence.value),second_person:Boolean(second.value)}:null,
+     reviews:Number(reviews.value),contract:[files,format,conditions,failures,verification,tests,other,second].some(input=>input.value.trim())||evidence.value!=='0'?
+      {format:format.value,conditions:lines(conditions.value),failures:lines(failures.value),verification:verification.value,other_model:Boolean(other.value),files:tags(files.value),tests:Boolean(tests.value),evidence:Number(evidence.value),second_person:Boolean(second.value)}:null,
 assignee:assignee.value||null,...language()})
-    key.value=title.value=instructions.value=criteria.value=depends.value='';await load()
+    key.value=title.value=instructions.value=criteria.value=depends.value=conditions.value=failures.value=verification.value='';await load()
    }))
    const detail=element('details');detail.append(element('summary','New task'),form);body.append(detail)
   }

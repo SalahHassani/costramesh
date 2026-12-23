@@ -2,6 +2,11 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    37: """drop trigger reopen_task on work_tasks; drop function reopen_task;
+        alter table work_tasks drop column accepted;
+        alter table agent_reviews drop column requirements,drop column checks,drop column limitations;
+        alter table workspace_revisions drop column parent,drop column base,drop column merged;
+        alter table project_versions drop column receipt""",
     36: """drop table audit_checkpoints; drop trigger append_only on work_events; drop function event_kept;
         drop trigger write_chain on work_events; drop trigger write_chain on security_events;
         drop trigger write_chain on audit;

@@ -124,12 +124,18 @@
    if(task.requires?.length)node.append(typed('p','Needs '+task.requires.map(need=>need.capability+(need.verified?' (verified)':'')).join(', '),'officeMuted'))
    if(task.contract)node.append(contractText(task.contract))
    if(task.result)node.append(typed('p',task.result,'officeResult'))
+   if(task.status==='completed'&&!task.accepted){
+    node.append(typed('p','Finished by a worker. Nobody has accepted the result yet.'))
+    if(manageMission)node.append(action('Accept result',async()=>{await request('/plan/tasks/'+encodeURIComponent(task.key)+'/accept','POST',{revision:task.revision});await refresh?.()},true))
+   }
    if(manageMission&&task.assignee&&task.status==='waiting')node.append(action('Run assigned agent',()=>navigate('Execution',{task:task.key})))
    return node
   },'No mission tasks.'))
  }
  function contractText(contract){
-  const needs=[contract.output,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',contract.second_person&&'acceptance by a second person'].filter(Boolean)
+  const needs=[contract.output,contract.format&&'format '+contract.format,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',
+   ...(contract.conditions||[]),...(contract.failures||[]).map(item=>'must not happen: '+item),contract.verification&&'checked by '+contract.verification,
+   contract.other_model&&'a reviewer with another tool or model',contract.second_person&&'acceptance by a second person'].filter(Boolean)
   return typed('p','The result must have · '+(needs.join(' · ')||'nothing more'),'officeMuted')
  }
  async function templates(view){
@@ -689,14 +695,17 @@
  async function workspaceDetail(view,wid){
   const summary=list(),controls=typed('section','','officeCard'),changes=list(),checks=list(),history=list()
   const path='/projects/workspaces/'+wid
-  let current
+  let current,merged,alone
   panel.append(action('Back to projects',()=>navigate('Projects')),summary)
   if(manageMission){
    const note=field(controls,'Review note',{type:'textarea',value:drafts.get(wid)||''}),buttons=row()
    note.maxLength=2000;note.oninput=()=>drafts.set(wid,note.value)
+   merged=field(controls,'I read the merged code',{type:'checkbox'});merged.parentElement.hidden=true
+   alone=field(controls,'Approve without the required reviews. The note says why',{type:'checkbox'});alone.parentElement.hidden=true
    const decide=choice=>async()=>{
     if(['reject','request_changes'].includes(choice)&&!note.value.trim())throw Error('Explain the decision in the note.')
-    await request(path+'/review','POST',{action:choice,digest:current.digest,note:note.value})
+    await request(path+'/review','POST',{action:choice,digest:current.digest,note:note.value,merge_read:merged.checked,without_reviews:alone.checked})
+    merged.checked=alone.checked=false
     drafts.delete(wid);note.value='';await refresh?.()
    }
    buttons.append(action('Run tests',async()=>{await request(path+'/checks','POST');await refresh?.()}),action('Approve changes',decide('approve'),true),
@@ -713,6 +722,9 @@
    const node=card(item.task,item.state)
    node.append(typed('p','Revision '+item.head+' · based on project version '+item.base+' · '+item.profile,'officeMuted'))
    if(item.state==='open')node.append(typed('p',item.verified_by?'This exact revision passed its tests.':'This revision has not passed its tests yet.'))
+   if(item.merge)node.append(typed('p','Merged with project version '+item.merge+'. Lines that fit together can still be wrong together, so read the result and wait for its tests.'))
+   if(merged){merged.parentElement.hidden=!item.merge;alone.parentElement.hidden=!item.reviews.needed||item.reviews.support>=item.reviews.needed}
+   if(item.reviews.needed)node.append(typed('p',item.reviews.support+' of '+item.reviews.needed+' required reviews support exactly this revision.','officeMuted'))
    if(item.unresolved?.length)node.append(typed('p','Conflict marks remain in: '+item.unresolved.join(', ')+'.'))
    for(const other of item.others||[])node.append(typed('p',other.agent+' is also changing '+other.paths.join(', ')+' for '+other.task+'.','officeMuted'))
    if(item.state==='open'&&item.stale)node.append(typed('p',item.conflicts.length?'The project changed in the same files: '+item.conflicts.join(', ')+'. Update first. If both changed the same lines, let the agent merge.':'The project has a newer version. Update the workspace before approving.'))
@@ -732,7 +744,17 @@
     return entry
    },'No tests have run.')
    write(history,item.history.slice().reverse(),entry=>{
-    const line=card('Revision '+entry.revision);line.append(typed('p',entry.message),typed('p',time(entry.created),'officeMuted'));return line
+    const line=card('Revision '+entry.revision);line.append(typed('p',entry.message),typed('p',[time(entry.created),entry.base&&'on project version '+entry.base,entry.parent!==null&&'after revision '+entry.parent,entry.merged&&'merge of version '+entry.merged].filter(Boolean).join(' · '),'officeMuted'))
+    const files=typed('details');files.append(typed('summary','Who changed what'));line.append(files)
+    files.addEventListener('toggle',async()=>{
+     if(!files.open||files.children.length>1)return
+     try{
+      const seen=await request(path+'/revisions/'+entry.revision),lines=Object.entries(seen.files||{})
+      files.append(typed('p',seen.name+' for '+seen.task),...lines.map(([name,[old,now]])=>typed('p',name+' · '+(old?old.slice(0,12):'new')+' → '+(now?now.slice(0,12):'removed'))))
+      if(!lines.length)files.append(typed('p',seen.files?'No file changed.':'The earlier revision is no longer kept.'))
+     }catch(err){reportOffice(err)}
+    })
+    return line
    },'')
   })
  }
@@ -828,8 +850,15 @@
   node.append(typed('strong','Agent review · '+(item.verdict?item.verdict+', '+item.confidence+' confidence':'in progress')))
   if(item.findings)node.append(typed('p',item.findings))
   for(const point of item.disagreements||[])node.append(typed('p','Disagrees: '+point))
+  if(item.verdict&&item.checks){
+   const said=new Map(item.checks.map(entry=>[entry.id,entry])),words={met:'Checked',not_met:'Not met',not_checked:'Not checked'},lines=typed('ul')
+   for(const need of item.requirements){const entry=said.get(need.id);lines.append(typed('li',words[entry?.result||'not_checked']+' · '+need.text+(entry?.how?' · '+entry.how:'')))}
+   node.append(lines)
+   if(item.limitations)node.append(typed('p','Could not check · '+item.limitations,'officeMuted'))
+   if(item.verdict==='supports'&&!item.explicit)node.append(typed('p','This review names no check of its own that supports the result, so it does not count as a required review.'))
+  }
   if(item.resolution)node.append(typed('p','Resolved by '+item.resolver+' · '+item.resolution+(item.note?' · '+item.note:'')))
-  else if(manageMission&&item.current&&item.verdict&&item.verdict!=='supports'){
+  else if(manageMission&&item.current&&item.verdict&&(item.verdict!=='supports'||item.checks?.some(entry=>entry.result==='not_met'))){
    const note=field(node,'Reason for overruling',{type:'textarea',value:drafts.get(item.id)||''})
    note.oninput=()=>drafts.set(item.id,note.value)
    node.append(action('Overrule review',async()=>{
@@ -852,7 +881,11 @@
   if(checkpoint.handover){
    const taken=typed('details'),from=checkpoint.handover
    taken.append(typed('summary','Taken over from '+from.from),typed('p',from.reason))
+   if(from.goal)taken.append(typed('p','Goal · '+from.goal.objective),typed('p','Needed · '+from.goal.requirements.map(item=>item).join(' · '),'officeMuted'))
    for(const [part,label] of [['done','Done'],['remaining','Remaining'],['warnings','Watch for'],['last_result','Last result'],['last_progress','Last progress']])if(from[part])taken.append(typed('p',label+' · '+from[part]))
+   if(from.code)taken.append(typed('p','Code · revision '+from.code.revision+' on version '+from.code.base+' · '+(from.code.changed.join(', ')||'no changes')+' · tests '+(from.code.tests.state?from.code.tests.state+(from.code.tests.of_this_revision?'':', of an earlier revision'):from.code.tests)))
+   for(const item of from.memory||[])taken.append(action(item.id+' · '+item.title,()=>navigate('Shared Memory',item.id)))
+   if(from.not_said)taken.append(typed('p','The earlier agent did not say: '+from.not_said.map(part=>({done:'what is done',remaining:'what remains',warnings:'what to watch for'}[part])).join(', ')+'.','officeMuted'))
    for(const item of from.files||[])taken.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
    node.append(taken)
   }
@@ -877,8 +910,9 @@
    node.append(trace)
   }
   if(!manageMission)return node
+  let vouch=null
   async function send(command,message='',charged=null){
-   await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged})
+   await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged,confirmed:!!vouch?.checked})
    drafts.delete(run.id);await refresh?.()
   }
   if(['ready','running','waiting_for_tool'].includes(run.state)&&!run.directive)controls.append(action('Pause',()=>send('pause')))
@@ -898,22 +932,25 @@
    if(run.state==='verifying'&&planned?.contract){
     const points=typed('ul');node.append(contractText(planned.contract),points)
     request('/runtime/runs/'+run.id).then(found=>{
-     points.replaceChildren(...found.contract.map(item=>typed('li',(item.met?'Found · ':'Missing · ')+item.text)))
+     points.replaceChildren(...found.contract.map(item=>typed('li',(item.met?'Found · ':item.disputed?'A reviewer disagrees · ':item.by==='judgement'?'Not checked yet · ':'Missing · ')+item.text)))
+     if(found.contract.some(item=>item.by==='judgement'&&!item.met&&!item.disputed)){
+      vouch=field(node,'I checked these conditions myself',{type:'checkbox'});node.append(controls)
+     }
      if(found.contract.some(item=>!item.met))controls.append(action('Accept with gaps',async()=>{
       if(!response.value.trim())throw Error('Write the reason in the text field first.')
-      await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_contract:true,without_reviews:lacking})
+      await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_contract:true,without_reviews:lacking,confirmed:!!vouch?.checked})
       drafts.delete(run.id);await refresh?.()
      }))
     }).catch(reportOffice)
    }
    const needed=planned?.reviews||0
-   const support=new Set(team.reviews.filter(item=>item.run===run.id&&item.exact&&(item.verdict==='supports'||item.resolution==='overruled')).map(item=>item.reviewer)).size
+   const support=new Set(team.reviews.filter(item=>item.run===run.id&&item.exact&&(item.other_model||!planned?.contract?.other_model)&&((item.verdict==='supports'&&item.explicit)||item.resolution==='overruled')).map(item=>item.reviewer)).size
    lacking=needed>support||team.reviews.some(item=>item.run===run.id&&item.current&&!item.verdict)
    if(lacking){
     if(needed)node.append(typed('p',support+' of '+needed+' required reviews support this result.','officeMuted'))
     controls.append(action('Accept without reviews',async()=>{
      if(!response.value.trim())throw Error('Write the reason in the text field first.')
-     await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_reviews:true})
+     await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_reviews:true,confirmed:!!vouch?.checked})
      drafts.delete(run.id);await refresh?.()
     }))
    }

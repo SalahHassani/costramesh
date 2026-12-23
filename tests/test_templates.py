@@ -296,9 +296,9 @@ def test_a_result_without_its_files_is_not_accepted(team):
     team.claude_worker.upload(job, "report-1.md", b"x").raise_for_status()
     team.claude_worker.finish(job, summary="All files are there").raise_for_status()
     assert team.run(rid)["contract"] == [
-        {"text": "The file report*.md", "met": True},
-        {"text": "The file data/*.csv", "met": False},
-        {"text": "1 cited findings", "met": False},
+        {"text": "The file report*.md", "met": True, "by": "server"},
+        {"text": "The file data/*.csv", "met": False, "by": "server"},
+        {"text": "1 cited findings", "met": False, "by": "server"},
     ]
     refused = accept(team, rid)
     assert refused.status_code == 409

@@ -13,6 +13,8 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M65 · Several hosts and recovery](#m65--several-hosts-and-recovery) | Done on one computer, no second physical host used yet | `feat(m65)` |
 | [M66 · Events](#m66--events) | Done | `feat(m66)` |
 | [M67 · Shared memory](#m67--shared-memory) | Done, no real model has used it yet | `feat(m67)` |
+| [M68 · Audit trail](#m68--audit-trail) | Done | `feat(m68)` |
+| [M69 · Collaboration quality](#m69--collaboration-quality) | Done, no real model has reviewed with it yet | `feat(m69)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -38,6 +40,8 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M68 | Tool receipts for every invocation | For tools that the server runs. What an external agent does on its own computer cannot be observed, and the guide says so |
 | M68 | `SHA256(previous hash + data)` over the event | The hash covers a digest of the details and not the details. So private data can be erased later without breaking the chain |
 | M68 | Sensitive actions are recorded with the reason | Context is recorded as a digest and names of its parts. A copy of every prompt would be the uncontrolled collection that the specification forbids |
+| M69 | Every task defines a deliverable, a format and conditions | They are fields that a person fills in where they matter. A task without them still has its completion criteria, and still needs somebody who accepts it |
+| M69 | Self-reported success never marks a task accepted | Finished and accepted are two facts. Tasks that build on a finished one may start, and the mission waits for the acceptance. Stopping the team at every step would make people accept without looking |
 
 ## Before the first change
 
@@ -164,3 +168,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | Records of the last ten minutes are not signed yet. Tools that an external agent uses on its own computer are not visible. Copies are not encrypted |
 | Docs | [Audit trail](audit-trail.md), [runbook](runbooks.md#audit-records-do-not-fit), [data lifecycle](retention.md), [deployment](deployment.md) |
 | Remaining | Copies in storage that only accepts new files are the operator's choice and were not tried |
+
+## M69 · Collaboration quality
+
+**What it does.** A task that moves takes its whole state along, a merge has to prove itself again, and no result counts because an agent says it is good.
+
+| | |
+| --- | --- |
+| Files | New `tests/test_quality.py`, `examples/quality_browser.py`. Changed `handover.py`, `contracts.py`, `teamwork.py`, `workspaces.py`, `planning.py`, `operations.py`, `agent_runs.py`, `agent_actions.py`, `gateway.py`, `bridges/runtimes.py`, `office.js`, `mission_workspace.js`, docs |
+| Architecture | The server fills in what it knows and marks the rest as a claim. Requirements that need a judgement have ids, and reviewers answer each of them. A merge moves the waiting result to the merged revision, so everything that names exact code has to be done again |
+| Database | Revision 37: requirements, checks and limits of a review, parent, base and merge of a code revision, a receipt for each approved version, and who accepted a task. Reviews from before count as they did. Finished tasks from before are marked as accepted by the system |
+| Tests | 31 new ones: what a handover holds and does not say, the state of code, contributions, receipts, a merge that replaces a reviewed result, code that moved on, formats, conditions, reviewers that contradict themselves or name no check, earlier workers on the task, finished but not accepted, and records from before the upgrade. Full suite with the older tests: 502 passed, 7 skipped, 7 failed. Six compared the earlier form of a result or a review and were adapted, and they passed afterwards. One was an older defect: the session of a closed page could stay valid. That is corrected in its own commit. The last full run: 541 passed, 7 skipped, none failed. A browser check goes from a handover to the accepted result |
+| Security | An agent cannot accept its own work on any way. A worker that sees only its task gets no team memory through a handover |
+| Limits | Whether a reviewer really looked cannot be proven, only that it says how. A worker of an older version sends no checks, and its reviews do not count as required ones |
+| Docs | [Agents working together](collaboration.md) |
+| Remaining | Whether real models review more carefully this way: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |

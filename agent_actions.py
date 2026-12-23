@@ -158,12 +158,22 @@ class RequestReview(ActionModel):
     wait: bool = True
 
 
+class Check(ActionModel):
+    """What a reviewer did about one requirement. Without a way it is only an opinion."""
+
+    id: str = Field(max_length=20, pattern=r"^[A-Za-z0-9]+$")
+    result: Literal["met", "not_met", "not_checked"]
+    how: str = Field(default="", max_length=500)
+
+
 class Review(ActionModel):
     action: Literal["review"]
     verdict: Literal["supports", "disputes", "inconclusive"]
     confidence: Literal["low", "medium", "high"]
     findings: Text
     disagreements: list[Text] = Field(default_factory=list, max_length=8)
+    checks: list[Check] = Field(default_factory=list, max_length=30)
+    limitations: str = Field(default="", max_length=2000)
 
 
 class Blocked(ActionModel):
@@ -373,6 +383,14 @@ def protocol(tools, publish, permissions=(), reviewing=False, connected=()):
             "confidence": "low, medium or high",
             "findings": "what you checked and found",
             "disagreements": ["specific points you dispute"],
+            "checks": [
+                {
+                    "id": "id from review.requirements, one entry for each",
+                    "result": "met, not_met or not_checked",
+                    "how": "what you looked at yourself. The author saying so is no check",
+                }
+            ],
+            "limitations": "what you could not check",
         }
     return (
         "Return one JSON object with exactly the fields for one action. No markdown or prose outside "

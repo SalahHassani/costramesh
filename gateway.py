@@ -180,6 +180,7 @@ class Verdict(Model):
     disagreements: list[Annotated[str, Field(max_length=2000, pattern=r"\S")]] = Field(
         default_factory=list, max_length=8
     )
+    checks: list[agent_actions.Check] = Field(default_factory=list, max_length=30)
 
 
 class Split(Model):
@@ -529,10 +530,15 @@ def shared(caller, payload, evidence):
     """What this credential may see. Empty values keep the form that workers expect."""
     if caller.share == "full":
         return payload, evidence
-    return {
+    kept = {
         name: value if name in TASK_ONLY or value is None else type(value)()
         for name, value in payload.items()
-    }, []
+    }
+    # What the team knows stays with the team, also inside a handover.
+    kept["handover"] = {
+        key: value for key, value in kept["handover"].items() if key != "memory"
+    }
+    return kept, []
 
 
 def start(caller, instance, worker, run, item, config, want):
@@ -845,6 +851,7 @@ def finish(caller, rid, lease, body, policy):
             agent_actions.Review(
                 action="review",
                 findings=report.summary,
+                limitations=report.limitations,
                 **report.verdict.model_dump(),
             ),
         )

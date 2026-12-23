@@ -145,7 +145,7 @@ def work_packet(db, room, run, task, config):
         "messages": run["checkpoint"].get("inbox", []),
         "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
         "review": review,
-        "handover": run["checkpoint"].get("handover", {}),
+        "handover": handover.brief(run["checkpoint"].get("handover", {})),
         "shared_edits": workspaces.beside(db, room, run["task"], run["agent"]),
         "model_steps_remaining": run["settings"]["max_steps"] - run["step_count"],
     }

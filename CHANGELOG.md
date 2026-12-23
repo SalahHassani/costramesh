@@ -4,6 +4,17 @@
 
 - **Fixed:** when a page closed at the wrong moment, its session could stay valid until the server stopped (since M65). It now always ends with its page.
 
+### M69 · Collaboration quality (preview)
+
+- A **handover** now holds the goal, constraints, requirements, state, code with its tests, related memory, and what the earlier agent did not say. [Agents working together](docs/collaboration.md)
+- Tasks can name a **format**, conditions, what must not happen, how to verify it, and reviewers with another tool or model. The server checks the format. A reviewer or you must judge the conditions.
+- **Reviews** answer each requirement with how it was checked, and name their limits. Support without an own check does not count. Agents that worked on the task cannot review it.
+- After a **merge** the tests start at once, earlier reviews stop counting, and you confirm that you read the merged code. An approval leaves a receipt with file hashes, test and reviews.
+- Each code revision names its contributor, task, parent and project version.
+- **Changed:** a mission cannot be accepted while a result that a worker reported itself was accepted by nobody (`POST /plan/tasks/{key}/accept`). Approving code needs the reviews that its task needs. Approving merged code needs `merge_read`.
+- **Changed:** workers from before this version send reviews without checks. They no longer count as required reviews. Update the worker.
+- Schema revision 37.
+
 ### M68 · Audit trail (preview)
 
 - New office page **Audit Trail**: a timeline of the mission, every event with filters, and the complete record of a task from its creation to the person who accepted it. [Audit trail](docs/audit-trail.md)

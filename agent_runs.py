@@ -117,6 +117,8 @@ class Control(BaseModel):
     message: str = Field(default="", max_length=2000)
     without_reviews: bool = False
     without_contract: bool = False
+    # The person checked the conditions that no program can decide.
+    confirmed: bool = False
     charged_tokens: int | None = Field(default=None, ge=0, le=10_000_000)
 
 
@@ -284,16 +286,17 @@ def authorized(db, room, run, policy):
     return None
 
 
-def set_task_state(db, room, run, status, result=None):
+def set_task_state(db, room, run, status, result=None, accepted=None):
+    """A finished task names who accepted it. An agent's own word never fills that in."""
     if run["work_token"]:
         db.execute(
             "delete from work_leases where room=%s and task=%s and token=%s",
             (room, run["task"], run["work_token"]),
         )
     revision = db.execute(
-        """update work_tasks set status=%s,result=%s,revision=revision+1
+        """update work_tasks set status=%s,result=%s,accepted=%s,revision=revision+1
         where room=%s and key=%s and revision=%s returning revision""",
-        (status, result, room, run["task"], run["task_revision"]),
+        (status, result, accepted, room, run["task"], run["task_revision"]),
     ).fetchone()
     if not revision:
         raise HTTPException(409, "The mission task changed while the run was active.")
@@ -567,13 +570,22 @@ def control(db, room, rid, actor, body, policy):
         else:
             note(db, room, run, {"kind": "usage_reconciled", "actor": actor})
     elif action == "accept" and state == "verifying":
+        import workspaces
         from artifact_checks import prerequisites
         from knowledge_index import current_evidence
         from teamwork import check_acceptance
 
         contract = task(db, room, run["task"]).get("contract")
+        workspaces.delivered(db, room, run)
         contracts.check(
-            db, room, run, actor, contract, body.without_contract, body.message
+            db,
+            room,
+            run,
+            actor,
+            contract,
+            body.without_contract,
+            body.message,
+            body.confirmed,
         )
         check_acceptance(db, room, run, actor, body)
 
@@ -588,7 +600,12 @@ def control(db, room, rid, actor, body, policy):
         item = task(db, room, run["task"])
         checks = prerequisites(db, room, run["task"], item.get("file_checks", []))
         set_task_state(
-            db, room, run, "completed", run["checkpoint"]["submission"]["summary"]
+            db,
+            room,
+            run,
+            "completed",
+            run["checkpoint"]["submission"]["summary"],
+            accepted=actor,
         )
         transition(db, room, run, "completed", reviewer=actor, artifact_checks=checks)
     elif (

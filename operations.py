@@ -125,6 +125,17 @@ def routes(access):
                 row["status"] not in ("completed", "cancelled") for row in rows
             ):
                 raise HTTPException(409, "Some mission tasks are not finished.")
+            open_results = [
+                row["key"]
+                for row in rows
+                if row["status"] == "completed" and not row["accepted"]
+            ]
+            if open_results:
+                raise HTTPException(
+                    409,
+                    "Nobody has accepted the results of: "
+                    + ", ".join(open_results[:10]),
+                )
             db.execute(
                 """update primary_missions set accepted_revision=revision,accepted_by=%s,
                 accepted_note=%s where room=%s""",

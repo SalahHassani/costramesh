@@ -34,7 +34,16 @@ def solve(context):
         right = totals(claim) == stated(claim)
         verdict = "supports" if right else "disputes"
         rest = [] if right else ["The totals do not match the table."]
+        checks = [
+            {
+                "id": item["id"],
+                "result": "met" if right else "not_met",
+                "how": "Added up the table again",
+            }
+            for item in context["review"]["requirements"]
+        ]
         choice = {"verdict": verdict, "confidence": "high", "disagreements": rest}
+        choice["checks"] = checks
         return "submit", "Added up again.", {"verdict": choice}
     if title == "Split and combine" and not context["dependency_results"]:
         tasks = [

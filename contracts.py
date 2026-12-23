@@ -1,7 +1,10 @@
 """What a task's result must contain, checked by the server and not by the agent."""
 
+import csv
+import io
+import json
 from fnmatch import fnmatchcase
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -10,14 +13,28 @@ from pydantic import BaseModel, ConfigDict, Field
 FilePattern = Annotated[
     str, Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\\]+$")
 ]
+Line = Annotated[str, Field(max_length=300, pattern=r"^[^\x00]*[^\s\x00][^\x00]*$")]
+ENDINGS = {
+    "json": (".json",),
+    "csv": (".csv",),
+    "markdown": (".md", ".markdown"),
+    "text": (".txt", ".md"),
+}
 
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
     output: str = Field(default="", max_length=1000)
+    format: Literal["", "text", "markdown", "json", "csv"] = ""
     files: list[FilePattern] = Field(default_factory=list, max_length=12)
+    # What must be true, and what must not happen. A program cannot decide either, so a
+    # reviewer or the person who accepts the result has to say so for each of them.
+    conditions: list[Line] = Field(default_factory=list, max_length=12)
+    failures: list[Line] = Field(default_factory=list, max_length=8)
+    verification: str = Field(default="", max_length=500)
     tests: bool = False
     evidence: int = Field(default=0, ge=0, le=8)
+    other_model: bool = False
     second_person: bool = False
 
 
@@ -46,6 +63,72 @@ def code(db, room, run):
     return [path for path in tree if tree[path] != base.get(path)], passed
 
 
+def readable(kind, content):
+    """Whether this content really is of the format that its name promises."""
+    try:
+        text = content.decode()
+        if "\x00" in text or not text.strip():
+            return False
+        if kind == "json":
+            json.loads(text)
+        elif kind == "csv":
+            rows = [row for row in csv.reader(io.StringIO(text), strict=True) if row]
+            return len(rows[0]) > 1 and all(len(row) == len(rows[0]) for row in rows)
+    except (ValueError, RecursionError, csv.Error):
+        return False
+    return True
+
+
+def formatted(db, room, submission, kind):
+    """The returned files of that format, or the text of the result when there are none."""
+    files = [
+        item
+        for item in submission.get("artifacts", [])
+        if item["name"].lower().endswith(ENDINGS[kind])
+    ]
+    if not files:
+        return not submission.get("artifacts") and readable(
+            kind, submission["summary"].encode()
+        )
+    contents = [
+        db.execute(
+            "select content from versions where room=%s and id=%s and version=%s",
+            (room, item["file"], item["version"]),
+        ).fetchone()
+        for item in files
+    ]
+    return all(row and readable(kind, bytes(row[0])) for row in contents)
+
+
+def to_judge(task):
+    """The parts of a task that need a judgement, with the ids that reviewers answer."""
+    contract = Contract.model_validate(task.get("contract") or {})
+    found = [("criteria", task["criteria"])]
+    if contract.output:
+        found.append(("output", contract.output))
+    found += [(f"C{n}", text) for n, text in enumerate(contract.conditions, 1)]
+    found += [
+        (f"F{n}", "Must not happen: " + text)
+        for n, text in enumerate(contract.failures, 1)
+    ]
+    return [{"id": key, "text": text} for key, text in found]
+
+
+def judged(db, room, run):
+    """What independent reviewers of exactly this result found, by requirement."""
+    from teamwork import reviews
+
+    found: dict[str, str] = {}
+    for review in reviews(db, room, run["id"]):
+        if not review["exact"] or review["resolution"] == "overruled":
+            continue
+        for item in review["checks"] or []:
+            # One reviewer who found a problem outweighs another who did not see it.
+            if item["result"] == "not_met" or item["id"] not in found:
+                found[item["id"]] = item["result"]
+    return found
+
+
 def points(db, room, run, contract):
     """Each requirement of a submitted result, and whether the server found it met."""
     contract = Contract.model_validate(contract or {})
@@ -61,6 +144,13 @@ def points(db, room, run, contract):
         )
         for pattern in contract.files
     ]
+    if contract.format:
+        found.append(
+            (
+                f"A result in the format {contract.format}",
+                formatted(db, room, submission, contract.format),
+            )
+        )
     if contract.tests:
         found.append(("Passed tests of this exact code", passed))
     if contract.evidence:
@@ -68,10 +158,19 @@ def points(db, room, run, contract):
         found.append(
             (f"{contract.evidence} cited findings", cited >= contract.evidence)
         )
-    return [{"text": text, "met": bool(met)} for text, met in found]
+    result = [{"text": text, "met": bool(met), "by": "server"} for text, met in found]
+    if contract.conditions or contract.failures:
+        known = judged(db, room, run)
+        result += [
+            {**item, "met": known.get(item["id"]) == "met", "by": "judgement"}
+            | ({"disputed": True} if known.get(item["id"]) == "not_met" else {})
+            for item in to_judge({"criteria": "", "contract": contract.model_dump()})
+            if item["id"][0] in "CF"
+        ]
+    return result
 
 
-def check(db, room, run, actor, contract, waived, reason):
+def check(db, room, run, actor, contract, waived, reason, confirmed=False):
     """Refuse a result that misses a requirement, unless a person says why it is enough."""
     from planning import event
 
@@ -81,8 +180,30 @@ def check(db, room, run, actor, contract, waived, reason):
         raise HTTPException(
             409, "Somebody other than the person who started this run must accept it."
         )
+    found = points(db, room, run, contract)
+    # A person may vouch for what needs a judgement, unless a reviewer found the opposite.
+    vouched = [
+        item["text"]
+        for item in found
+        if confirmed
+        and item["by"] == "judgement"
+        and not item["met"]
+        and not item.get("disputed")
+    ]
+    if vouched:
+        event(
+            db,
+            room,
+            run["task"],
+            actor,
+            "agent.contract.confirmed",
+            run=str(run["id"]),
+            confirmed=vouched,
+        )
     missing = [
-        item["text"] for item in points(db, room, run, contract) if not item["met"]
+        item["text"]
+        for item in found
+        if not item["met"] and item["text"] not in vouched
     ]
     if not missing:
         return
@@ -109,8 +230,10 @@ def requirements(task):
         name
         for name, needed in (
             ("files", contract.get("files")),
+            ("format", contract.get("format")),
             ("tests", contract.get("tests")),
             ("evidence", contract.get("evidence")),
+            ("conditions", contract.get("conditions") or contract.get("failures")),
             ("a second person", contract.get("second_person")),
             ("reviews", task.get("reviews")),
             ("artifact checks", task.get("file_checks")),

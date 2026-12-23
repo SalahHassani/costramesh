@@ -86,7 +86,7 @@ def detail(client, headers, wid):
     )
 
 
-def review(client, headers, wid, action, note="Checked"):
+def review(client, headers, wid, action, note="Checked", **values):
     return client.post(
         f"/projects/workspaces/{wid}/review",
         headers=headers,
@@ -94,6 +94,7 @@ def review(client, headers, wid, action, note="Checked"):
             "action": action,
             "digest": detail(client, headers, wid)["digest"],
             "note": note,
+            **values,
         },
     )
 

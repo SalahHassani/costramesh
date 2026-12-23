@@ -89,6 +89,22 @@ class Task(BaseModel):
     contract: Contract | None = None
 
 
+# Finished is what an agent says. Accepted is what somebody else decided.
+ACCEPTED = """
+alter table work_tasks add column accepted text;
+update work_tasks set accepted='system' where status='completed';
+create function reopen_task() returns trigger language plpgsql as $$ begin
+ new.accepted=null; return new; end $$;
+create trigger reopen_task before update on work_tasks for each row
+ when (new.status<>'completed' and new.accepted is not null) execute function reopen_task();
+"""
+
+
+class Accept(BaseModel):
+    revision: int = Field(ge=1)
+    note: str = Field(default="", max_length=2000)
+
+
 class WorkResult(BaseModel):
     lease: UUID
     outcome: Literal["completed", "failed", "blocked"]
@@ -121,10 +137,11 @@ def task_rows(db, room):
             "status": state,
             "result": result,
             "attempts": attempts,
+            "accepted": accepted,
             "dependencies_satisfied": ready,
         }
-        for key, body, owner, rev, state, result, attempts, ready in db.execute(
-            """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,
+        for key, body, owner, rev, state, result, attempts, accepted, ready in db.execute(
+            """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,t.accepted,
               not exists(select 1 from work_dependencies d join work_tasks p
                on p.room=d.room and p.key=d.requires
                where d.room=t.room and d.task=t.key and p.status<>'completed')
@@ -496,10 +513,17 @@ def routes(access):
             if not row:
                 raise HTTPException(409, "This task lease is no longer active.")
             state = db.execute(
-                """update work_tasks set result=%s,revision=revision+1,status=case
+                """update work_tasks set result=%s,accepted=%s,revision=revision+1,status=case
                 when %s='failed' and attempts<=(body->>'retry_limit')::int then 'waiting'
                 else %s end where room=%s and key=%s returning status""",
-                (body.result, body.outcome, body.outcome, room, key),
+                (
+                    body.result,
+                    actor if member_is_human(db, room, actor) else None,
+                    body.outcome,
+                    body.outcome,
+                    room,
+                    key,
+                ),
             ).fetchone()[0]
             event(
                 db,
@@ -513,6 +537,20 @@ def routes(access):
                 **({"unproven": unproven} if unproven else {}),
             )
             return {"status": state}
+
+    @router.post("/tasks/{key}/accept")
+    def accept(key: str, body: Accept, authorization: str = Header()):
+        """A person takes over the result of a worker that finished without a review."""
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            if not db.execute(
+                """update work_tasks set accepted=%s where room=%s and key=%s and revision=%s
+                and status='completed' and accepted is null returning key""",
+                (actor, room, key, body.revision),
+            ).fetchone():
+                raise HTTPException(409, "This task has no result that waits for you.")
+            event(db, room, key, actor, "task.accepted", note=body.note)
+            return {"accepted": actor}
 
     @router.get("/events")
     def history(

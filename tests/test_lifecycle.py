@@ -84,7 +84,7 @@ def history(client, headers, aid):
             "update agent_runs set state='completed' where room=%s and id=%s",
             (room, rid),
         )
-        db.execute("update work_tasks set status='completed'")
+        db.execute("update work_tasks set status='completed',accepted='Alex'")
         db.execute(
             """insert into tool_executions(room,id,run,step,task,agent,agent_revision,
             mission_revision,tool,version,input,input_digest,side_effect,state,output)

@@ -142,6 +142,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | PUT | `/plan/roles/{agent}` | session | `mission.manage` |
 | GET | `/plan/tasks` | session | `read` |
 | PUT | `/plan/tasks` | session | `mission.manage` |
+| POST | `/plan/tasks/{key}/accept` | session | `mission.manage` |
 | POST | `/plan/tasks/{key}/heartbeat` | session | `studio.write` |
 | POST | `/plan/tasks/{key}/result` | session | `studio.write` |
 | POST | `/plan/tasks/{task}/question` | session | `studio.write` |
@@ -157,6 +158,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/projects/workspaces/{wid}` | session | `read` |
 | POST | `/projects/workspaces/{wid}/checks` | session | `mission.manage` |
 | POST | `/projects/workspaces/{wid}/review` | session | `mission.manage` |
+| GET | `/projects/workspaces/{wid}/revisions/{number}` | session | `read` |
 | GET | `/projects/{pid}/export` | session | `read` |
 | POST | `/projects/{pid}/workspaces` | session | `mission.manage` |
 | GET | `/reader/jobs` | session | `mission.inbox` |

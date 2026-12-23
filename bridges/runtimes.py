@@ -97,6 +97,14 @@ def report_schema(job):
                 verdict=choice("supports", "disputes", "inconclusive"),
                 confidence=choice("low", "medium", "high"),
                 disagreements=TEXTS,
+                checks={
+                    "type": "array",
+                    "items": record(
+                        id=TEXT,
+                        result=choice("met", "not_met", "not_checked"),
+                        how=TEXT,
+                    ),
+                },
             )
         )
     elif not job.get("answering"):
@@ -187,10 +195,15 @@ End with one report:
 - evidence lists ids from shared_evidence that you used. findings lists facts that
   teammates should reuse. Use empty lists when there are none.
 Never claim a check that you did not run. The server checks context.acceptance_contract
-itself: returned or changed files, passed tests and cited evidence."""
-REVIEWING = """This task is an independent review. Check the claim in context.review yourself.
-Report outcome "submit" with a verdict: supports, disputes or inconclusive. summary holds
-what you checked and found, and disagreements the specific points you dispute."""
+itself: returned or changed files, their format, passed tests and cited evidence. A reviewer or
+a person checks its conditions, and that nothing under failures happened."""
+REVIEWING = """This task is an independent review. context.review.original and requirements say
+what was asked. claim is what the author says about the result and proves nothing, so look at
+the files, code and evidence yourself. Report outcome "submit" with a verdict: supports,
+disputes or inconclusive. checks has one entry for each id in requirements: met, not_met or
+not_checked, and how you found out. A verdict that supports a result without a check of your
+own does not count. summary holds what you found, disagreements the specific points you
+dispute, and limitations what you could not check."""
 DELEGATING = """You may give work to teammates instead of doing it. Report outcome
 "delegate" with one to four subtasks, each with a new lowercase key and a teammate id as
 assignee, or null to let CostraMesh choose. summary says why. With wait true, this task continues after they finish."""
@@ -204,9 +217,11 @@ costs a teammate's run, so read the supplied results first."""
 HANDING = """If a teammate should finish this task instead of you, report outcome "handoff" with
 their id and a note that says why. done, remaining and warnings tell the teammate the state
 of the work. Name what you did not check."""
-TAKEN = """An earlier agent worked on this task. context.handover says what it did and left. These
-are its claims, so check what you build on. Its files, if any, are in ./mission-inputs/ in the
-folder that handover names."""
+TAKEN = """An earlier agent worked on this task. context.handover says what it did and left. done,
+remaining, warnings, notes and last_result are its claims, so check what you build on. The
+server knows the rest: state, files, code with its last tests, and memory. not_said lists what
+the earlier agent never told. Its files, if any, are in ./mission-inputs/ in the folder that
+handover names."""
 SHARED = """context.shared_edits lists files of this project that others are changing now. Avoid
 those files where you can, and keep changes in them small."""
 REMEMBERING = """context.memory holds your notes from earlier tasks with their certainty. An

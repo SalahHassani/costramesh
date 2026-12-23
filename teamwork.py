@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import agent_messages
 import agent_runs
 import capabilities
+import contracts
 import coordination
 import planning
 import tool_catalog
@@ -50,6 +51,11 @@ create table agent_reviews(
  foreign key(room,task) references work_tasks(room,key) on delete cascade,
  foreign key(room,author) references agents(room,id) on delete cascade,
  foreign key(room,reviewer) references agents(room,id) on delete cascade);
+"""
+# What a reviewer was asked to check, and what it did about each point.
+CHECKS = """
+alter table agent_reviews add column requirements jsonb,add column checks jsonb,
+ add column limitations text;
 """
 QUESTIONS = """
 create table agent_questions(
@@ -441,7 +447,9 @@ def answer(db, room, run, text, answered=True):
         where room=%s and task=%s""",
         (cursor, room, run["task"]),
     )
-    agent_runs.set_task_state(db, room, run, "completed", text[:4000])
+    agent_runs.set_task_state(
+        db, room, run, "completed", text[:4000], accepted="system"
+    )
     planning.event(
         db,
         room,
@@ -485,6 +493,17 @@ def submitted(submission):
     return digest(submission["summary"], submission["evidence"], delivery(submission))
 
 
+def worked_before(db, room, run):
+    """Agents that had this task earlier. They would review their own work."""
+    return {
+        agent
+        for (agent,) in db.execute(
+            "select distinct agent from agent_runs where room=%s and task=%s and step_count>0",
+            (room, run["task"]),
+        )
+    } | {run["agent"]}
+
+
 def request_review(db, room, run, reviewer, claim, evidence, requester, delivered=None):
     row = db.execute(
         """select config,owner from agents where room=%s and id=%s and shared and id<>%s
@@ -493,6 +512,10 @@ def request_review(db, room, run, reviewer, claim, evidence, requester, delivere
     ).fetchone()
     if not row:
         raise HTTPException(422, "Choose another shared agent allowed to review work.")
+    if reviewer in worked_before(db, room, run):
+        raise HTTPException(
+            422, "This agent worked on the task before. Choose one that did not."
+        )
     if (
         db.execute(
             "select count(*) from agent_reviews where room=%s and subject_run=%s",
@@ -511,14 +534,16 @@ def request_review(db, room, run, reviewer, claim, evidence, requester, delivere
         planning.Task(
             key=key,
             title=("Review: " + subject["title"])[:200],
-            instructions="Independently check the claim in the review packet against its evidence.",
-            criteria="Record a verdict with your confidence and findings.",
+            instructions="Check the result in the review packet yourself, one requirement after "
+            "the other. The claim is what the author says about it and proves nothing.",
+            criteria="Record a verdict, what you checked for each requirement and how, your "
+            "confidence and what you could not check.",
             assignee=reviewer,
         ),
     )
     db.execute(
         """insert into agent_reviews(room,id,subject_run,author,reviewer,requester,task,claim,
-            evidence,subject_digest) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            evidence,subject_digest,requirements) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (
             room,
             rid,
@@ -530,31 +555,72 @@ def request_review(db, room, run, reviewer, claim, evidence, requester, delivere
             claim,
             Jsonb(evidence),
             digest(claim, evidence, delivered),
+            Jsonb(contracts.to_judge(subject)),
         ),
     )
     planning.event(
-        db, room, run["task"], requester, "agent.review.requested", review=str(rid)
+        db,
+        room,
+        run["task"],
+        requester,
+        "agent.review.requested",
+        review=str(rid),
+        reviewer=str(reviewer),
     )
     return rid, key
 
 
 def packet(db, room, task):
     row = db.execute(
-        """select v.id,v.claim,v.evidence,a.name,s.task from agent_reviews v
-        join agents a on a.room=v.room and a.id=v.author
+        """select v.id,v.claim,v.evidence,a.name,s.task,v.requirements,
+            t.body->>'title',t.body->>'instructions'
+        from agent_reviews v join agents a on a.room=v.room and a.id=v.author
         join agent_runs s on s.room=v.room and s.id=v.subject_run
+        join work_tasks t on t.room=v.room and t.key=s.task
         where v.room=%s and v.task=%s""",
         (room, task),
     ).fetchone()
     if not row:
         return None
-    names = ("id", "claim", "evidence", "author", "task")
-    return dict(zip(names, (str(row[0]), *row[1:])))
+    # What was asked comes first, and what the author says about it last.
+    return {
+        "id": str(row[0]),
+        "task": row[4],
+        "original": {"title": row[6], "instructions": row[7]},
+        "requirements": row[5] or [],
+        "author": row[3],
+        "claim": row[1],
+        "evidence": row[2],
+    }
+
+
+def explicit(review):
+    """A reviewer who supports a result must have checked something and found no problem."""
+    if review["checks"] is None:
+        return True  # From before reviewers were asked for this.
+    results = {
+        item["result"]
+        for item in review["checks"]
+        if item["result"] != "met" or item["how"].strip()
+    }
+    return "met" in results and "not_met" not in results
 
 
 def record_verdict(db, room, run, action):
+    asked = db.execute(
+        "select requirements from agent_reviews where room=%s and task=%s",
+        (room, run["task"]),
+    ).fetchone()
+    known = {item["id"] for item in (asked and asked[0]) or []}
+    # The first answer to each requirement counts, and nobody can add requirements.
+    checks = {
+        item.id: item.model_dump()
+        for item in reversed(action.checks)
+        if item.id in known
+    }
     review = db.execute(
-        """update agent_reviews set review_run=%s,verdict=%s,confidence=%s,findings=%s,disagreements=%s
+        """update agent_reviews set review_run=%s,verdict=%s,confidence=%s,findings=%s,disagreements=%s,
+        checks=%s,limitations=%s
         where room=%s and task=%s and reviewer=%s and verdict is null returning id,subject_run""",
         (
             run["id"],
@@ -562,6 +628,8 @@ def record_verdict(db, room, run, action):
             action.confidence,
             action.findings,
             Jsonb(action.disagreements),
+            Jsonb([checks[key] for key in sorted(checks)]),
+            action.limitations,
             room,
             run["task"],
             run["agent"],
@@ -570,7 +638,12 @@ def record_verdict(db, room, run, action):
     if not review:
         raise ValueError("This run has no open review.")
     agent_runs.set_task_state(
-        db, room, run, "completed", f"{action.verdict}: {action.findings}"
+        db,
+        room,
+        run,
+        "completed",
+        f"{action.verdict}: {action.findings}",
+        accepted="system",
     )
     agent_runs.transition(db, room, run, "completed", review=str(review[0]))
     planning.event(
@@ -581,11 +654,14 @@ def record_verdict(db, room, run, action):
         "agent.review.submitted",
         review=str(review[0]),
         verdict=action.verdict,
+        confidence=action.confidence,
+        checked=sum(item["result"] != "not_checked" for item in checks.values()),
+        requirements=len(known),
     )
 
 
 def reviews(db, room, run=None):
-    return [
+    found = [
         {
             "id": row[0],
             "run": row[1],
@@ -609,11 +685,18 @@ def reviews(db, room, run=None):
             or row[17]
             in (submitted(row[16]), digest(row[16]["summary"], row[16]["evidence"])),
             "exact": bool(row[16]) and row[17] == submitted(row[16]),
+            "checks": row[18],
+            "limitations": row[19],
+            "requirements": row[20] or [],
+            "other_model": row[21],
         }
         for row in db.execute(
             """select v.id,v.subject_run,v.author,v.reviewer,v.requester,v.task,v.claim,v.evidence,
                 v.verdict,v.confidence,v.findings,v.disagreements,v.resolution,v.resolver,v.note,
-                a.owner=b.owner,r.checkpoint->'submission',v.subject_digest
+                a.owner=b.owner,r.checkpoint->'submission',v.subject_digest,
+                v.checks,v.limitations,v.requirements,
+                (a.config->>'provider',a.config->>'tool',a.config->>'model') is distinct from
+                (b.config->>'provider',b.config->>'tool',b.config->>'model')
             from agent_reviews v join agent_runs r on r.room=v.room and r.id=v.subject_run
             join agents a on a.room=v.room and a.id=v.author
             join agents b on b.room=v.room and b.id=v.reviewer
@@ -622,16 +705,28 @@ def reviews(db, room, run=None):
             (room, run, run),
         )
     ]
+    return [
+        {**item, "explicit": bool(item["verdict"]) and explicit(item)} for item in found
+    ]
 
 
-def supporters(found):
-    """Different agents that support exactly what was submitted."""
+def supporters(found, other_model=False):
+    """Different agents that checked exactly what was submitted, and support it."""
     return {
         item["reviewer"]
         for item in found
         if item["exact"]
-        and (item["verdict"] == "supports" or item["resolution"] == "overruled")
+        and (item["other_model"] or not other_model)
+        and (
+            (item["verdict"] == "supports" and item["explicit"])
+            or item["resolution"] == "overruled"
+        )
     }
+
+
+def contradicts(review):
+    """The verdict supports the result, and the same reviewer found a requirement not met."""
+    return any(item["result"] == "not_met" for item in review["checks"] or [])
 
 
 def request_required(db, room, run):
@@ -644,6 +739,7 @@ def request_required(db, room, run):
         return
     found = [entry for entry in reviews(db, room, run["id"]) if entry["exact"]]
     asked = {entry["reviewer"] for entry in found}
+    before = worked_before(db, room, run)
     submission = run["checkpoint"]["submission"]
     options = orchestration.recommendations(
         db,
@@ -663,10 +759,14 @@ def request_required(db, room, run):
     options = [
         entry
         for entry in options
-        if entry["agent"] not in asked | {run["agent"]}
+        if entry["agent"] not in asked | before
         and "task.review" in entry["permissions"]
         and authorized_team(db, room, run, entry["agent"])
     ]
+    if (item.get("contract") or {}).get("other_model"):
+        options = [
+            entry for entry in options if models[entry["agent"]] != models[run["agent"]]
+        ]
     options.sort(key=lambda entry: models[entry["agent"]] == models[run["agent"]])
     for entry in options[: max(0, needed - len(asked))]:
         try:
@@ -701,15 +801,18 @@ def request_required(db, room, run):
 def check_acceptance(db, room, run, actor, body):
     """A person must settle open disagreement before accepting the work."""
     found = reviews(db, room, run["id"])
-    needed = agent_runs.task(db, room, run["task"]).get("reviews") or 0
-    support = len(supporters(found))
+    item = agent_runs.task(db, room, run["task"])
+    needed = item.get("reviews") or 0
+    other = bool((item.get("contract") or {}).get("other_model"))
+    support = len(supporters(found, other))
     waiting = any(item["current"] and not item["verdict"] for item in found)
     if support < needed or (waiting and body.without_reviews):
         if not body.without_reviews:
             raise HTTPException(
                 409,
-                f"This task needs {needed} independent reviews that support this exact "
-                f"result. It has {support}.",
+                f"This task needs {needed} independent reviews that checked this exact "
+                f"result{' with another tool or model' if other else ''} and support it. "
+                f"It has {support}.",
             )
         if not body.message.strip():
             raise HTTPException(422, "Say why you accept it without the reviews.")
@@ -728,7 +831,7 @@ def check_acceptance(db, room, run, actor, body):
         if (
             review["current"]
             and not review["resolution"]
-            and review["verdict"] != "supports"
+            and (review["verdict"] != "supports" or contradicts(review))
             # Not waiting for a verdict is the person's choice. Ignoring one is not.
             and (review["verdict"] or not body.without_reviews)
         ):

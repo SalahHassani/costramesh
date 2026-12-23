@@ -3,6 +3,7 @@
 # ruff: noqa: F811
 
 import io
+import time
 import zipfile
 
 import pytest
@@ -21,7 +22,11 @@ from test_workspaces import (  # noqa: F401
 import server
 import workspaces
 
-VERDICT = {"verdict": "supports", "confidence": "high"}
+VERDICT = {
+    "verdict": "supports",
+    "confidence": "high",
+    "checks": [{"id": "criteria", "result": "met", "how": "Opened the file"}],
+}
 
 
 def automatic(team):
@@ -115,7 +120,7 @@ def test_separate_changes_in_one_file_merge(desk, monkeypatch):
     review(client, headers, first, "approve").raise_for_status()
     done = review(client, headers, second, "rebase").raise_for_status().json()
     assert done["merged"] == ["doc.txt"] and not done["conflicts"]
-    review(client, headers, second, "approve").raise_for_status()
+    review(client, headers, second, "approve", merge_read=True).raise_for_status()
     data = client.get(f"/projects/{project}/export?version=3", headers=headers).content
     with zipfile.ZipFile(io.BytesIO(data)) as packed:
         text = packed.read("doc.txt").decode()
@@ -144,9 +149,21 @@ def test_a_merge_needs_a_new_check(desk, monkeypatch):
         ),
     )
     review(client, headers, first, "approve").raise_for_status()
-    review(client, headers, second, "rebase").raise_for_status()
+    before = detail(client, headers, second)
+    done = review(client, headers, second, "rebase").raise_for_status().json()
+    # The tests of the merged code start on their own.
+    assert done["check"]
+    for _ in range(200):
+        merged = detail(client, headers, second)
+        if merged["verified_by"]:
+            break
+        time.sleep(0.05)
+    assert merged["digest"] != before["digest"] and merged["merge"] == 2
+    assert merged["checks"][0]["revision"] == merged["head"]
+    # A passed test is not a look at the result.
     refused = review(client, headers, second, "approve")
-    assert refused.status_code == 409 and "passed check" in refused.text
+    assert refused.status_code == 409 and "Read the merged result" in refused.text
+    review(client, headers, second, "approve", merge_read=True).raise_for_status()
 
 
 def test_an_agent_resolves_marked_conflicts(desk, monkeypatch):

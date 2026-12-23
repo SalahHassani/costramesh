@@ -70,6 +70,12 @@ create table workspace_checks(
  foreign key(room,workspace,number) references workspace_revisions(room,workspace,number) on delete cascade);
 create index workspace_check_due on workspace_checks(state,deadline,created);
 """
+# Where each contribution comes from. A merge names the project version it brought in.
+LINEAGE = """
+alter table workspace_revisions add column parent int,add column base int,add column merged int;
+update workspace_revisions set parent=number-1 where number>0;
+alter table project_versions add column receipt jsonb;
+"""
 MAX_FILES = 400
 MAX_FILE = 512 * 1024
 MAX_TREE = 5 * 1024 * 1024
@@ -240,7 +246,7 @@ def changed_files(before, after):
     return {"files": dict(list(changes.items())[:LISTED]), "changed": len(changes)}
 
 
-def revise(db, room, item, tree, author, message):
+def revise(db, room, item, tree, author, message, merged=None):
     if item["state"] != "open":
         raise HTTPException(409, "This workspace is closed.")
     if item["head"] + 1 > MAX_REVISIONS:
@@ -248,9 +254,20 @@ def revise(db, room, item, tree, author, message):
     check_tree(tree)
     number = item["head"] + 1
     db.execute(
-        """insert into workspace_revisions(room,workspace,number,tree,digest,author,message)
-        values(%s,%s,%s,%s,%s,%s,%s)""",
-        (room, item["id"], number, Jsonb(tree), digest(tree), author, message),
+        """insert into workspace_revisions(room,workspace,number,tree,digest,author,message,
+            parent,base,merged) values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            room,
+            item["id"],
+            number,
+            Jsonb(tree),
+            digest(tree),
+            author,
+            message,
+            item["head"],
+            merged or item["base"],
+            merged,
+        ),
     )
     db.execute(
         "update workspaces set head=%s where room=%s and id=%s",
@@ -265,6 +282,9 @@ def revise(db, room, item, tree, author, message):
         workspace=str(item["id"]),
         revision=number,
         digest=digest(tree),
+        parent=item["head"],
+        base=merged or item["base"],
+        **({"merged": merged} if merged else {}),
         **changed_files(item["tree"], tree),
     )
     return {"revision": number, "digest": digest(tree)}
@@ -439,12 +459,84 @@ def bring_in(db, room, item, author):
     tree, merged, marked, undecided = combine(
         db, room, item["base_tree"], item["tree"], current
     )
-    result = revise(db, room, item, tree, author, "Bring in the current version")
+    result = revise(
+        db,
+        room,
+        item,
+        tree,
+        author,
+        "Bring in the current version",
+        merged=item["project_version"],
+    )
     db.execute(
         "update workspaces set base=%s where room=%s and id=%s",
         (item["project_version"], room, item["id"]),
     )
-    return {**result, "merged": merged, "conflicts": marked, "kept": undecided}
+    result |= {"merged": merged, "conflicts": marked, "kept": undecided}
+    if marked:
+        return result
+    adopt(db, room, item, result)
+    return {**result, **test_merge(db, room, item["id"])}
+
+
+def test_merge(db, room, wid):
+    """Lines that fit together can still be wrong together, so the tests run at once."""
+    item = workspace(db, room, wid)
+    if verified(db, room, item):
+        return {"check": "passed"}
+    try:
+        with db.transaction():
+            return {"check": str(queue_check(db, room, item, item["actor"]))}
+    except HTTPException as error:
+        return {"check": None, "not_tested": str(error.detail)}
+
+
+def adopt(db, room, item, merge):
+    """A result that waits for a decision is now the merged code, not what it was before.
+
+    Reviews and tests name exact code, so those of the earlier revision stop counting."""
+    import agent_runs
+    import teamwork
+
+    row = db.execute(
+        """select id from agent_runs where room=%s and task=%s and agent=%s and state='verifying'
+        and checkpoint->'submission'->'workspace'->>'id'=%s""",
+        (room, item["task"], item["agent"], str(item["id"])),
+    ).fetchone()
+    if not row:
+        return
+    run = agent_runs.load(db, room, row[0])
+    before = run["checkpoint"]["submission"]["workspace"]["revision"]
+    run["checkpoint"]["submission"]["workspace"]["revision"] = merge["revision"]
+    agent_runs.note(
+        db,
+        room,
+        run,
+        {
+            "kind": "result_merged",
+            "text": f"Revision {before} became {merge['revision']} with project version "
+            f"{item['project_version']}. It needs new tests and reviews.",
+        },
+    )
+    teamwork.request_required(db, room, run)
+
+
+def delivered(db, room, run):
+    """Refuse to accept a result while its code has moved on."""
+    named = run["checkpoint"]["submission"].get("workspace")
+    row = (
+        named
+        and db.execute(
+            "select head from workspaces where room=%s and id=%s and state='open'",
+            (room, named["id"]),
+        ).fetchone()
+    )
+    if row and row[0] != named["revision"]:
+        raise HTTPException(
+            409,
+            f"The code is at revision {row[0]}, and this result is about revision "
+            f"{named['revision']}. Ask the agent to submit again.",
+        )
 
 
 def queue_check(db, room, item, actor, execution=None):
@@ -927,6 +1019,8 @@ class Review(BaseModel):
     action: Literal["approve", "reject", "request_changes", "rebase", "merge"]
     digest: str = Field(min_length=64, max_length=64)
     note: str = Field(default="", max_length=2000)
+    merge_read: bool = False
+    without_reviews: bool = False
 
 
 def project_tree(db, room, project, version):
@@ -948,11 +1042,77 @@ def verified(db, room, item):
     return row and row[0]
 
 
+def named(db, room, author):
+    """Agents have ids in the records. People see names."""
+    row = (
+        db.execute(
+            "select name from agents where room=%s and id::text=%s", (room, author[6:])
+        ).fetchone()
+        if author.startswith("agent:")
+        else None
+    )
+    return row[0] if row else author
+
+
+def last_merge(db, room, wid):
+    """The latest project version that was brought into this workspace."""
+    return db.execute(
+        "select max(merged) from workspace_revisions where room=%s and workspace=%s",
+        (room, wid),
+    ).fetchone()[0]
+
+
+def support(db, room, item):
+    """The reviews of exactly this revision, how many support it and how many it needs."""
+    import agent_runs
+    import teamwork
+
+    task = agent_runs.task(db, room, item["task"])
+    needed = task.get("reviews") or 0
+    row = db.execute(
+        """select id from agent_runs where room=%s and task=%s and agent=%s
+        and checkpoint->'submission'->'workspace'->>'id'=%s
+        and checkpoint->'submission'->'workspace'->>'revision'=%s
+        order by created desc limit 1""",
+        (room, item["task"], item["agent"], str(item["id"]), str(item["head"])),
+    ).fetchone()
+    found = teamwork.reviews(db, room, row[0]) if row else []
+    other = bool((task.get("contract") or {}).get("other_model"))
+    return found, len(teamwork.supporters(found, other)), needed
+
+
+def reviewed(db, room, item, actor, body):
+    """The reviews that the task needs also count for its code."""
+    found, supporting, needed = support(db, room, item)
+    if supporting < needed:
+        if not body.without_reviews:
+            raise HTTPException(
+                409,
+                f"This task needs {needed} independent reviews of exactly this revision. "
+                f"It has {supporting}.",
+            )
+        if not body.note.strip():
+            raise HTTPException(422, "Say why you approve it without the reviews.")
+        planning.event(
+            db,
+            room,
+            item["task"],
+            actor,
+            "agent.review.waived",
+            workspace=str(item["id"]),
+            reason=body.note,
+            needed=needed,
+            support=supporting,
+        )
+    return [str(entry["id"]) for entry in found if entry["exact"] and entry["verdict"]]
+
+
 def review(db, room, wid, actor, body):
     item = workspace(db, room, wid)
     if item["state"] != "open" or item["digest"] != body.digest:
         raise HTTPException(409, "The workspace changed. Review its current revision.")
     result: dict = {}
+    sealed: dict = {}
     if body.action == "rebase":
         current = project_tree(db, room, item["project"], item["project_version"])
         _, _, marked, undecided = combine(
@@ -981,10 +1141,37 @@ def review(db, room, wid, actor, body):
         check = verified(db, room, item)
         if not check:
             raise HTTPException(409, "This exact revision needs a passed check.")
+        merged = last_merge(db, room, wid)
+        if merged and not body.merge_read:
+            raise HTTPException(
+                409,
+                "This code was merged with a newer project version. Read the merged result "
+                "and confirm that you did.",
+            )
+        reviews = reviewed(db, room, item, actor, body)
         version = item["project_version"] + 1
+        receipt = {
+            "project": str(item["project"]),
+            "version": version,
+            "parent": item["project_version"],
+            "workspace": str(wid),
+            "revision": item["head"],
+            "digest": item["digest"],
+            "merged": merged,
+            "task": item["task"],
+            "contributor": f"agent:{item['agent']}",
+            "files": {
+                path: [item["base_tree"].get(path), item["tree"].get(path)]
+                for path in sorted({*item["base_tree"], *item["tree"]})
+                if item["base_tree"].get(path) != item["tree"].get(path)
+            },
+            "check": str(check),
+            "reviews": reviews,
+            "approved_by": actor,
+        }
         db.execute(
-            """insert into project_versions(room,project,version,tree,digest,actor,workspace,note)
-            values(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            """insert into project_versions(room,project,version,tree,digest,actor,workspace,note,receipt)
+            values(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 room,
                 item["project"],
@@ -994,13 +1181,22 @@ def review(db, room, wid, actor, body):
                 actor,
                 wid,
                 body.note,
+                Jsonb(receipt),
             ),
         )
         db.execute(
             "update projects set version=%s where room=%s and id=%s",
             (version, room, item["project"]),
         )
-        result = {"version": version, "check": check}
+        result = {"version": version, "check": check, "receipt": receipt}
+        sealed = {
+            "version": version,
+            "revision": item["head"],
+            "check": str(check),
+            "receipt": hashlib.sha256(
+                json.dumps(receipt, sort_keys=True).encode()
+            ).hexdigest(),
+        }
     elif not body.note.strip():
         raise HTTPException(422, "Explain the decision in the note.")
     state = {"approve": "approved", "reject": "rejected"}.get(body.action, "open")
@@ -1016,6 +1212,7 @@ def review(db, room, wid, actor, body):
         "workspace." + body.action,
         workspace=str(wid),
         digest=body.digest,
+        **sealed,
     )
     return {"state": state, **result}
 
@@ -1041,9 +1238,9 @@ def assign(db, room, actor, pid, body):
         (room, wid, pid, row[0], body.task, body.agent, actor, body.profile),
     )
     db.execute(
-        """insert into workspace_revisions(room,workspace,number,tree,digest,author,message)
-        values(%s,%s,0,%s,%s,%s,'Base')""",
-        (room, wid, Jsonb(tree), digest(tree), actor),
+        """insert into workspace_revisions(room,workspace,number,tree,digest,author,message,base)
+        values(%s,%s,0,%s,%s,%s,'Base',%s)""",
+        (room, wid, Jsonb(tree), digest(tree), actor, row[0]),
     )
     planning.event(db, room, body.task, actor, "workspace.opened", workspace=str(wid))
     return {"id": wid, "base": row[0], "digest": digest(tree)}
@@ -1192,6 +1389,7 @@ def routes(access):
             item = workspace(db, room, wid)
             current = project_tree(db, room, item["project"], item["project_version"])
             check = verified(db, room, item)
+            _, supporting, needed = support(db, room, item)
             result = {
                 key: value
                 for key, value in item.items()
@@ -1204,13 +1402,28 @@ def routes(access):
                 "unresolved": unresolved(db, room, item),
                 "others": others(db, room, item),
                 "verified_by": check,
+                "merge": last_merge(db, room, wid),
+                "reviews": {"support": supporting, "needed": needed},
                 "changes": changes(db, room, item["base_tree"], item["tree"]),
                 "history": [
                     dict(
-                        zip(("revision", "digest", "author", "message", "created"), row)
+                        zip(
+                            (
+                                "revision",
+                                "digest",
+                                "author",
+                                "message",
+                                "created",
+                                "parent",
+                                "base",
+                                "merged",
+                            ),
+                            row,
+                        )
                     )
                     for row in db.execute(
-                        """select number,digest,author,message,created from workspace_revisions
+                        """select number,digest,author,message,created,parent,base,merged
+                        from workspace_revisions
                         where room=%s and workspace=%s order by number""",
                         (room, wid),
                     )
@@ -1236,6 +1449,57 @@ def routes(access):
                         (room, wid),
                     )
                 ],
+            }
+
+    @router.get("/workspaces/{wid}/revisions/{number}")
+    def contribution(wid: str, number: str, authorization: str = Header()):
+        """One contribution: who made it, on what, and every file with its hashes."""
+        with access(authorization, "read") as (db, room, actor):
+            protected(db, room)
+            people_only(db, room, actor)
+            if not number.isdecimal() or len(number) > 6:
+                raise HTTPException(404, "Revision unavailable.")
+            try:
+                item = workspace(db, room, UUID(wid))
+            except ValueError:
+                raise HTTPException(404, "Workspace unavailable.") from None
+            rows = {
+                row[0]: row[1:]
+                for row in db.execute(
+                    """select number,tree,digest,author,message,created,parent,base,merged
+                    from workspace_revisions where room=%s and workspace=%s and
+                    number in (%s,(select parent from workspace_revisions
+                      where room=%s and workspace=%s and number=%s))""",
+                    (room, item["id"], int(number)) * 2,
+                )
+            }
+            if int(number) not in rows:
+                raise HTTPException(404, "Revision unavailable.")
+            tree, sha, author, message, created, parent, base, merged = rows[
+                int(number)
+            ]
+            # An accepted mission keeps only the first and the last revision.
+            before = rows[parent][0] if parent in rows else None
+            return {
+                "workspace": item["id"],
+                "project": item["project"],
+                "task": item["task"],
+                "revision": int(number),
+                "parent": parent,
+                "base": base,
+                "merged": merged,
+                "contributor": author,
+                "name": named(db, room, author),
+                "message": message,
+                "created": created,
+                "digest": sha,
+                "files": None
+                if before is None and parent is not None
+                else {
+                    path: [(before or {}).get(path), tree.get(path)]
+                    for path in sorted({*(before or {}), *tree})
+                    if (before or {}).get(path) != tree.get(path)
+                },
             }
 
     @router.post("/workspaces/{wid}/checks", status_code=202)
