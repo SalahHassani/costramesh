@@ -124,7 +124,7 @@ The disk limit is checked every 10 seconds, so a fast tool can pass it for a mom
 
 Give each agent its own key and folder. Native agents, Claude Code and Codex can then work on one mission at the same time. A problem in one worker does not affect the others.
 
-- **Assignment.** `POST /runtime/team` gives tasks to the agents you name. It matches capabilities, languages and technologies, prefers connected agents, and then the least busy one for its capacity. A task can name the `runtimes` it accepts, such as `codex` or `native`. `GET /runtime/tasks/{key}/candidates` shows the order.
+- **Assignment.** `POST /runtime/team` gives tasks to the agents you name. It matches capabilities, languages and technologies, prefers connected agents, then the one with the best [measured record](scheduling.md), and without enough history the least busy one for its capacity. A task can name the `runtimes` it accepts, such as `codex` or `native`. `GET /runtime/tasks/{key}/candidates` shows the order.
 - **Order.** Independent tasks run at the same time. A task waits until a person has accepted everything it depends on.
 - **Shared work.** An agent receives the results, files and code of the tasks it depends on. A local worker puts them in `mission-inputs`. A native agent can read and test that code with its granted code tools, but not change it.
 - **Delegation and review.** An external agent with `task.delegate` can split its work, and one with `agent.message` can ask teammates to check its result. Any agent with `task.review` can be the reviewer, whatever it runs on. The same limits and approvals apply as for native agents.

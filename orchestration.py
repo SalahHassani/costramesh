@@ -13,6 +13,7 @@ import capabilities
 import coordination
 import generation
 import planning
+import scheduling
 import teamwork
 import tool_catalog
 from coding import protected
@@ -52,6 +53,7 @@ class TeamRequest(BaseModel):
     allow_provider: bool = False
     publish_findings: bool = False
     max_steps: int = Field(default=6, ge=2, le=12)
+    goal: scheduling.Goal = "balanced"
     external: agent_runs.External = Field(default_factory=agent_runs.External)
 
 
@@ -317,8 +319,17 @@ def publish_plan(db, room, generation_id, text):
     return str(proposal)
 
 
-def recommendations(db, room, actor, task, allowed_agents=None, allow_provider=True):
-    """Agents that may take a task: reachable first, then least busy for their capacity."""
+def recommendations(
+    db,
+    room,
+    actor,
+    task,
+    allowed_agents=None,
+    allow_provider=True,
+    goal: scheduling.Goal = "balanced",
+    runs=None,
+):
+    """Agents that may take a task: reachable first, then by what earlier runs measured."""
     mission = planning.mission(db, room)
     options = [
         item
@@ -332,15 +343,9 @@ def recommendations(db, room, actor, task, allowed_agents=None, allow_provider=T
         and agent_runs.match(item, task, mission)
         and not capabilities.unmet(db, room, item["agent"], task.get("requires"))
     ]
-    return sorted(
-        options,
-        key=lambda item: (
-            not item["online"],
-            item["active_runs"] / max(item["slots"], 1),
-            -item["completed_runs"],
-            str(item["agent"]),
-        ),
-    )
+    if runs is None:
+        runs = scheduling.history(db, room)
+    return scheduling.rank(options, task, runs, goal)
 
 
 def enqueue_team(db, room, actor, body):
@@ -350,6 +355,7 @@ def enqueue_team(db, room, actor, body):
             409, "Choose a hybrid or automatic mission before assigning a team."
         )
     result = []
+    runs = scheduling.history(db, room)
     for task_key in dict.fromkeys(body.tasks):
         nonce = f"team:{body.key}:{task_key}"
         prior = db.execute(
@@ -361,7 +367,14 @@ def enqueue_team(db, room, actor, body):
             continue
         item = agent_runs.task(db, room, task_key)
         candidates = recommendations(
-            db, room, actor, item, set(body.agents), body.allow_provider
+            db,
+            room,
+            actor,
+            item,
+            set(body.agents),
+            body.allow_provider,
+            body.goal,
+            runs,
         )
         if not candidates or item["status"] != "waiting":
             raise HTTPException(
@@ -373,11 +386,25 @@ def enqueue_team(db, room, actor, body):
             planning.save_task(db, room, actor, planning.Task.model_validate(payload))
         request = agent_runs.Start.model_validate(
             {
-                **body.model_dump(exclude={"tasks", "agents"}),
+                **body.model_dump(exclude={"tasks", "agents", "goal"}),
                 "key": nonce,
                 "task": task_key,
                 **({"tools": []} if candidate["provider"] == "external" else {}),
             }
+        )
+        planning.event(
+            db,
+            room,
+            task_key,
+            actor,
+            "task.scheduled",
+            agent=str(candidate["agent"]),
+            goal=body.goal,
+            reason=candidate["reason"],
+            considered=[
+                {"agent": str(item["agent"]), "score": item["score"]}
+                for item in candidates
+            ],
         )
         team = sorted(str(agent) for agent in body.agents)
         result.append(agent_runs.create(db, room, actor, request, team=team))
@@ -558,10 +585,25 @@ def routes(access):
             return state
 
     @router.get("/tasks/{task}/candidates")
-    def candidates(task: planning.TaskKey, authorization: str = Header()):
+    def candidates(
+        task: planning.TaskKey,
+        authorization: str = Header(),
+        goal: scheduling.Goal = "balanced",
+    ):
         with access(authorization, "mission.observe") as (db, room, actor):
             protected(db, room)
-            return recommendations(db, room, actor, agent_runs.task(db, room, task))
+            return recommendations(
+                db, room, actor, agent_runs.task(db, room, task), goal=goal
+            )
+
+    @router.get("/records")
+    def records(authorization: str = Header()):
+        with access(authorization, "mission.observe") as (db, room, _):
+            protected(db, room)
+            return {
+                agent: scheduling.record(runs)
+                for agent, runs in scheduling.history(db, room).items()
+            }
 
     @router.get("/capabilities")
     def capabilities(authorization: str = Header()):

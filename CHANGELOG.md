@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M57 · Choosing agents from history (preview)
+
+- **Start a team** gives each task to the agent with the best measured record for similar tasks. You choose what matters most: a balance, accepted results, speed or low cost. [How agents are chosen](docs/scheduling.md)
+- Only results that somebody accepted count as good. With fewer than five finished runs, history changes nothing.
+- **Who fits a task best** shows the order with its reasons, and the mission timeline keeps the reason of every choice.
+
 ### M56 · Agent memory (preview)
 
 - Agents can keep what they learned between tasks: facts, ways to work, preferences, notes for one task, and memories for the whole team. The server adds how each run ended. Two new permissions, off by default. [Agent memory](docs/memory.md)

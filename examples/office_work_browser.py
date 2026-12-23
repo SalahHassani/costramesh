@@ -55,6 +55,7 @@ def main():
         nav.get_by_role("button", name="Agents", exact=True).click()
         office.get_by_role("button", name="Open Coder").click()
         office.get_by_text("What it can do").click()
+        expect(office.get_by_text("No finished runs in the last 90 days.")).to_be_visible()
         skill = office.locator("details article", has_text="Work on tasks")
         expect(skill).to_contain_text("Not verified")
         skill.get_by_text("Record a check").click()

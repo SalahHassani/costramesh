@@ -289,9 +289,11 @@
  const proof={verified:'Verified',failed:'Does not work',expired:'Proof expired',unverified:'Not verified'}
  // Loaded when opened. A claim, a permission and a proof are different things, so each has its own word.
  function contract(aid){
-  const node=typed('details','','officeCard'),body=list(),path='/agents/'+aid+'/capabilities'
-  node.append(typed('summary','What it can do'),body)
+  const node=typed('details','','officeCard'),body=list(),path='/agents/'+aid+'/capabilities',past=typed('p','','officeMuted')
+  node.append(typed('summary','What it can do'),past,body)
   async function load(){
+   const seen=(await request('/runtime/records'))[aid]
+   past.textContent=seen?number(seen.accepted)+' of '+number(seen.runs)+' finished runs were accepted in the last 90 days.'+(seen.enough?'':' That is too few to judge it.'):'No finished runs in the last 90 days.'
    const found=(await request(path)).capabilities.filter(item=>item.declared||item.runtime||item.verified.state!=='unverified')
    write(body,found,item=>{
     const entry=card(item.title,item.verified.state),line=[item.available?'available now':item.granted?'not available now':'not allowed here']
@@ -864,14 +866,26 @@
    const jobBoxes=tasks.filter(item=>item.status==='waiting').slice(0,12).map(item=>[item.key,field(jobs,item.title,{type:'checkbox',value:true})])
    const staffBoxes=members.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.execute')).slice(0,12)
     .map(agent=>[agent.id,field(staff,agent.name+' · '+runtimeName(agent.runtime),{type:'checkbox',value:true})])
-   crew.append(typed('p','CostraMesh gives each task to the best available agent, keeps the task order and replaces a worker that is lost. The mission must be hybrid or automatic.','officeMuted'),jobs,staff)
+   crew.append(typed('p','CostraMesh gives each task to the best available agent. Once an agent has enough finished runs, their results count too. It keeps the task order and replaces a worker that is lost. The mission must be hybrid or automatic.','officeMuted'),jobs,staff)
    const crewConsent=field(crew,'Allow the model services of these agents',{type:'checkbox'})
    const crewCommands=field(crew,'Let external agents run commands. Each worker must allow this too.',{type:'checkbox'})
    const crewIsolated=field(crew,'Only use workers that run external agents in a container',{type:'checkbox'})
+   const goal=field(crew,'What matters most',{type:'select',options:[['balanced','A balance'],['quality','Accepted results'],['fast','Speed'],['economy','Low cost']]})
+   const compare=typed('details'),about=field(compare,'Task to compare',{type:'select',options:tasks.filter(item=>item.status==='waiting').map(item=>[item.key,item.title])}),ranked=typed('ol')
+   compare.prepend(typed('summary','Who fits a task best'))
+   async function rank(){
+    if(!compare.open||!about.value)return
+    const found=await request('/runtime/tasks/'+encodeURIComponent(about.value)+'/candidates?goal='+goal.value)
+    ranked.replaceChildren(...found.map(item=>typed('li',item.name+' · '+(item.online?'':'not connected · ')+number(item.active_runs)+' of '+number(item.slots)+' places taken · '+item.reason)))
+    if(!found.length)ranked.append(typed('li','No agent may take this task.'))
+   }
+   compare.addEventListener('toggle',()=>rank().catch(reportOffice))
+   about.onchange=goal.onchange=()=>rank().catch(reportOffice)
+   compare.append(ranked);crew.append(compare)
    crew.append(action('Start team',async()=>{
     const chosen=boxes=>boxes.filter(([,box])=>box.checked).map(([id])=>id)
     if(!chosen(jobBoxes).length||!chosen(staffBoxes).length)throw Error('Choose at least one task and one agent.')
-    await request('/runtime/team','POST',{key:crypto.randomUUID().slice(0,32),tasks:chosen(jobBoxes),agents:chosen(staffBoxes),
+    await request('/runtime/team','POST',{key:crypto.randomUUID().slice(0,32),tasks:chosen(jobBoxes),agents:chosen(staffBoxes),goal:goal.value,
      allow_provider:crewConsent.checked,external:{access:'write',commands:crewCommands.checked,isolated:crewIsolated.checked}})
     await navigate('Execution')
    },true))
