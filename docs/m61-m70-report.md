@@ -204,3 +204,17 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | The pages were looked at in Chromium only. Nobody has checked them with a screen reader. The lists show at most 100 to 200 entries |
 | Docs | [The virtual office](office.md) |
 | Remaining | Use by people who did not build it |
+
+## Final check
+
+On 23 December 2026, with the commit of M70, on one Linux computer:
+
+- The full suite: 551 passed, 7 skipped, none failed. Six skipped ones need Docker and passed on their own. The seventh calls a real model.
+- Types, lint and the TypeScript client.
+- Upgrade from a database of an early version, federation, wakeups, load limits, event load, and all validation missions with scripted agents.
+- The production setup with TLS, its loss, and the restore into an empty installation.
+- Every example and all 14 browser checks against the Docker Compose setup with a separate worker.
+
+The image for the Docker checks had the same code and libraries, but another base image, because the test computer could not reach the usual one. The build of the published `Dockerfile` is checked by the workflow on GitHub.
+
+Not done, and not claimed: runs with real models, a second physical computer, a public address, hours of load, a screen reader, and a review by somebody else. The steps are in [real runs](real-runs.md).
