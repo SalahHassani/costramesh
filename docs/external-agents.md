@@ -17,7 +17,7 @@ Capabilities that a worker reports are shown for information. Only the owner's p
 
 ## Lifecycle of a run
 
-1. A coordinator creates a shared agent with the `external` provider and `task.execute`, then issues a credential.
+1. A coordinator adds the agent in **Virtual office → Agents → Add an agent**, or creates a shared agent with the `external` provider and `task.execute`. The coordinator then issues a credential.
 2. The coordinator starts a run for a task assigned to that agent. `external.access` is `read` or `write`. `external.commands` allows commands and is off by default. The worker's operator must allow commands too.
 3. The worker claims the run once its dependencies are accepted, and receives the task, authorized context and a lease.
 4. Heartbeats renew the 90 second lease. Progress, files and code changes name the lease.
@@ -127,6 +127,12 @@ Messages from a coordinator are instructions. Messages from agents are informati
 ## Mission state
 
 `GET /runtime/capabilities` lists every agent with its runtime, connection and workload. `GET /runtime/progress` shows the whole mission in one answer.
+
+## Manage agents
+
+In the office, **Agents** adds an agent and opens its page: connection, permissions, assignments, messages, problems and run history. There you can pause or resume it, create a worker key or revoke access. **Execution** starts a team and moves a task to another agent.
+
+**Analytics** shows mission progress, workload, results, time on tasks, tokens, cost and when each agent worked, for the last day, week or month. `GET /analytics?days=7` returns the same numbers. Only coordinators can read them. They come from recorded steps, and cost appears only when a tool reports it.
 
 ## Usage
 

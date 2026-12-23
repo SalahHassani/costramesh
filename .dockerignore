@@ -31,6 +31,7 @@
 !generation.py
 !context_builder.py
 !usage.py
+!analytics.py
 !worker_runtime.py
 !worker_service.py
 !worker_status.py
@@ -44,6 +45,7 @@
 !mission_workspace.js
 !office.css
 !office.js
+!charts.js
 !grants.py
 !signing.py
 !vault.py

@@ -120,7 +120,9 @@ def registry(db, room, owner=None):
                 "name": row[1],
                 "owner": row[2],
                 "provider": config["provider"],
-                "runtime": (row[8] or "external") if outside else "native",
+                "runtime": (row[8] or config.get("tool") or "external")
+                if outside
+                else "native",
                 "capabilities": config["capabilities"],
                 "languages": config["languages"],
                 "permissions": config["permissions"],

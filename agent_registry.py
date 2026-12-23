@@ -49,6 +49,7 @@ class Profile(BaseModel):
     name: Name
     description: str = Field(default="", max_length=500)
     provider: Provider = "deterministic"
+    tool: Literal["", "claude-code", "codex"] = ""
     model: str = Field(default="", max_length=100)
     alternative_models: list[Tag] = Field(default_factory=list, max_length=8)
     model_languages: dict[Tag, list[languages.Tag]] = Field(
@@ -203,7 +204,7 @@ def profile_rows(db, room, actor, agent=None):
             "description": config["description"],
             "capabilities": config["capabilities"],
             "languages": config["languages"],
-            "runtime": (runtime or "external")
+            "runtime": (runtime or config.get("tool") or "external")
             if config["provider"] == "external"
             else "native",
             "paused": paused,

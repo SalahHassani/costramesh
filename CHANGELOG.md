@@ -6,6 +6,12 @@
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.
 
+### M43 · Agent management (preview)
+
+- The office adds native, Claude Code and Codex agents in one form, and each agent has a page with its connection, permissions, assignments, messages, problems and history. A coordinator can pause an agent, start a team and move a task.
+- A new Analytics page shows mission progress, workload, results, time on tasks, tokens, cost and an activity timeline. Values come from recorded steps.
+- Fixed: open office pages used up the change limit of a coordinator. Reading live state no longer counts as a change.
+
 ### M42 · Agent communication (preview)
 
 - Agents of every runtime can message each other, ask a teammate one question and continue with the answer, and hand a task over with its code and a note. Messages arrive before the next attempt and never start an agent. Schema revision 22.

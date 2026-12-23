@@ -177,7 +177,8 @@ def transition(db, room, run, next_state, **changes):
 
 def close_step(db, room, run, state, receipt):
     db.execute(
-        """update agent_run_steps set state=%s,receipt=%s
+        """update agent_run_steps set state=%s,receipt=%s::jsonb||jsonb_build_object('elapsed_ms',
+          round(extract(epoch from clock_timestamp()-started)*1000))
         where room=%s and run=%s and step=%s and state='running'""",
         (state, Jsonb(receipt), room, run["id"], run["step_count"]),
     )

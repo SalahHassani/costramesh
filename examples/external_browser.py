@@ -16,15 +16,25 @@ SETUP = """async () => {
     method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(data)
   })).json()
   await save('/plan/mission', {revision: 0, objective: 'Prepare the notes'})
-  const agent = await save('/agents', {
-    name: 'Local Claude', shared: true, provider: 'external',
-    permissions: ['task.execute', 'agent.message']
-  }, 'POST')
-  await save('/plan/tasks', {
-    key: 'notes', title: 'Write notes', assignee: agent.id,
-    instructions: 'WRITE the notes.', criteria: 'A file exists.'
+}"""
+TASK = """async () => {
+  const agent = (await (await api('/agents', {})).json())[0]
+  await api('/plan/tasks', {
+    method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({
+      key: 'notes', title: 'Write notes', assignee: agent.id,
+      instructions: 'WRITE the notes.', criteria: 'A file exists.'
+    })
   })
 }"""
+
+
+def look(page, name):
+    """Nothing may be wider than the phone. Optionally keep a screenshot."""
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    wide = "node => node.scrollWidth <= node.clientWidth"
+    assert page.locator("#officeContent").evaluate(wide)
+    if folder := os.getenv("MESH_SCREENSHOT"):
+        page.screenshot(path=Path(folder) / f"{name}.png")
 
 
 def main():
@@ -43,7 +53,15 @@ def main():
         office = page.locator("#virtualOffice")
         nav = office.get_by_role("navigation", name="Office sections")
         nav.get_by_role("button", name="Agents", exact=True).click()
-        office.get_by_text("Connect a worker").click()
+        office.get_by_text("Add an agent").click()
+        office.get_by_label("Name", exact=True).fill("Local Claude")
+        expect(office.get_by_label("Service", exact=True)).to_be_hidden()
+        office.get_by_role("button", name="Add agent").click()
+        expect(office.get_by_text("Runs on", exact=True)).to_be_visible()
+        expect(
+            office.get_by_role("definition").get_by_text("Claude Code")
+        ).to_be_visible()
+        page.evaluate(TASK)
         with page.expect_response(re.compile("/credentials$")) as issued:
             office.get_by_role("button", name="Create worker key").click()
         token = issued.value.json()["token"]
@@ -70,9 +88,32 @@ def main():
         expect(office.locator("article", has_text="Completed")).to_be_visible()
         nav.get_by_role("button", name="Agents", exact=True).click()
         expect(office.get_by_text("claude-code · 9.9.9")).to_have_count(1)
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        if shot := os.getenv("MESH_SCREENSHOT"):
-            page.screenshot(path=shot)
+        office.get_by_role("button", name="Open Local Claude").click()
+        expect(
+            office.get_by_role("heading", name="Activity in 30 days")
+        ).to_be_visible()
+        look(page, "agent")
+        office.get_by_role("button", name="Pause agent").click()
+        office.get_by_role("button", name="Resume agent").click()
+        expect(office.get_by_role("button", name="Pause agent")).to_be_visible()
+        nav.get_by_role("button", name="Analytics", exact=True).click()
+        for title in (
+            "Mission progress",
+            "Workload",
+            "Results",
+            "Time on tasks",
+            "Tokens",
+            "Cost",
+            "Agent activity",
+        ):
+            expect(
+                office.get_by_role("heading", name=title, exact=True)
+            ).to_be_visible()
+        expect(office.get_by_text("1 of 1 tasks completed")).to_be_visible()
+        office.locator(".chartLane i").first.hover()
+        expect(office.locator(".chartTip")).to_contain_text("notes")
+        look(page, "analytics")
+        nav.get_by_role("button", name="Agents", exact=True).click()
         office.get_by_role("button", name="Revoke access").click()
         expect(office.get_by_role("button", name="Revoke access")).to_have_count(0)
         assert not errors, errors

@@ -12,7 +12,7 @@ This page is updated with every milestone commit. It separates what automated te
 | M40 · Codex | Done | The same worker and gateway with a scripted Codex: files, revision in the same session, usage limit, sandbox mode, both tools running at once with separate failures |
 | M41 · Mixed teams | Done | Scripted native, Claude Code and Codex agents in one mission: order, parallel work, assignment by capability, runtime and workload, delegation and reviews across tools, replacement of a failed or disconnected worker, moving work, reading earlier code. Full suite: 150 passed, 1 skipped |
 | M42 · Agent communication | Done | Scripted agents: Claude Code shares research with Codex, Codex asks a question and continues with the answer, a native agent reviews, and the history is complete after reconnection. Refused messages, unanswered questions, handoffs, and messages that never start work. Full suite: 157 passed, 1 skipped |
-| M43 · Management screens | Not started | |
+| M43 · Management screens | Done | Browser checks on a phone screen: add an agent, connect it, run a task, open its page, pause and resume, all graphs and tooltips, revoke. Graphs also checked by eye with sample data on phone and desktop sizes. Report values tested for native and external agents. Full suite: 160 passed, 1 skipped |
 | M44 · Reliability and security | Not started | |
 
 ## Real agent runs

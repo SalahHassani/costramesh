@@ -27,6 +27,7 @@ import access_control as acl
 import agent_messages
 import agent_registry
 import agent_runs
+import analytics
 import artifact_checks
 import circles
 import coding
@@ -298,6 +299,11 @@ sessions: dict[str, Join] = {}
 
 @contextmanager
 def access(authorization, action):
+    # Coordinators watch live pages. Those reads need the same power as a change, but they
+    # are not changes, so they do not use the change limit or fill the audit trail.
+    watching = action == "mission.observe"
+    if watching:
+        action = "mission.manage"
     j = sessions.get(authorization)
     if not j or not auth.accept(j):
         raise HTTPException(401)
@@ -323,7 +329,9 @@ def access(authorization, action):
             else "A human session is required.",
         )
     transaction = (
-        store.read_transaction if action in ("read", "task.read") else store.connect
+        store.read_transaction
+        if watching or action in ("read", "task.read")
+        else store.connect
     )
     with transaction() as db:
         row = db.execute(
@@ -337,7 +345,7 @@ def access(authorization, action):
             raise HTTPException(401)
         if not policy.check(row[1:], action, row[0]):
             raise HTTPException(403)
-        if action not in (
+        if not watching and action not in (
             "resource.read",
             "resource.list",
             "workspace.read",
@@ -356,7 +364,7 @@ def access(authorization, action):
             if reason:
                 raise HTTPException(429, reason)
         yield db, row[0], j.name
-        if action not in (
+        if not watching and action not in (
             "resource.list",
             "workspace.read",
             "read",
@@ -396,6 +404,7 @@ app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(generation.routes(access))
 app.include_router(usage.routes(access))
+app.include_router(analytics.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
@@ -405,6 +414,11 @@ app.include_router(coding.routes(access))
 @app.get("/office.js")
 def office_script():
     return FileResponse("office.js", media_type="text/javascript")
+
+
+@app.get("/charts.js")
+def chart_script():
+    return FileResponse("charts.js", media_type="text/javascript")
 
 
 @app.get("/office.css")

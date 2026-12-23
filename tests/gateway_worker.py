@@ -80,7 +80,9 @@ class Worker:
     def on(self, job, action, method="POST", **values):
         return self.send(method, f"runs/{job['run']}/{action}", job["lease"], **values)
 
-    def finish(self, job, outcome="submit", summary="Done", key=None, **report):
+    def finish(
+        self, job, outcome="submit", summary="Done", key=None, extra=None, **report
+    ):
         return self.on(
             job,
             "finish",
@@ -92,6 +94,7 @@ class Worker:
                     "input_tokens": 1200,
                     "output_tokens": 80,
                 },
+                **(extra or {}),
             },
         )
 

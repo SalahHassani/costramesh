@@ -46,7 +46,7 @@ def main():
         expect(
             office.get_by_role("heading", name="Review a Python sample")
         ).to_be_visible()
-        expect(nav.get_by_role("button")).to_have_count(12)
+        expect(nav.get_by_role("button")).to_have_count(13)
         nav.get_by_role("button", name="Mission", exact=True).click()
         expect(office.get_by_text("Depends on prepare", exact=True)).to_be_visible()
         office.get_by_role("button", name="Run assigned agent").click()

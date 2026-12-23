@@ -78,7 +78,7 @@ def routes(access):
 
     @router.get("")
     def summary(authorization: str = Header()):
-        with access(authorization, "mission.manage") as (db, room, _):
+        with access(authorization, "mission.observe") as (db, room, _):
             protected(db, room)
             return report(db, room)
 

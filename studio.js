@@ -128,7 +128,7 @@
      max_output_tokens:output.valueAsNumber,
      runtime_tools:toolRows.filter(tool=>tool.allowed.checked).map(tool=>tool.id),
      review_tools:toolRows.filter(tool=>tool.review.checked).map(tool=>tool.id),
-     ...(profile?{revision:profile.revision,model_languages:profile.model_languages||{},
+     ...(profile?{revision:profile.revision,tool:profile.tool||'',model_languages:profile.model_languages||{},
       model_specs:Object.fromEntries(Object.entries(profile.model_specs||{}).filter(([id])=>[model.value,...split(alternatives.value)].includes(id)))}:{})
     })
     await refresh()

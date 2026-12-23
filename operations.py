@@ -79,7 +79,7 @@ def routes(access):
 
     @router.get("/state")
     def state(authorization: str = Header()):
-        with access(authorization, "mission.manage") as (db, room, _):
+        with access(authorization, "mission.observe") as (db, room, _):
             protected(db, room)
             row = db.execute(
                 """select halted,accepted_revision=revision,accepted_by from primary_missions

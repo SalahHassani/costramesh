@@ -1,6 +1,6 @@
 (()=>{
  const modal=$('virtualOffice'), rail=$('officeRail'), panel=$('officePanel'), error=$('officeError')
- const pages=['Overview','Mission','Agents','Conversations','Knowledge','Files','Tools','Projects','Execution','Activity','Usage','Settings']
+ const pages=['Overview','Mission','Agents','Conversations','Knowledge','Files','Tools','Projects','Execution','Activity','Analytics','Usage','Settings']
  const labels={ready:'Queued',running:'Running',waiting_for_tool:'Awaiting tool',waiting_for_human:'Awaiting answer',verifying:'Ready for review',indeterminate:'Needs reconciliation'}
  let tab='Overview', turn=0, refresh=null, debounce, sequence=0
  const drafts=new Map()
@@ -153,9 +153,13 @@
    result.textContent='The planner is still working. Check mission activity for its result.'
   },true),result)
  }
- async function agents(view){
+ const permissionNames={'task.execute':'Work on tasks','agent.message':'Message, question and hand over to teammates','task.delegate':'Split its work into subtasks',
+  'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations'}
+ const finished=['completed','failed','cancelled']
+ async function agents(view,selection){
+  if(typeof selection==='string')return agentDetail(view,selection)
   const grid=list()
-  if(!$('openStudio').hidden)panel.append(action('Configure agents',()=>openLegacy('openStudio','studioNav','Agents')))
+  if(manageMission)panel.append(registration())
   panel.append(grid)
   let previous=''
   await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs'),manageMission?request('/gateway'):[]]),([profiles,roles,runs,links])=>{
@@ -164,17 +168,119 @@
    if(revision===previous)return
    previous=revision
    write(grid,profiles,profile=>{
-    const node=card(profile.name,profile.status)
-    if(profile.description)node.append(typed('p',profile.description))
+    const node=card(profile.name,profile.paused?'paused':profile.status)
     const role=roles.find(role=>role.agent===profile.id)
-    const metadata=[role?.role,...profile.capabilities,...profile.languages].filter(Boolean)
-    if(metadata.length)node.append(typed('p',metadata.join(' · '),'officeMuted'))
-    const run=runs.find(item=>item.agent===profile.id&&!['completed','failed','cancelled'].includes(item.state))
-    if(run)node.append(action(run.task+' · '+state(run.state),()=>navigate('Execution',run.id)))
+    node.append(typed('p',[runtimeName(profile.runtime),role?.role,...profile.capabilities,...profile.languages].filter(Boolean).join(' · '),'officeMuted'))
+    if(profile.description)node.append(typed('p',profile.description))
+    for(const run of runs.filter(item=>item.agent===profile.id&&!finished.includes(item.state)).slice(0,3))node.append(action(run.task+' · '+state(run.state),()=>navigate('Execution',run.id)))
     const link=links.find(item=>item.agent===profile.id)
     if(link)node.append(connection(profile,link))
+    node.append(action('Open '+profile.name,()=>navigate('Agents',profile.id)))
     return node
    },'No visible agents.')
+  })
+ }
+ // One form for every runtime. The full profile editor stays in Team tools.
+ function registration(){
+  const form=typed('details','','officeCard')
+  form.append(typed('summary','Add an agent'))
+  const runtime=field(form,'Runs on',{type:'select',options:[['claude-code','Claude Code on your computer'],['codex','Codex on your computer'],['native','CostraMesh, with a model service']]})
+  const name=field(form,'Name'),description=field(form,'What it is for')
+  const service=typed('fieldset');service.append(typed('legend','Model service'))
+  const provider=field(service,'Service',{type:'select',options:[['anthropic','Anthropic'],['openai','OpenAI'],['ollama','Ollama'],['deterministic','None, fixed test replies']]})
+  const model=field(service,'Model'),key=field(service,'Service key',{type:'password'})
+  key.autocomplete='off'
+  const capabilities=field(form,'Capabilities, separated by commas')
+  const instructions=field(form,'Standing instructions',{type:'textarea'})
+  const rights=typed('fieldset');rights.append(typed('legend','Permissions'))
+  const boxes=Object.entries(permissionNames).map(([id,label])=>[id,field(rights,label,{type:'checkbox',value:['task.execute','agent.message','task.review'].includes(id)})])
+  const outsider=['task.plan','conversation.reply']
+  const show=()=>{
+   const native=runtime.value==='native'
+   service.hidden=!native
+   key.parentElement.hidden=!['anthropic','openai'].includes(provider.value)
+   for(const [id,box] of boxes)if(outsider.includes(id))box.parentElement.hidden=!native
+  }
+  runtime.onchange=provider.onchange=show;show()
+  form.append(service,rights,typed('p','The agent is shared with this sandbox and keeps its identity when its model or worker changes.','officeMuted'),action('Add agent',async()=>{
+   if(!name.value.trim())throw Error('Enter a name.')
+   const native=runtime.value==='native'
+   const profile=await request('/agents','POST',{name:name.value,description:description.value,shared:true,
+    provider:native?provider.value:'external',tool:native?'':runtime.value,model:native?model.value:'',instructions:instructions.value,
+    capabilities:capabilities.value.split(',').map(item=>item.trim()).filter(Boolean),
+    permissions:boxes.filter(([id,box])=>box.checked&&(native||!outsider.includes(id))).map(([id])=>id)})
+   const secret=key.value;key.value=''
+   if(native&&secret&&!key.parentElement.hidden)await api('/agents/'+profile.id+'/credential',{method:'PUT',headers:{'X-Provider-Key':secret}})
+   if(!native)expanded.add(profile.id)
+   await navigate('Agents',profile.id)
+  },true))
+  return form
+ }
+ async function agentDetail(view,aid){
+  const body=list()
+  panel.append(action('All agents',()=>navigate('Agents')),body)
+  let previous=''
+  await source(view,()=>Promise.all([request('/agents'),request('/plan/tasks'),request('/runtime/runs?limit=100'),request('/runtime/messages?newest=true&limit=100'),
+   manageMission?request('/gateway'):[],manageMission?request('/analytics?days=30'):null,manageMission?request('/runtime/capabilities'):[]]),([profiles,tasks,runs,messages,links,data,registry])=>{
+   const profile=profiles.find(item=>item.id===aid)
+   if(!profile){body.replaceChildren(empty('This agent is not available.'));return}
+   if(body.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea'))return
+   const own=runs.filter(run=>run.agent===aid),link=links.find(item=>item.agent===aid),known=registry.find(item=>item.agent===aid)
+   const said=messages.filter(item=>item.author.id===aid||item.recipients.some(target=>target.agent===aid))
+   const steps=(data?.timeline||[]).filter(item=>item.agent===aid),assigned=tasks.filter(task=>task.assignee===aid&&!['completed','cancelled'].includes(task.status))
+   const revision=JSON.stringify([profile,own,said,known?.online,link?.credentials,link?.workers.map(({heartbeat,...worker})=>worker),steps.map(({ended,...step})=>step),assigned])
+   if(revision===previous)return
+   previous=revision
+   const head=card(profile.name,profile.paused?'paused':profile.status),facts=typed('dl')
+   if(profile.description)head.append(typed('p',profile.description))
+   const spent=steps.reduce((sum,item)=>sum+(Date.parse(item.ended)-Date.parse(item.started))/1000,0)
+   const permissions=profile.permissions||known?.permissions||[]
+   for(const [label,value] of [
+    ['Runs on',runtimeName(profile.runtime)+(profile.model?' · '+profile.model:'')],['Owner',profile.owner],
+    ['Capabilities',[...profile.capabilities,...profile.languages].join(', ')],
+    ['Unfinished runs',own.filter(run=>!finished.includes(run.state)).length],
+    ['Accepted and failed runs',known?known.completed_runs+' and '+known.failed_runs:''],
+    ['Working time in 30 days',spent?officeCharts.span(spent):''],
+   ])if(value!=='')facts.append(typed('dt',label),typed('dd',value))
+   head.append(facts)
+   if(permissions.length)head.append(typed('p','Allowed: '+permissions.map(item=>(permissionNames[item]||item).toLowerCase()).join(', ')+'.','officeMuted'))
+   const controls=row()
+   if(manageMission&&profile.shared)controls.append(action(profile.paused?'Resume agent':'Pause agent',async()=>{
+    await request('/gateway/agents/'+aid+'/pause','PUT',{paused:!profile.paused});await refresh?.()
+   },profile.paused))
+   if(profile.owner===nameTag&&!$('openStudio').hidden)controls.append(action('Edit profile',()=>openLegacy('openStudio','studioNav','Agents')))
+   head.append(controls)
+   if(profile.paused)head.append(typed('p','A paused agent gets no new work. Pause a current run under its task.','officeMuted'))
+   if(link)head.append(connection(profile,link))
+   const parts=[head]
+   const problems=own.filter(run=>['failed','indeterminate'].includes(run.state)&&run.checkpoint.reason).slice(0,3)
+   if(problems.length){
+    parts.push(typed('h3','Needs attention'))
+    for(const run of problems){
+     const node=card(run.task,run.state)
+     node.append(typed('p',run.checkpoint.reason),action('Inspect run',()=>navigate('Execution',run.id)));parts.push(node)
+    }
+   }
+   if(steps.length)parts.push(chart('Activity in 30 days','',officeCharts.timeline(spans(steps),Object.values(kinds),moment)))
+   parts.push(typed('h3','Assignments'))
+   for(const task of assigned){
+    const node=card(task.title,task.status),run=own.find(item=>item.task===task.key&&!finished.includes(item.state))
+    if(run)node.append(action('Inspect run',()=>navigate('Execution',run.id)))
+    else if(manageMission&&task.status==='waiting')node.append(action('Queue this task',()=>navigate('Execution',{task:task.key})))
+    parts.push(node)
+   }
+   if(!assigned.length)parts.push(empty('No open tasks.'))
+   parts.push(typed('h3','Messages'),...said.slice(0,20).map(messageCard))
+   if(!said.length)parts.push(empty('No messages yet.'))
+   parts.push(typed('h3','Run history'))
+   for(const run of own.slice(0,20)){
+    const node=card(run.task,run.state)
+    node.append(typed('p',time(run.created)+' · '+run.step_count+' steps','officeMuted'))
+    if(run.checkpoint.submission)node.append(typed('p',run.checkpoint.submission.summary))
+    node.append(action('Open run',()=>navigate('Execution',run.id)));parts.push(node)
+   }
+   if(!own.length)parts.push(empty('No runs yet.'))
+   body.replaceChildren(...parts)
   })
  }
  const localTools={claude:'Claude Code',codex:'Codex'}
@@ -195,7 +301,7 @@
    node.append(line)
   }
   if(profile.owner!==nameTag||!profile.shared)return node
-  const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools)})
+  const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools),value:profile.runtime==='codex'?'codex':'claude'})
   const steps=typed('div','','officeCard')
   const show=()=>{
    const token=issued.get(profile.id)
@@ -249,14 +355,15 @@
    panel.append(compose)
   }
   panel.append(feed)
-  await source(view,()=>request('/runtime/messages?newest=true&limit=50'),items=>write(feed,items,message=>{
+  await source(view,()=>request('/runtime/messages?newest=true&limit=50'),items=>write(feed,items,messageCard,'Agents have not exchanged any messages yet.'))
+ }
+ function messageCard(message){
    const node=card(message.author.name,message.kind)
    node.append(typed('p',message.text))
    const names=message.recipients.map(item=>item.name+' ('+state(item.state).toLowerCase()+')')
    node.append(typed('p','To '+(names.join(', ')||'the coordinator'),'officeMuted'))
    node.append(typed('p',[message.task,message.reply_to&&'Reply to message '+message.reply_to,message.evidence.length&&message.evidence.length+' cited findings',time(message.created)].filter(Boolean).join(' · '),'officeMuted'))
    return node
-  },'Agents have not exchanged any messages yet.'))
  }
  async function tools(view){
   const approvals=list(),catalog=list(),receipts=list()
@@ -554,7 +661,8 @@
   const pending=team.delegations.find(item=>item.id===run.checkpoint.delegation&&item.state==='pending')
   const node=card(run.task,run.state),checkpoint=run.checkpoint
   const controls=row()
-  node.append(typed('p',run.step_count+' model steps · '+time(run.created),'officeMuted'))
+  const worker=team.agents?.find(agent=>agent.id===run.agent)
+  node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+' model steps',time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
   if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
   if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
   if(run.directive)node.append(typed('p','Pending control · '+run.directive,'officeMuted'))
@@ -602,6 +710,16 @@
    controls.append(action('Ask for a review',async()=>{
     await request('/runtime/reviews','POST',{run:run.id,reviewer:reviewer.value});await refresh?.()
    }))
+  }
+  const others=(team.agents||[]).filter(agent=>agent.id!==run.agent&&agent.owner===run.actor&&agent.shared&&agent.permissions?.includes('task.execute'))
+  if(others.length&&!['completed','cancelled'].includes(run.state)&&(run.state!=='running'||worker?.runtime!=='native')){
+   const move=typed('details'),target=field(move,'Agent',{type:'select',options:others.map(agent=>[agent.id,agent.name+' · '+runtimeName(agent.runtime)])})
+   move.prepend(typed('summary','Move to another agent'))
+   move.append(action('Move this task',async()=>{
+    if(!confirm('Stop this run and give the task to the selected agent? It may use its configured model service.'))return
+    await request('/runtime/runs/'+run.id+'/reassign','POST',{agent:target.value,version:run.version,allow_provider:true});await refresh?.()
+   }))
+   node.append(move)
   }
   if(run.state==='waiting_for_tool'&&checkpoint.pending_tool){
    const tool=typed('details')
@@ -665,6 +783,22 @@
     })
     await refresh()
    },true))
+   const crew=typed('details','','officeCard'),jobs=typed('fieldset'),staff=typed('fieldset')
+   crew.append(typed('summary','Start a team'))
+   jobs.append(typed('legend','Tasks'));staff.append(typed('legend','Agents'))
+   const jobBoxes=tasks.filter(item=>item.status==='waiting').slice(0,12).map(item=>[item.key,field(jobs,item.title,{type:'checkbox',value:true})])
+   const staffBoxes=members.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.execute')).slice(0,12)
+    .map(agent=>[agent.id,field(staff,agent.name+' · '+runtimeName(agent.runtime),{type:'checkbox',value:true})])
+   crew.append(typed('p','CostraMesh gives each task to the best available agent, keeps the task order and replaces a worker that is lost. The mission must be hybrid or automatic.','officeMuted'),jobs,staff)
+   const crewConsent=field(crew,'Allow the model services of these agents',{type:'checkbox'})
+   const crewCommands=field(crew,'Let external agents run commands. Each worker must allow this too.',{type:'checkbox'})
+   crew.append(action('Start team',async()=>{
+    const chosen=boxes=>boxes.filter(([,box])=>box.checked).map(([id])=>id)
+    if(!chosen(jobBoxes).length||!chosen(staffBoxes).length)throw Error('Choose at least one task and one agent.')
+    await request('/runtime/team','POST',{key:crypto.randomUUID().slice(0,32),tasks:chosen(jobBoxes),agents:chosen(staffBoxes),
+     allow_provider:crewConsent.checked,external:{access:'write',commands:crewCommands.checked}})
+    await navigate('Execution')
+   },true))
    const verify=typed('details','','officeCard')
    verify.append(typed('summary','Verify a shared artifact'))
    const checkTask=field(verify,'Task for check',{type:'select',options:tasks.map(item=>[item.key,item.title])})
@@ -676,13 +810,13 @@
     await request('/runtime/checks','POST',{key:crypto.randomUUID(),task:checkTask.value,file,version:Number(version),profile:profile.value})
     await refresh()
    },true))
-   panel.append(queue,verify)
+   panel.append(queue,crew,verify)
   }
   panel.append(typed('h3','Agent runs'),runs,typed('h3','Artifact checks'),checks)
   let previous=''
   await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health'),
    request('/runtime/delegations'),request('/runtime/reviews'),request('/agents')]),([items,artifacts,health,delegations,reviews,agents])=>{
-   const team={delegations,reviews,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
+   const team={delegations,reviews,agents,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
    worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
    if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
    const revision=JSON.stringify([items.map(item=>[item.id,item.version,item.checkpoint.progress]),artifacts.map(item=>[item.id,item.state]),
@@ -701,6 +835,51 @@
  async function activity(view){
   const events=list();panel.append(events)
   await source(view,()=>request('/plan/events?after='+Math.max(0,missionCursor-100)),items=>write(events,items.reverse(),eventCard,'No mission events yet.'))
+ }
+ const runtimeNames={native:'Native','claude-code':'Claude Code',codex:'Codex',other:'Other',external:'External'}
+ const runtimeName=value=>runtimeNames[value]||value
+ const runtimeSeries=[['native','#257de0'],['claude-code','#f47230'],['codex','#00b894'],['other','#8496a9']].map(([key,color])=>({key,color,name:runtimeNames[key]}))
+ const progressParts=[['completed','Completed','#0aac23'],['running','In progress','#257de0'],['waiting','Not started','#8496a9'],['blocked','Blocked','#f47230'],['failed','Failed','#dc3c3d']]
+ const loadSeries=[{key:'running',name:'Running',color:'#257de0'},{key:'waiting',name:'Needs a person',color:'#f47230'},{key:'queued',name:'Queued',color:'#00b894'}]
+ const kinds={completed:{name:'Finished',color:'#257de0'},running:{name:'Running',color:'#00b894'},stopped:{name:'Stopped early',color:'#dc3c3d'}}
+ const moment=value=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
+ const spans=steps=>steps.map(step=>({lane:step.name,name:step.task,kind:kinds[step.state]||(step.state==='reconciled'?kinds.completed:kinds.stopped),start:Date.parse(step.started),end:Date.parse(step.ended)})).toSorted((a,b)=>a.start-b.start)
+ function chart(title,note,draw,wide=false){
+  const node=card(title)
+  if(wide)node.classList.add('wide')
+  if(note)node.append(typed('p',note,'officeMuted'))
+  node.append(draw||empty('Nothing recorded in this period.'));return node
+ }
+ async function analytics(view){
+  if(!manageMission){panel.append(empty('A coordinator can view mission analytics.'));return}
+  const grid=typed('div','','officeCharts')
+  const range=field(panel,'Period',{type:'select',options:[[1,'Last 24 hours'],[7,'Last 7 days'],[30,'Last 30 days']],value:7})
+  panel.append(grid);let previous=''
+  range.onchange=()=>refresh?.().catch(reportOffice)
+  await source(view,()=>request('/analytics?days='+range.value),data=>{
+   // Keep the charts that somebody is reading until the numbers change.
+   const revision=JSON.stringify(data)
+   if(revision===previous||(previous&&grid.contains(document.activeElement)))return
+   previous=revision
+   const open=[...grid.querySelectorAll('details')].map(item=>item.open)
+   const counted=data.progress.total-(data.progress.cancelled||0)
+   const parts=progressParts.map(([key,name,color])=>({name,color,value:data.progress[key]||0,ink:['running','failed'].includes(key)?'#fff':'#0c1826'}))
+   const periods=data.usage.map(item=>({...item,name:data.unit==='hour'?moment(item.period):new Date(item.period).toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'})}))
+   const present=runtimeSeries.filter(item=>periods.some(period=>period[item.key]))
+   const money=value=>'$'+value.toLocaleString(undefined,{maximumFractionDigits:value<1?4:2})
+   const busy=data.workload.filter(item=>item.running||item.queued||item.waiting)
+   const charts=officeCharts
+   grid.replaceChildren(
+    chart('Mission progress',counted?(data.progress.completed||0)+' of '+counted+' tasks completed':'',counted&&charts.split(parts),true),
+    chart('Workload','Unfinished runs of each agent now',busy.length&&charts.bars(busy,loadSeries)),
+    chart('Results','Accepted and failed runs',data.outcomes.length&&charts.bars(data.outcomes,[{key:'completed',name:'Accepted',color:'#0aac23'},{key:'failed',name:'Failed',color:'#dc3c3d'}])),
+    chart('Time on tasks','Agent time for each task, all attempts together',data.durations.length&&charts.bars(data.durations.map(item=>({...item,name:item.task})),[{key:'seconds',name:'Time',color:'#257de0'}],charts.span)),
+    chart('Tokens','Input and output tokens that the runtimes reported',present.length&&charts.columns(periods,present)),
+    chart('Cost','Cost that the tools reported.'+(data.unpriced_steps?' '+number(data.unpriced_steps)+' steps reported tokens but no cost.':''),periods.some(item=>item.cost)&&charts.columns(periods,[{key:'cost',name:'Cost',color:'#257de0'}],money)),
+    chart('Agent activity','When each agent worked. Shows the latest 200 steps.',data.timeline.length&&charts.timeline(spans(data.timeline),Object.values(kinds),moment),true),
+   )
+   grid.querySelectorAll('details').forEach((item,index)=>{item.open=!!open[index]})
+  })
  }
  async function usage(view){
   if(!manageMission){panel.append(empty('A coordinator can view workspace spending.'));return}
@@ -732,7 +911,7 @@
   frame.append(buttons);panel.append(frame)
  }
  const views={Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
-  Execution:execution,Activity:activity,Usage:usage,Settings:settings}
+  Execution:execution,Activity:activity,Analytics:analytics,Usage:usage,Settings:settings}
  async function navigate(next,selection){
   const view=++turn
   tab=next;$('officePageTitle').textContent=next;error.textContent='';refresh=null
@@ -756,5 +935,5 @@
  window.addEventListener('mesh-room-ended',()=>{drafts.clear();issued.clear();expanded.clear();modal.close()})
  window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
- setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Conversations','Tools','Projects','Execution'].includes(tab))refresh().catch(reportOffice)},4000)
+ setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Analytics','Conversations','Tools','Projects','Execution'].includes(tab))refresh().catch(reportOffice)},4000)
 })()
