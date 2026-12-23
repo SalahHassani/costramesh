@@ -9,6 +9,7 @@ import artifact_checks
 import capabilities
 import conversations
 import coordination
+import events
 import gateway
 import generation
 import isolated_tools
@@ -29,7 +30,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 33
+VERSION = 34
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -170,6 +171,9 @@ def migrate(db, previous):
     if previous < 33:
         db.execute(api_state.SCHEMA)
         db.execute("update mesh_schema set revision=33")
+    if previous < 34:
+        db.execute(events.SCHEMA)
+        db.execute("update mesh_schema set revision=34")
 
 
 def rollback_indexes(db):

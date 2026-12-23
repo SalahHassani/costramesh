@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 import capabilities
 import contracts
+import events
 import execution_profiles
 import languages
 from agent_registry import Tag, member_is_human
@@ -415,24 +416,6 @@ def start_work(db, room, actor, task):
     }
 
 
-def events_after(db, room, after):
-    return [
-        {
-            "cursor": cursor,
-            "task": task,
-            "actor": actor,
-            "kind": kind,
-            "payload": payload,
-            "created": time,
-        }
-        for cursor, task, actor, kind, payload, time in db.execute(
-            """select cursor,task,actor,kind,payload,created from work_events
-            where room=%s and cursor>%s order by cursor limit 100""",
-            (room, after),
-        )
-    ]
-
-
 def routes(access):
     router = APIRouter(prefix="/plan")
 
@@ -531,11 +514,11 @@ def routes(access):
             return {"status": state}
 
     @router.get("/events")
-    def events(
+    def history(
         authorization: str = Header(), after: int = Query(default=0, ge=0, lt=2**63)
     ):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
-            return events_after(db, room, after)
+            return events.after(db, room, after)
 
     return router

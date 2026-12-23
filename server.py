@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import random
 import re
 import secrets
 import time
@@ -42,6 +43,7 @@ import collaboration
 import conversations
 import coordination
 import evaluation
+import events
 import federation
 import gateway
 import generation
@@ -115,6 +117,7 @@ class Join(BaseModel):
     cursor: int = Field(default=0, ge=0, lt=2**63)
     work_cursor: int = Field(default=0, ge=0, lt=2**63)
     _work_events: list[dict] = PrivateAttr(default_factory=list)
+    _reset: bool = PrivateAttr(default=False)
     capabilities: list[str] = []
     human: bool = False
     role: Literal["coordinator", "worker", "observer"] = "worker"
@@ -288,6 +291,7 @@ async def lifespan(app):
         expire()
         limits.reset()
         processes.start(store.connect)
+        events.news.start(store.connect)
         api_state.drain(processes.leaving, drain)
         task = asyncio.create_task(sweep())
         alive = asyncio.create_task(processes.run(store.connect))
@@ -310,6 +314,7 @@ async def lifespan(app):
                 task.cancel()
                 alive.cancel()
                 await asyncio.gather(sender, task, alive, return_exceptions=True)
+                await asyncio.to_thread(events.news.stop)
                 processes.stop(store.connect)
     finally:
         store.close_idle()
@@ -482,7 +487,7 @@ def access(authorization, action):
     if action == "plan":
         from anyio import from_thread
 
-        from_thread.run_sync(task_stream.notify, j.sandbox_id)
+        from_thread.run_sync(events.news.wake, j.sandbox_id)
 
 
 app.include_router(agent_registry.routes(access))
@@ -784,6 +789,7 @@ def messages(db, room, cursor):
 
 app.include_router(task_stream.routes(access, session, messages))
 app.include_router(metrics.routes(store))
+app.include_router(events.routes(access, session))
 
 
 @app.get("/messages")
@@ -962,7 +968,9 @@ def advance(db, j, cursor, post, joining, previous):
         and "mission-events" in j.capabilities
         and policy.check(actor, "read", room)
     ):
-        j._work_events = planning.events_after(db, room, j.work_cursor)
+        if joining and j.work_cursor > events.newest(db, room):
+            j.work_cursor, j._reset = 0, True  # This database is older than the reader.
+        j._work_events = events.after(db, room, j.work_cursor)
     return (
         response,
         version,
@@ -973,7 +981,8 @@ def advance(db, j, cursor, post, joining, previous):
 
 
 class Pulse:
-    """Tell open pages whether their sandbox has anything new, with one query for all.
+    """Tell open pages whether their sandbox has anything new. While notices from the
+    database arrive they answer that. Otherwise one query does it for all pages.
 
     Only a hint to look sooner. The page's own step reads the data and checks access, and
     it also runs every two seconds, so a revoked page ends without any news.
@@ -990,6 +999,12 @@ class Pulse:
         self.marks: dict[str, tuple] = {}
         self.read, self.reading = 0.0, asyncio.Lock()
 
+    @property
+    def pause(self):
+        """The shortest time between two steps of one page. A server with many pages
+        takes more changes together, so that it stays free for the agents."""
+        return min(1, 0.1 + self.pages.total() / 200)
+
     def look(self, rooms):
         with store.read_transaction() as db:
             return {
@@ -1005,6 +1020,8 @@ class Pulse:
 
     async def mark(self, room):
         """The newest entries of a sandbox, or nothing when they are not known."""
+        if events.news.live:
+            return events.news.changes[room]
         async with self.reading:
             if time.monotonic() - self.read >= self.EVERY:
                 try:
@@ -1056,7 +1073,7 @@ async def serve_socket(ws: WebSocket, address):
                     exchange, j, cursor, post, joining, previous
                 )
                 if post is not None:
-                    task_stream.notify(j.sandbox_id)
+                    events.news.wake(j.sandbox_id)
                 if joining:
                     token = await asyncio.to_thread(
                         processes.open, store.connect, j, address
@@ -1097,8 +1114,10 @@ async def serve_socket(ws: WebSocket, address):
                         {
                             "type": "mission-events",
                             "events": jsonable_encoder(j._work_events),
+                            **({"reset": True} if j._reset else {}),
                         }
                     )
+                    j._reset = False
                     j.work_cursor = j._work_events[-1]["cursor"]
                 post = None
                 if len(rows) == 100 or len(j._work_events) == 100:
@@ -1109,13 +1128,32 @@ async def serve_socket(ws: WebSocket, address):
                     incoming = asyncio.create_task(ws.receive_json())
                 ready: set = set()
                 while not ready:
-                    ready, _ = await asyncio.wait({incoming}, timeout=0.3)
+                    left = events.LOOK - (time.monotonic() - stepped)
                     if (
-                        time.monotonic() - stepped > 2
+                        left <= 0
                         or mark is None
                         or await pulse.mark(j.sandbox_id) != mark
                     ):
+                        # Many changes in a row become one step of the page, and the
+                        # pages of one sandbox do not all take it at the same moment.
+                        soon = max(
+                            pulse.pause - (time.monotonic() - stepped),
+                            random.uniform(0, pulse.pause),
+                        )
+                        ready, _ = await asyncio.wait({incoming}, timeout=max(soon, 0))
                         break
+                    heard = asyncio.create_task(
+                        events.news.wait(
+                            j.sandbox_id, left if events.news.live else 0.3
+                        )
+                    )
+                    try:
+                        ready, _ = await asyncio.wait(
+                            {incoming, heard}, return_when=asyncio.FIRST_COMPLETED
+                        )
+                    finally:
+                        heard.cancel()
+                    ready.discard(heard)
                 if not ready:
                     continue
                 packet = incoming.result()

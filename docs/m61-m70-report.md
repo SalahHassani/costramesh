@@ -11,6 +11,7 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M63 · Budgets](#m63--budgets-and-reservations) | Done | `feat(m63)` |
 | [M64 · Security](#m64--security) | Done, not reviewed by another person | `feat(m64)` |
 | [M65 · Several hosts and recovery](#m65--several-hosts-and-recovery) | Done on one computer, no second physical host used yet | `feat(m65)` |
+| [M66 · Events](#m66--events) | Done | `feat(m66)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -27,6 +28,8 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M64 | Private backups | Encryption comes with M65, where the backup format changes anyway |
 | M65 | Revoked credentials are not brought back by a restore | A backup cannot know later revocations, so a restore makes every key invalid and the owner token gives a new one. A list of revocations beside the backups would be lost with the host |
 | M65 | Encrypted backups, keys separate | Public key encryption. With one shared key, the server that makes the backups could also open them |
+| M66 | A durable mechanism that delivers events | No separate message broker. The events table is the only record, and PostgreSQL's own notices only wake readers. A broker would be a second place that can disagree with the first |
+| M66 | Actor identity | Two fields: whose work it is, and who really caused it. The database fills in the second from the session or key |
 
 ## Before the first change
 
@@ -106,3 +109,19 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | All processes ran on one computer. The database is one server, and its availability is the limit. The recovery point is the time between two copied backups |
 | Docs | [Several API processes](deployment.md#several-api-processes), [monitoring](deployment.md#monitoring), [runbooks](runbooks.md#sealed-backups) |
 | Remaining | Section 5 of the [real runs](real-runs.md), with real hosts |
+
+## M66 · Events
+
+**What it does.** Every event of a sandbox has one stated form with a version, an ID and its real cause. Programs and pages read after their last cursor from any API process, and hear at once when there is more.
+
+| | |
+| --- | --- |
+| Files | New `events.py`, `examples/event_load.py`, `tests/test_events.py`, `docs/events.md`. Changed `server.py`, `task_stream.py`, `planning.py`, `schema.py`, `room.js`, docs |
+| Architecture | Triggers send a notice without content. Each process has one listening connection that wakes its pages and waiting requests. When notices do not arrive, the earlier way of asking takes over by itself |
+| Database | Revision 34: four new columns in `work_events`, a trigger that takes the cursor only while the sandbox is held, and notices on five tables. Events now belong to the sandbox, not to its mission. Can be reversed |
+| Tests | 9 new ones: the form of an event, paging, a reader ahead of a restored database, waiting, strangers, writers at the same time, two real processes, a lost notice connection, events from before. Full suite: 451 passed, 7 skipped, 1 failed because the new test itself started a task without an agent. It was corrected and passed. Browser checks of the office and of saved access passed |
+| Measured | [Events](performance.md#events): 200 pages, 82 events per second, nothing lost, 95 % within 0.7 seconds |
+| Security | An event names its cause from the credential, so nobody can write under another name. The notice between processes holds no content |
+| Limits | Heartbeats became slower in the heaviest test, within the limit. No measurement over a real network |
+| Docs | [Events](events.md), [performance](performance.md#events) |
+| Remaining | Nothing |

@@ -1,10 +1,11 @@
-"""One-shot long polls. Database cursors, not in-memory signals, establish order."""
+"""One-shot long polls. Database cursors, not notices, establish order."""
 
 import asyncio
-from collections import defaultdict
 from typing import Literal
 
 from fastapi import APIRouter, Header, Query
+
+from events import news
 
 SCHEMA = """
 create table if not exists task_events(
@@ -16,12 +17,6 @@ create index if not exists task_stream_one on task_events(room,task_id,cursor);
 update assignments a set powers=array_append(a.powers,'task.progress') from rooms r
  where a.room=r.id and r.security='key' and a.role<>'observer' and not ('task.progress'=any(a.powers));
 """
-waiters: dict[str, set[asyncio.Event]] = defaultdict(set)
-
-
-def notify(invite):
-    for event in waiters.get(invite, ()):
-        event.set()
 
 
 def routes(access, find, messages):
@@ -39,8 +34,6 @@ def routes(access, find, messages):
         deadline = loop.time() + seconds
         session = await asyncio.to_thread(find, authorization)
         invite = session.sandbox_id if session else ""
-        signal = asyncio.Event()
-        waiters[invite].add(signal)
 
         def read(cursor):
             with access(authorization, "task.read" if kind == "task" else "read") as (
@@ -75,23 +68,12 @@ def routes(access, find, messages):
                         return msg, cursor, False
                 return None, cursor, len(batch) == 100
 
-        try:
-            while True:
-                signal.clear()
-                result, after, more = await asyncio.to_thread(read, after)
-                if result or loop.time() >= deadline:
-                    return result
-                if more:
-                    continue
-                try:
-                    await asyncio.wait_for(
-                        signal.wait(), min(4, deadline - loop.time())
-                    )
-                except TimeoutError:
-                    pass
-        finally:
-            waiters[invite].discard(signal)
-            if not waiters[invite]:
-                del waiters[invite]
+        while True:
+            known = news.changes[invite]
+            result, after, more = await asyncio.to_thread(read, after)
+            if result or loop.time() >= deadline:
+                return result
+            if not more and known == news.changes[invite]:
+                await news.wait(invite, min(4, deadline - loop.time()))
 
     return router

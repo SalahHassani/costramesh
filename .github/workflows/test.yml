@@ -32,6 +32,7 @@ jobs:
           .venv/bin/python -m examples.federation
           .venv/bin/python -m examples.wakeup
           .venv/bin/python -m examples.performance
+          .venv/bin/python -m examples.event_load
           .venv/bin/python -m examples.validation --scripted
           docker build -t costramesh:local .
           .venv/bin/python -m examples.disaster

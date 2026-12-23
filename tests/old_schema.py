@@ -2,6 +2,12 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    34: """drop trigger stamp_event on work_events; drop function stamp_event;
+        drop function tell_processes cascade;
+        delete from work_events e where not exists(select 1 from primary_missions m where m.room=e.room);
+        alter table work_events drop constraint work_events_room_fkey,
+          add constraint work_events_room_fkey foreign key(room) references primary_missions on delete cascade,
+          drop column version,drop column mission,drop column source,drop column source_kind""",
     33: "drop table request_limits,api_sessions,api_processes",
     # The digests of owner tokens stay, because the tokens cannot be brought back.
     32: """drop table security_events; drop trigger append_only on audit;
@@ -52,7 +58,9 @@ def upgrade(store, revision):
         for table, rows in kept:
             for row in rows:
                 places = ",".join(["%s"] * len(row))
-                db.execute(f"insert into {table} values({places})", row)
+                db.execute(
+                    f"insert into {table} values({places}) on conflict do nothing", row
+                )
 
 
 def back_to(db, revision):

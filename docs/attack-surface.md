@@ -47,6 +47,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/evaluation/compare` | session | `mission.observe` |
 | GET | `/evaluation/runs` | session | `mission.observe` |
 | GET | `/evaluation/runs/{rid}` | session | `mission.observe` |
+| GET | `/events` | session |  |
 | GET | `/federation` | session and owner token | `peer.read` |
 | POST | `/federation/close` | session and owner token | `peer.manage` |
 | POST | `/federation/open` | session and owner token | `peer.manage` |

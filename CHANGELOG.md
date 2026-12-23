@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### M66 · Durable events for several processes (preview)
+
+- `GET /events` returns the events of a sandbox after a cursor and can wait for the next one. Every event has an ID, a schema version, who caused it, its mission revision, task and run, and links to its details. [Events](docs/events.md)
+- News reach open pages and waiting requests in every API process at once, through a notice from the database. A lost notice only makes them later.
+- An event can no longer appear behind a cursor that a reader has passed, whoever writes it.
+- A reader whose cursor is newer than a restored database is told to start again.
+- A page ends at once when its member key is revoked, in whichever process it is.
+- `python -m examples.event_load` measures delivery with several processes and lost connections.
+- Schema revision 34.
+
 ### M65 · Several API processes and recovery (preview)
 
 - Several API processes can work on one database. Sessions, connection limits and limits for strangers are shared, any process answers any request, and pages move when a process leaves. [Several API processes](docs/deployment.md#several-api-processes)

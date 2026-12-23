@@ -52,7 +52,7 @@ class Api:
             time.sleep(0.1)
         raise AssertionError("The process did not start.")
 
-    def page(self, room, cursor=0):
+    def page(self, room, cursor=0, **more):
         page = connect(f"ws://127.0.0.1:{self.port}/stream", proxy=None).__enter__()
         page.send(
             json.dumps(
@@ -62,6 +62,7 @@ class Api:
                     "human": True,
                     "api_key": room["api_key"],
                     "cursor": cursor,
+                    **more,
                 }
             )
         )

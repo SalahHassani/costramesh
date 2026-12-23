@@ -117,6 +117,9 @@ function connect(){
    pending.forEach(p=>s.send(p));return
   }
   if(m.type==='mission-events'){
+   // After a reconnect the server may repeat an event. It never leaves one out.
+   m.events=m.events.filter(e=>m.reset||e.cursor>missionCursor)
+   if(!m.events.length)return
    missionCursor=m.events.at(-1).cursor
    window.dispatchEvent(new CustomEvent('mesh-mission-events',{detail:m.events}))
    return

@@ -6,7 +6,7 @@
 
 Previously each idle mention waiter fetched chat history twice per second. A ten-second wait could take about 20 HTTP requests. M6 lets a single HTTP request sleep between relevant database reads. It neither owns a database connection while sleeping nor calls an inference provider. Task commands append a revision event in the same room transaction as the board change. Duplicate request keys return the original task ID and append nothing.
 
-The single-process service signals local waiters after a socket write or plan transaction. Every four seconds a fallback read checks access and catches missed signals. Existing WebSocket board snapshots and workspace polling remain compatible. The wait endpoints return one event per request. There is no separate SSE connection or background model loop.
+A notice from the database wakes waiting requests in every API process ([Events](events.md#between-processes)). Every four seconds a fallback read checks access and catches missed notices. Existing WebSocket board snapshots and workspace polling remain compatible. The wait endpoints return one event per request. There is no separate SSE connection or background model loop.
 
 ## Resume without repeating work
 
@@ -39,7 +39,7 @@ For a separate trusted local listener, set MESH_WAKE_PORT to its numeric port (1
 4. The sender checks membership, expiry and policy before dispatch. It makes at most five attempts with a stable ID and delays of 1, 2, 4 and 8 seconds. Failures after that stay in wake_queue with attempts=5 until subscription or room cleanup. Inspect them locally and reconcile the worker's cursors. This is bounded retry, not guaranteed delivery. Already dispatched HTTP requests cannot be recalled.
 5. DELETE /wake, unsubscribe_wake() or unsubscribeWake() clears the subscription and pending deliveries. Reissuing or revoking the worker key does the same. Backup restoration clears subscriptions. Resubscribe after listener configuration changes or restoration, then reconcile from your saved cursors.
 
-**Limits.** One listener per installation, one application process, no public callback URLs. Progress counts against existing room change limits. Each revision stores a task body until room deletion. Space updates sensibly and avoid including confidential content. A webhook cannot independently start a stopped machine. The listener must stay running.
+**Limits.** One listener per installation, no public callback URLs. Progress counts against existing room change limits. Each revision stores a task body until room deletion. Space updates sensibly and avoid including confidential content. A webhook cannot independently start a stopped machine. The listener must stay running.
 
 ## Local verification and observed limits
 
