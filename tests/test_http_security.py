@@ -3,7 +3,7 @@ from test_membership import create, key_join
 
 def test_browser_and_authenticated_response_headers(client):
     page = client.get("/").raise_for_status()
-    assert page.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
+    assert "frame-ancestors 'none'" in page.headers["Content-Security-Policy"]
     assert page.headers["X-Frame-Options"] == "DENY"
     assert (
         client.get("/mission_workspace.js").headers["X-Content-Type-Options"]

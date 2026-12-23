@@ -1,13 +1,14 @@
 """Reviewed built-ins only. A room cannot install Python packages or shell commands."""
 
 from base64 import b64decode
-from secrets import compare_digest
 from typing import Literal
 
 import httpx
 import wasmtime as wasm
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
+
+import access_control as acl
 
 SCHEMA = """
 create table if not exists installations(
@@ -96,7 +97,7 @@ def execute(code: bytes, value: int):
 
 def owner(db, room, key):
     stored = db.execute("select owner from rooms where id=%s", (room,)).fetchone()[0]
-    if not key or not compare_digest(stored.encode(), key.encode()):
+    if not acl.is_owner(stored, key):
         raise HTTPException(403, "Owner permission required.")
 
 

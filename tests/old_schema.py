@@ -2,6 +2,9 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    # The digests of owner tokens stay, because the tokens cannot be brought back.
+    32: """drop table security_events; drop trigger append_only on audit;
+        drop function security_record cascade; drop function append_only cascade""",
     31: """drop table usage_policies; drop index usage_record_step; drop trigger close_attempt on agent_run_steps;
         drop trigger close_attempt on generation_runs; drop function close_attempt;
         delete from usage_limits where scope in ('task','provider') or num_nonnulls(tokens,amount_usd)=0;

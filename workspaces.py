@@ -255,6 +255,17 @@ def revise(db, room, item, tree, author, message):
     return {"revision": number, "digest": digest(tree)}
 
 
+# Programs run what these files say, often as soon as somebody opens the folder.
+STARTS = {
+    ".circleci", ".claude", ".codex", ".cursor", ".devcontainer", ".envrc", ".gemini",
+    ".github", ".gitlab-ci.yml", ".husky", ".mcp.json", ".pre-commit-config.yaml", ".vscode",
+}  # fmt: skip
+
+
+def runs_by_itself(path):
+    return any(part.lower() in STARTS for part in PurePosixPath(path).parts)
+
+
 def changes(db, room, old, new):
     paths = sorted(path for path in {*old, *new} if old.get(path) != new.get(path))
     content = blobs(
@@ -284,6 +295,7 @@ def changes(db, room, old, new):
                 if path not in new
                 else "modified",
                 "diff": diff,
+                "runs_by_itself": runs_by_itself(path),
             }
         )
     return result

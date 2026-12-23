@@ -18,6 +18,9 @@
 !resources.py
 !collaboration.py
 !workspace.js
+!security.py
+!room.js
+!release.js
 !plugins.py
 !access_control.py
 !agent_registry.py

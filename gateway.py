@@ -254,7 +254,8 @@ def live(alias="c"):
 def identify(db, digest):
     """The agent and sandbox that a credential opens right now."""
     row = db.execute(
-        f"""select c.room,c.agent,c.id,c.share from gateway_credentials c
+        f"""select c.room,c.agent,c.id,c.share,
+          set_config('mesh.actor','agent:'||c.agent,true) from gateway_credentials c
           join rooms r on r.id=c.room and r.security='key' and r.expires>now()
           join agents g on g.room=c.room and g.id=c.agent
           join member_keys k on k.room=g.room and k.name=g.owner and k.expires>now()
@@ -264,7 +265,7 @@ def identify(db, digest):
     ).fetchone()
     if not row:
         raise HTTPException(401, "This worker credential is not valid.")
-    return Caller(db, *row)
+    return Caller(db, *row[:4])
 
 
 def secret(authorization):

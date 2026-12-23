@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### M64 · Security review (preview)
+
+- A [threat model with the findings](docs/threat-model.md) of a review, each with a test, and a generated [list of every address](docs/attack-surface.md) with what opens it. The review was not independent.
+- `GET /security/events`: append-only records of keys, tool permissions and refused attempts, written by the database.
+- Owner tokens are stored as digests. Existing ones keep working. This cannot be undone.
+- Revoking a member also revokes the worker keys of their agents. A new key for the same person does not bring them back.
+- `MESH_CREATION_CODE`: only people with the code create sandboxes. **The production setup needs it.** Run `deploy/production/secrets.sh` once more when you upgrade.
+- Pages run only scripts of this server. Requests from pages of other sites are refused. `/docs` and `/redoc`, which loaded scripts from elsewhere, are gone. `/openapi.json` stays.
+- A review marks changed files that other programs run by themselves, such as `.github` and `.vscode`.
+- `python -m examples.isolation_check` asks the kernel whether the container of an isolated agent has the promised limits.
+- Schema revision 32.
+
 ### M63 · Budgets that hold what is promised (preview)
 
 - An attempt reserves what it may need before it starts, in the budgets of its mission, agent, worker, task and provider at once. Agents that start together can no longer be promised the same money. [Budgets](docs/usage.md#budgets)

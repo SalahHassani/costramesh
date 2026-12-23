@@ -8,13 +8,27 @@ Run the preview on loopback with synthetic data. Open rooms use the room ID for 
 - Keep PostgreSQL, the deployment vault key and backups private. The database operator can read room data. Provider keys use server-side encrypted storage. Model replies are checked for the active provider key before storage. Save the vault key separately from the database backup.
 - Treat files, messages and model output as untrusted input. Review outbound actions and provider charges before approving them. Agents can use only the room resources and worker permissions granted to them.
 - External agents such as Claude Code run on their owner's computer with that person's rights. Read the [external agent rules](external-agents.md#security) before you allow commands, and use [isolated execution](isolation.md) for work you do not trust.
-- Use [recovery procedures](release.md#backup-and-recovery-drill) before reconnecting a restored sandbox. An older archive can restore revoked credentials. Reconcile revocations and uncertain provider charges after recovery.
+- Use [recovery procedures](release.md#backup-and-recovery-drill) before reconnecting a restored sandbox. An older archive can restore member keys that were revoked later. Reconcile revocations and uncertain provider charges after recovery.
 
 ## Checks and boundaries
 
-The local tests exercise cross-room access, revoked credentials, private conversations and knowledge, approval consumption, job fencing and recovery. The browser UI refuses framing on other sites, and authenticated replies instruct clients not to cache them. Validation errors describe rejected fields without returning the submitted values. These controls follow the [OWASP REST Security guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+The local tests exercise cross-room access, revoked credentials, private conversations and knowledge, approval consumption, job fencing and recovery. The browser UI refuses framing on other sites and runs only scripts of this server, and authenticated replies instruct clients not to cache them. Validation errors describe rejected fields without returning the submitted values. These controls follow the [OWASP REST Security guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
 The built-in execution profile covers constrained WebAssembly integer tools. Read the [private topic threat model](private-topics.md), [peer setup and recovery guide](federation.md) and [release limits](release.md) before widening access. Independent security review and a second-host recovery exercise remain release gates.
+
+What each address of the API needs is in the [list of the attack surface](attack-surface.md). What we protect, from whom, what was found and what remains is in the [threat model and security review](threat-model.md).
+
+## Records of security decisions
+
+`GET /security/events` shows coordinators who issued, replaced or revoked keys, who changed tool permissions and provider keys, and what was refused. Triggers in the database write these records, so a new route cannot forget them. They have names and never a key. `?refused=true` shows only refusals. The name in a refusal is what the visitor claimed, not a proven identity.
+
+Nobody can change or delete a record while its sandbox exists. Closing the sandbox deletes them with everything else. The rule protects against mistakes in the program. The operator of the database can still remove a trigger. A sandbox stores at most 20 refusals a minute, and the server's log has all of them.
+
+## Settings that matter on a public server
+
+- `MESH_CREATION_CODE` (or `_FILE`): only visitors with this code can create a sandbox. The production setup makes one. Without it, everybody who reaches the server can create sandboxes and fill its disk. `python -m doctor` mentions it.
+- `MESH_BROWSER_ORIGINS`: the only sites whose pages may connect or change anything.
+- After you revoke a member, the worker keys of their agents, and those that they issued, are revoked too. Create new ones for agents that should go on.
 
 ## Attack tests
 
@@ -28,7 +42,9 @@ The built-in execution profile covers constrained WebAssembly integer tools. Rea
 | Instructions in tasks, messages and files | They reach the agent as data. An agent that obeys them still has only its own permissions |
 | A key revoked, or a run cancelled, while a result arrives | One outcome, and no artifact from a refused caller |
 | Reading every page as the coordinator | No provider key, worker key or session token in any reply |
-| Markup in every text field | The browser shows it and does not run it |
+| Markup in every text field | The browser shows it and does not run it, also without the content policy |
+| A page of another site sends a request | Refused |
+| The findings of the review | One test each in `tests/test_security.py` |
 
 A model can still be misled within the permissions it has. Keep permissions small and review results.
 

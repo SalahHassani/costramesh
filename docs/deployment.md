@@ -22,6 +22,8 @@ docker compose up -d --build --wait
 docker compose exec doctor .venv/bin/python -m doctor --url https://mesh.example.org --backups /backups
 ```
 
+`secrets/creation_code` has the code that a person enters to create a sandbox. If you upgrade an older installation, run `./secrets.sh` again to add it.
+
 The last command prints "No problems found." once the first backup is there. Then copy `secrets/vault_key` to a safe place that is not where the backups go, and set up a copy of `backups` to another computer. Until that copy exists, a lost disk loses everything.
 
 | Setting in `.env` | Meaning | Default |
@@ -38,7 +40,7 @@ What the setup does for you:
 - **TLS.** Caddy obtains and renews the certificate, sends plain HTTP to HTTPS and sets `Strict-Transport-Security`. It replaces the forwarded addresses that a visitor sends, and the API believes only the proxy's fixed address. Without that, all visitors would share the limit of 48 connections for one address, or could choose their own.
 - **Network.** The database is on a network without a way out, and only the proxy has open ports. Pages of other sites cannot connect.
 - **Containers.** The programs run as an ordinary account without capabilities, on a read-only file system.
-- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
+- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET`, `MESH_CREATION_CODE` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
 
 `python -m doctor` checks the settings, the database, the worker, stuck jobs, whether the vault key opens every saved credential, the age of the newest backup, disk space, the certificate, and what the public address answers. It ends with 1 when there is a problem. The container on the host cannot report that the host is down. Run the same check from another computer, for example every five minutes with cron. It needs no secret there:
 

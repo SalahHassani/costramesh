@@ -719,7 +719,7 @@
    if(item.note)node.append(typed('p','Review note · '+item.note))
    summary.replaceChildren(node)
    write(changes,item.changes,change=>{
-    const entry=card(change.path,change.change),code=typed('pre')
+    const entry=card(change.path,change.change+(change.runs_by_itself?' · Other programs run this file on their own. Read it closely.':'')),code=typed('pre')
     for(const line of change.diff.split('\n'))code.append(typed('span',line+'\n',line.startsWith('+')?'diffAdd':line.startsWith('-')?'diffRemove':''))
     entry.append(code);return entry
    },'No changes yet.')

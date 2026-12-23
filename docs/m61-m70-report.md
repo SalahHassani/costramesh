@@ -9,6 +9,7 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M61 · Validation with real agents](#m61--validation-with-real-agents) | Done, no real model used yet | `feat(m61)` |
 | [M62 · Agent interoperability](#m62--agent-interoperability) | Done, no foreign agent used yet | `feat(m62)` |
 | [M63 · Budgets](#m63--budgets-and-reservations) | Done | `feat(m63)` |
+| [M64 · Security](#m64--security) | Done, not reviewed by another person | `feat(m64)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -21,6 +22,8 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M62 | Every agent exposes a normalized contract | The server derives it. An agent that describes its own rights would be believed, and a stored copy would be old as soon as a worker disconnects |
 | M63 | Record the reservation, reconcile it and release the rest | The reservation and the usage are one row, not two that must be matched. The row is the history of the attempt |
 | M63 | Reject what does not fit | A run waits when the budget is only held by running work, and is stopped only when the budget cannot cover it. Otherwise a person would have to restart runs that needed nothing but patience |
+| M64 | Security records in code | The database writes them by triggers on the tables of keys and permissions. Code could forget a path |
+| M64 | Private backups | Encryption comes with M65, where the backup format changes anyway |
 
 ## Before the first change
 
@@ -70,3 +73,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | A forecast can be too low. The server ends an attempt over its time at the next heartbeat. Requests are known only for native models and A2A. Which provider bills Claude Code or Codex is assumed, because the tools do not say |
 | Docs | [Usage, cost and limits](usage.md) |
 | Remaining | The screens for the new limits come with M70. Section 2 of the [real runs](real-runs.md) checks the amounts with real tools |
+
+## M64 · Security
+
+**What it does.** A threat model, a list of every address with what opens it, and a review with seven findings. Each finding was reproduced, corrected and has a test. New records of security decisions cannot be edited.
+
+| | |
+| --- | --- |
+| Files | New `security.py`, `room.js`, `release.js`, `examples/attack_surface.py`, `examples/isolation_check.py`, `tests/test_security.py`, `docs/threat-model.md`, `docs/attack-surface.md`. Changed `access_control.py`, `server.py`, `gateway.py`, `plugins.py`, `invitations.py`, `workspaces.py`, `doctor.py`, pages, production setup, docs |
+| Architecture | The database writes security records with triggers. Each transaction names who acts, in `mesh.actor`. Refusals are written after the refused transaction has ended |
+| Database | Revision 32: `security_events`, the rule `append_only` on it and on `audit`, triggers on nine tables of keys and permissions. Owner tokens become digests, which cannot be reversed. The rest can |
+| Tests | 12 new ones, one or more for each finding. The container tests with Docker: 12 passed. `isolation_check`: all 13 boundaries hold on this computer. Browser checks of the office, membership, saved access, templates and foreign text: passed under the new content policy. Full suite: 427 passed, 7 skipped, 1 failed, because two new script addresses were not yet in the list of public ones. That test passed when run again |
+| Security | See [the findings](threat-model.md#findings). No finding was critical. S3 was the most serious |
+| Limits | The author of the code did the review. Backups are not encrypted yet, and there is no limit for requests from one address. Both come with M65 |
+| Docs | [Threat model](threat-model.md), [attack surface](attack-surface.md), [security](security.md), [isolation](isolation.md#check-it-on-your-computer) |
+| Remaining | [Independent review](real-runs.md#6-independent-review-m50-m54-m64) |

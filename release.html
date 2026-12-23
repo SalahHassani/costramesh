@@ -48,13 +48,4 @@ footer{padding:8px 0 42px;font-size:14px;color:#465977}
 <section><h2>Before a 1.0 release</h2><p>Repeat recovery on a separate host, validate container deployment, obtain an independent client report and test sustained mixed workloads. The local measurements cover a short read-only workload.</p></section>
 <footer>Only the storage indicator checks this running instance. Benchmarks use synthetic data on Linux with embedded PostgreSQL 16.</footer>
 </main>
-<script>
-const statusLink=document.getElementById('ready')
-fetch('/ready',{cache:'no-store',signal:AbortSignal.timeout(6000)}).then(async response=>{
- if(!response.ok)throw Error()
- const state=await response.json()
- if(!state.ready)throw Error()
- statusLink.textContent='●  Storage ready · Schema '+state.schema
- statusLink.className='ok'
-}).catch(()=>{statusLink.textContent='Readiness unavailable';statusLink.className='bad'})
-</script></html>
+<script src="/release.js"></script></html>

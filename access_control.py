@@ -1,6 +1,7 @@
 """Server-issued credentials for opt-in protected rooms."""
 
 import hashlib
+import hmac
 import secrets
 from typing import Literal
 
@@ -55,8 +56,10 @@ READ = {
     "plugin.list",
 }
 WORK = {
-    "studio.read", "studio.write",
-    "code.read", "code.write",
+    "studio.read",
+    "studio.write",
+    "code.read",
+    "code.write",
     "wake.manage",
     "mission.inbox",
     "mission.work",
@@ -108,6 +111,38 @@ def digest(key: str) -> bytes:
     return hashlib.sha256(key.encode()).digest()
 
 
+def owner_digest(token: str) -> str:
+    """The owner token opens everything, so only its digest is stored."""
+    return "sha256:" + digest(token).hex()
+
+
+def is_owner(stored: str | None, token: str) -> bool:
+    return bool(token) and hmac.compare_digest(stored or "", owner_digest(token))
+
+
+def act(db, name):
+    """Name who acts in this transaction, for the records that the database writes."""
+    db.execute("select set_config('mesh.actor',%s,true)", (name,))
+
+
+def revoke(db, room, name):
+    """End a membership with everything that works on its behalf.
+
+    A new key for the same name must not bring back worker keys that somebody created
+    with the old one."""
+    if not db.execute(
+        "delete from member_keys where room=%s and name=%s", (room, name)
+    ).rowcount:
+        return False
+    db.execute(
+        """update gateway_credentials c set revoked=clock_timestamp() from agents g
+        where c.room=%s and c.revoked is null and g.room=c.room and g.id=c.agent
+          and (g.owner=%s or c.issuer=%s)""",
+        (room, name, name),
+    )
+    return True
+
+
 def issue(db, room, member, *, permanent=False, key_digest=None):
     existing = db.execute(
         "select human,role from assignments where room=%s and name=%s",
@@ -139,10 +174,17 @@ def issue(db, room, member, *, permanent=False, key_digest=None):
         (room, member.name),
     )
     db.execute("delete from peer_links where room=%s and actor=%s", (room, member.name))
-    db.execute("delete from wake_subscriptions where room=%s and name=%s",(room,member.name))
-    db.execute("delete from code_leases where room=%s and actor=%s",(room,member.name))
-    db.execute("delete from profiles where room=%s and name=%s",(room,member.name))
-    db.execute("update agents set heartbeat=null where room=%s and worker=%s",(room,member.name))
+    db.execute(
+        "delete from wake_subscriptions where room=%s and name=%s", (room, member.name)
+    )
+    db.execute(
+        "delete from code_leases where room=%s and actor=%s", (room, member.name)
+    )
+    db.execute("delete from profiles where room=%s and name=%s", (room, member.name))
+    db.execute(
+        "update agents set heartbeat=null where room=%s and worker=%s",
+        (room, member.name),
+    )
     key = None if key_digest is not None else "cm_" + secrets.token_urlsafe(32)
     if key is not None:
         key_digest = digest(key)

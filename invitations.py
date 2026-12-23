@@ -100,6 +100,7 @@ def routes(access, store, auth, policy, audit):
                 body.name, "invite.redeem", room
             ):
                 raise invalid
+            acl.act(db, body.name)
             member = acl.Member(
                 name=body.name, role=claims["role"], human=body.human, hours=168
             )

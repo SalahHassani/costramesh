@@ -54,6 +54,16 @@ Claude Code accepts `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`. Codex need
 
 Commands are available to a run that allows them, without `--allow-commands`. Codex runs without its own inner sandbox here, because the container takes its place.
 
+## Check it on your computer
+
+This asks the kernel from inside a container, without a model and without trusting the worker's code:
+
+```sh
+python -m examples.isolation_check --image "$image"
+```
+
+Every line must start with `ok`.
+
 ## What remains
 
 - The tool can read the key you pass, and so can commands it runs. The key can leave only to the allowed hosts. The worker removes it from reports and withholds files that contain it, but an agent could encode it. Use a separate key with a spending limit.

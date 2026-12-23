@@ -62,6 +62,7 @@ import plugins
 import resources
 import schema
 import secret_files
+import security
 import signing
 import studio
 import task_stream
@@ -78,6 +79,7 @@ import worker_status
 import workspaces
 
 LOG = logging.getLogger(__name__)
+may_create = security.may_create
 POWERS = [
     "message",
     "task.claim",
@@ -303,16 +305,19 @@ async def lifespan(app):
 
 # Larger than every permitted upload. It also covers callers who are not known yet.
 MAX_BODY = 6 * 1024 * 1024
-app = FastAPI(lifespan=lifespan, max_body_size=MAX_BODY)
+# The built-in pages for the API load scripts from another company into the origin of the
+# office. The description itself stays at /openapi.json.
+app = FastAPI(lifespan=lifespan, max_body_size=MAX_BODY, docs_url=None, redoc_url=None)
 
 
 @app.middleware("http")
 async def protect_responses(request: Request, call_next):
+    if security.foreign(request):
+        return JSONResponse({"detail": "This site may not change anything."}, 403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if response.headers.get("content-type", "").startswith("text/html"):
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
-        response.headers["X-Frame-Options"] = "DENY"
+        response.headers.update(security.PAGE_HEADERS)
     if "authorization" in request.headers:
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -385,26 +390,36 @@ def access(authorization, action):
         )
     reading = watching or action in READS
     transaction = store.read_transaction if reading else store.connect
-    with transaction() as db:
-        row = db.execute(
-            """select r.id,a.name,a.powers,a.role,r.security from rooms r join assignments a on r.id=a.room
-          where r.invite=%s and r.expires>now() and a.name=%s"""
-            + ("" if reading else " for update of r"),
-            (j.sandbox_id, j.name),
-        ).fetchone()
-        if not row:
-            raise HTTPException(404)
-        if not auth.valid(db, row[0], row[4], j):
-            raise HTTPException(401)
-        if not policy.check(row[1:], action, row[0]):
-            raise HTTPException(403)
-        if not reading:
-            reason = collaboration.guard(db, row[0], j.name)
-            if reason:
-                raise HTTPException(429, reason)
-        yield db, row[0], j.name
-        if not reading:
-            audit.write(db, row[0], j.name, action)
+    denied = None
+    try:
+        with transaction() as db:
+            row = db.execute(
+                """select r.id,a.name,a.powers,a.role,r.security,
+                  set_config('mesh.actor',a.name,true)
+                from rooms r join assignments a on r.id=a.room
+                where r.invite=%s and r.expires>now() and a.name=%s"""
+                + ("" if reading else " for update of r"),
+                (j.sandbox_id, j.name),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404)
+            if not auth.valid(db, row[0], row[4], j):
+                denied = row[0]
+                raise HTTPException(401)
+            if not policy.check(row[1:5], action, row[0]):
+                denied = row[0]
+                raise HTTPException(403)
+            if not reading:
+                reason = collaboration.guard(db, row[0], j.name)
+                if reason:
+                    raise HTTPException(429, reason)
+            yield db, row[0], j.name
+            if not reading:
+                audit.write(db, row[0], j.name, action)
+    finally:
+        # Only now, because this transaction held the sandbox and was rolled back.
+        if denied is not None:
+            security.refused(store.connect, denied, j.name, action)
     if action == "resource.read":
         # A download is recorded before its content leaves, without holding the sandbox.
         with store.connect() as db:
@@ -445,10 +460,21 @@ app.include_router(usage.routes(access))
 app.include_router(analytics.routes(access))
 app.include_router(evaluation.routes(access))
 app.include_router(agent_contract.routes(access))
+app.include_router(security.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))
 app.include_router(coding.routes(access))
+
+
+@app.get("/room.js")
+def room_script():
+    return FileResponse("room.js", media_type="text/javascript")
+
+
+@app.get("/release.js")
+def release_script():
+    return FileResponse("release.js", media_type="text/javascript")
 
 
 @app.get("/office.js")
@@ -552,7 +578,13 @@ def home():
 
 
 @app.post("/sandboxes")
-def create(response: Response, body: acl.Create | None = None):
+def create(
+    response: Response,
+    body: acl.Create | None = None,
+    x_creation_code: str = Header(default=""),
+):
+    if not may_create(x_creation_code):
+        raise HTTPException(403, "A creation code is required on this server.")
     if not auth.accept("creator") or not policy.check("creator", "create", None):
         raise HTTPException(403)
     security = body.security if body else "open"
@@ -564,8 +596,9 @@ def create(response: Response, body: acl.Create | None = None):
             values(%s,%s,%s,case when %s then 'infinity'::timestamptz
                 else now()+interval '7 days' end)
             returning id,nullif(expires,'infinity'::timestamptz)""",
-            (invite, owner, security, persistent),
+            (invite, acl.owner_digest(owner), security, persistent),
         ).fetchone()
+        acl.act(db, body.name if security == "key" and body else "owner")
         audit.write(db, room, "owner", "create")
         response.headers["Cache-Control"] = "no-store"
         result = {"sandbox_id": invite, "owner": owner, "expires": expiry}
@@ -615,12 +648,7 @@ def revoke_key(
         pending = db.execute(
             "delete from invitations where room=%s and name=%s", (room, member.name)
         ).rowcount
-        if (
-            not pending
-            and not db.execute(
-                "delete from member_keys where room=%s and name=%s", (room, member.name)
-            ).rowcount
-        ):
+        if not pending and not acl.revoke(db, room, member.name):
             raise HTTPException(404)
         audit.write(db, room, actor, "revoked-from " + member.name)
         return {"revoked": True}
@@ -628,13 +656,23 @@ def revoke_key(
 
 @app.post("/admin")
 def admin(cmd: Admin):
-    with store.connect() as db:
+    with store.read_transaction() as db:
         row = db.execute(
-            "select id from rooms where invite=%s and owner=%s and expires>now() for update",
-            (cmd.sandbox_id, cmd.owner),
+            "select id,owner from rooms where invite=%s and expires>now()",
+            (cmd.sandbox_id,),
         ).fetchone()
-        if not row or not auth.accept("owner"):
+    if not row or not auth.accept("owner"):
+        raise HTTPException(404)
+    if not acl.is_owner(row[1], cmd.owner):
+        security.refused(store.connect, row[0], "", "owner")
+        raise HTTPException(404)
+    with store.connect() as db:
+        if not db.execute(
+            "select 1 from rooms where id=%s and invite=%s and expires>now() for update",
+            (row[0], cmd.sandbox_id),
+        ).fetchone():
             raise HTTPException(404)
+        acl.act(db, "owner")
         room = row[0]
         if not policy.check("owner", cmd.action, room):
             raise HTTPException(403)
@@ -716,8 +754,13 @@ def exchange(j, cursor, post=None, joining=False, previous=None):
         with store.read_transaction() as db:
             return advance(db, j, cursor, None, False, previous)
     # Serialize writes per room so a later cursor never commits first.
-    with store.connect() as db:
-        return advance(db, j, cursor, post, joining, previous)
+    try:
+        with store.connect() as db:
+            return advance(db, j, cursor, post, joining, previous)
+    except PermissionError as error:
+        if error.args:
+            security.refused(store.connect, error.args[0], j.name, "join")
+        raise
 
 
 def advance(db, j, cursor, post, joining, previous):
@@ -731,7 +774,7 @@ def advance(db, j, cursor, post, joining, previous):
         raise PermissionError
     room, version, security, j.signing_scope, j.persistent = row
     if not auth.valid(db, room, security, j):
-        raise PermissionError
+        raise PermissionError(room)
     if joining:
         if not policy.check(j.name, "join", room):
             raise PermissionError
@@ -744,7 +787,7 @@ def advance(db, j, cursor, post, joining, previous):
             (room, j.name),
         ).fetchone()
         if identity[0] != j.human:
-            raise PermissionError
+            raise PermissionError(room)
         audit.write(db, room, j.name, "join")
     actor = db.execute(
         "select name,powers,role from assignments where room=%s and name=%s",

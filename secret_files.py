@@ -4,7 +4,13 @@ import json
 import os
 from pathlib import Path
 
-NAMES = ("DATABASE_URL", "MESH_VAULT_KEY", "MESH_PEER_SECRET", "MESH_WAKE_SECRET")
+NAMES = (
+    "DATABASE_URL",
+    "MESH_VAULT_KEY",
+    "MESH_PEER_SECRET",
+    "MESH_WAKE_SECRET",
+    "MESH_CREATION_CODE",
+)
 LIMIT = 64 * 1024
 
 

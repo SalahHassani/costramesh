@@ -35,12 +35,13 @@ def free_port():
 
 def as_root(folder, *command):
     """Files of the container accounts belong to others, so a container handles them."""
-    subprocess.run(
+    return subprocess.run(
         ["docker", "run", "--rm", "--user", "0", "--network", "none", "-w", "/place"]
         + ["-v", f"{folder}:/place", "-v", f"{PLACE}:/deploy:ro", IMAGE, *command],
         check=True,
-        stdout=subprocess.DEVNULL,
-    )
+        stdout=subprocess.PIPE,
+        text=True,
+    ).stdout
 
 
 class Host:
@@ -63,6 +64,9 @@ class Host:
             "MESH_BACKUPS": str(folder / "backups"),
         }
         as_root(folder, "sh", "/deploy/secrets.sh")
+
+    def code(self):
+        return as_root(self.folder, "cat", "/place/secrets/creation_code")
 
     def compose(self, *words, check=True):
         done = subprocess.run(
@@ -214,6 +218,7 @@ def fill(host):
     room = host(
         "POST",
         "/sandboxes",
+        headers={"X-Creation-Code": host.code()},
         json={"security": "key", "name": "Alex", "persistent": True},
     ).json()
     for headers in host.join(room):

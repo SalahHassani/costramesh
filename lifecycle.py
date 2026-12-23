@@ -45,7 +45,7 @@ CLASSES = {
         task_requests work_questions workspace_checks workspace_revisions workspaces""",
     AUDIT: """agent_credentials agent_reviews audit capability_proofs file_requests gateway_credentials
         gateway_workers invitations membership_requests outbound_requests
-        primary_mission_versions provider_statements sandbox_invites work_events""",
+        primary_mission_versions provider_statements sandbox_invites security_events work_events""",
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
         knowledge_versions project_versions projects run_artifacts versions""",

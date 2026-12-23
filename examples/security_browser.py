@@ -80,7 +80,10 @@ def seed(client):
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
-        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        # Without the content policy, because it would hide that a page runs foreign text.
+        page = browser.new_page(
+            viewport={"width": 1280, "height": 900}, bypass_csp=True
+        )
         dialogs: list[str] = []
         errors: list[str] = []
 

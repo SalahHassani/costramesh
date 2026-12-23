@@ -1,0 +1,82 @@
+# Threat model and security review
+
+State: M64, 23 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#6-independent-review-m50-m54-m64) says what another person should do.
+
+## What we protect, and from whom
+
+| Asset | Where it is |
+| --- | --- |
+| Mission content: tasks, messages, files, code, knowledge | PostgreSQL, backups, folders of workers |
+| Keys: owner token, member keys, worker keys, provider keys | Digests in PostgreSQL, provider keys sealed with the vault key, the browser of each person |
+| The computers of people who run agents | Outside of CostraMesh |
+| Money at a provider | Outside of CostraMesh |
+| The records of who did what | PostgreSQL |
+
+| Attacker | Has | Must not get |
+| --- | --- | --- |
+| Visitor | The address of the server | Anything of a sandbox, or its disk |
+| Another site in a member's browser | The member's browser | Any action or content |
+| Observer, worker | A valid key with a small role | More than the role, another sandbox |
+| Former member | Keys from before the revocation, and what they created | Anything after the revocation |
+| Misled or hostile agent | One worker key and the text of its task | Other runs, permissions it was not given, the computer of others |
+| Author of a file, page or message | Text that an agent or person reads | Orders that are followed with somebody's rights |
+| Reader of a backup | A copy of the database | Working keys, provider keys |
+| Remote agent, tool server, peer | A connection that we opened | More than the task that was sent |
+
+The operator of the server and of the database is trusted. So is the owner of a computer for what runs there.
+
+## Boundaries
+
+| Area | Boundary | Checked by |
+| --- | --- | --- |
+| Identity | A session ends with its connection. The key and the role are read again from the database for every request. An open page is checked every two seconds | `test_adversary`, `test_security` |
+| Execution | Isolated runs, artifact checks and code checks are in containers without network and privileges. Trusted runs have the rights of the person who started the worker | `test_isolation`, `python -m examples.isolation_check` |
+| Agents among each other | A worker key opens the runs of one agent. The lease of an attempt opens only that attempt | `test_gateway`, the mission `adversary` |
+| Data | Every query names the sandbox. Archives are checked before anything is stored | `test_adversary` |
+| Browser | No cookies, so no request carries a right by itself. Only scripts of this server run | `test_security`, `security_browser` |
+| Prompt injection | Text of others reaches an agent as data with its source. The server decides on every tool call. This limits the damage and does not prevent that a model is misled | `test_adversary`, the mission `adversary` |
+
+## Findings
+
+Each finding was reproduced first. "Test" names the regression test in `tests/test_security.py`.
+
+| | Severity | What was possible | Change | Test |
+| --- | --- | --- | --- | --- |
+| S1 | Medium | `/docs` and `/redoc` loaded scripts of another company into the origin of the office, where saved keys are. A change at that company could have read them. The content policy only forbade framing | Both pages are gone. The policy allows only scripts of this server, and no page has inline script | `s1` |
+| S2 | Medium, needs a leaked backup | Owner tokens were stored as they are. A reader of one backup could delete every sandbox or change its address | Only digests are stored. The upgrade converts existing ones | `s2` |
+| S3 | High | A stolen member key could create a worker key. Revoking the member stopped it, but a new key for the same person made it work again | Revoking a member revokes the worker keys of their agents and those that they issued | `s3` |
+| S4 | Low | Any site could make a visitor's browser create sandboxes on a server in their network | Changes from another origin are refused, for every address | `s4` |
+| S5 | Medium on a public server | Everybody could create sandboxes without limit | `MESH_CREATION_CODE`, made by the production setup | `s5` |
+| S6 | Medium | Refused attempts and changes of keys left no record, and records could be edited by any part of the program | Append-only records, written by the database | `s6` |
+| S7 | Low | A changed `.github`, `.claude` or `.vscode` file looked like any other change in a review, although other programs run what it says | Such files are marked in the review. Agents that CostraMesh starts ignore the settings of a project | `s7` |
+
+Also looked at, without a finding: string building in SQL (only names from the program), all started processes (argument lists, no shell with foreign text), 64 pinned Python packages and the TypeScript client (no known vulnerability on the day of the review), requests to other hosts (fixed lists, no redirects, no proxy from the environment), downloads (always as an attachment).
+
+## Accepted or open
+
+| | Risk | Why, or when |
+| --- | --- | --- |
+| A1 | A backup is not encrypted, and restoring an old one brings back member keys that were revoked later | M65 |
+| A2 | No limit for requests from one address, apart from connections | M65 |
+| A3 | An open sandbox is open to everybody who knows its ID, and names in it are claims | By design. Protected is the default in the browser |
+| A4 | Sandbox IDs are stored readable. They open only open sandboxes | By design |
+| A5 | The account of the application owns its tables, so a successful SQL injection could remove the append-only rule | Signed checkpoints outside of the database come with M68 |
+| A6 | A browser profile keeps the keys if the person wants that | The option can be cleared, and **Forget credentials** removes them |
+| A7 | A container shares the kernel with its host | [Isolation](isolation.md#what-remains) |
+| A8 | A model can be misled within its permissions | Small permissions and reviews. No filter prevents this reliably |
+
+## Assessment
+
+After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests and reading by the author. For real data on a public address, A1, A2 and the independent review should be closed first.
+
+## Repeat the review
+
+```sh
+python -m pytest tests/test_security.py tests/test_adversary.py
+python -m examples.attack_surface && git diff docs/attack-surface.md
+python -m examples.isolation_check --image "$(docker image inspect --format '{{.Id}}' costramesh-agent)"
+ruff check --select S --ignore S101,S311 --exclude tests,examples .
+pip-audit -r requirements.txt --disable-pip --no-deps
+```
+
+The second last command lists places to read, not errors.

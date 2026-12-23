@@ -83,6 +83,12 @@ def configuration(environ=os.environ):
             yield problem(
                 "origins", "MESH_BROWSER_ORIGINS allows an address without TLS."
             )
+    if any(origin[1] not in LOCAL for origin in origins) and not (
+        environ.get("MESH_CREATION_CODE") or environ.get("MESH_CREATION_CODE_FILE")
+    ):
+        yield notice(
+            "creation", "Everybody who reaches this server may create sandboxes."
+        )
 
 
 def number(db, query, values=()):

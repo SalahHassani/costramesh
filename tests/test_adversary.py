@@ -32,6 +32,8 @@ PUBLIC = {
         "/ready",
         "/worker-ready",
         "/release",
+        "/room.js",
+        "/release.js",
         "/office.js",
         "/charts.js",
         "/office.css",

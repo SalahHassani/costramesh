@@ -53,9 +53,9 @@ Needs a Linux server with a host name, and a second one for the restore. No mode
 5. Stop the worker container. Expect an alert at your `MESH_ALERT_URL` within three minutes, and another when it runs again.
 6. Install the agent worker as a service on its own computer, as in [An agent's computer](runbooks.md#an-agents-computer-is-gone), and restart that computer. Expect the worker to connect by itself.
 
-## 6. Independent review (M50, M54)
+## 6. Independent review (M50, M54, M64)
 
-Ask someone who did not write this to read [security](security.md), [deployment](deployment.md) and [runbooks](runbooks.md), to try the attack tests with ideas of their own, and to do one restore with only the written steps. Record who, when, and what they found.
+Ask someone who did not write this to read the [threat model](threat-model.md), [security](security.md), [deployment](deployment.md) and [runbooks](runbooks.md), to try the attack tests with ideas of their own, to run `python -m examples.isolation_check` on the computer of a worker, and to do one restore with only the written steps. Record who, when, and what they found.
 
 ## 7. What real agents remember (M56)
 
