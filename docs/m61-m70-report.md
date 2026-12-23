@@ -10,6 +10,7 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M62 · Agent interoperability](#m62--agent-interoperability) | Done, no foreign agent used yet | `feat(m62)` |
 | [M63 · Budgets](#m63--budgets-and-reservations) | Done | `feat(m63)` |
 | [M64 · Security](#m64--security) | Done, not reviewed by another person | `feat(m64)` |
+| [M65 · Several hosts and recovery](#m65--several-hosts-and-recovery) | Done on one computer, no second physical host used yet | `feat(m65)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -24,6 +25,8 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M63 | Reject what does not fit | A run waits when the budget is only held by running work, and is stopped only when the budget cannot cover it. Otherwise a person would have to restart runs that needed nothing but patience |
 | M64 | Security records in code | The database writes them by triggers on the tables of keys and permissions. Code could forget a path |
 | M64 | Private backups | Encryption comes with M65, where the backup format changes anyway |
+| M65 | Revoked credentials are not brought back by a restore | A backup cannot know later revocations, so a restore makes every key invalid and the owner token gives a new one. A list of revocations beside the backups would be lost with the host |
+| M65 | Encrypted backups, keys separate | Public key encryption. With one shared key, the server that makes the backups could also open them |
 
 ## Before the first change
 
@@ -88,3 +91,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | The author of the code did the review. Backups are not encrypted yet, and there is no limit for requests from one address. Both come with M65 |
 | Docs | [Threat model](threat-model.md), [attack surface](attack-surface.md), [security](security.md), [isolation](isolation.md#check-it-on-your-computer) |
 | Remaining | [Independent review](real-runs.md#6-independent-review-m50-m54-m64) |
+
+## M65 · Several hosts and recovery
+
+**What it does.** Several API processes share one database without sticky sessions, leave in order, and give up what a lost process held. Backups can be sealed with a key that is not on the server. A restore brings no key back.
+
+| | |
+| --- | --- |
+| Files | New `api_state.py`, `metrics.py`, `sealing.py`, `tests/test_processes.py`, `tests/test_disaster.py`. Changed `server.py`, `recovery.py`, `access_control.py`, `task_stream.py`, `doctor.py`, start page, production setup, `examples/disaster.py`, docs |
+| Architecture | The dictionary of sessions in memory is gone. A session is a row with digests, bound to a process that says it is alive. Limits for strangers are counted in an unlogged table, and only for requests without a valid key, so ordinary requests write nothing |
+| Database | Revision 33: `api_processes`, `api_sessions`, `request_limits`. All three are temporary data and are cleared by a restore. Going back only drops them |
+| Tests | 15 new ones. With two real processes: a page on one and requests to the other, revocation, leaving in order, a killed process, a process that was given up while it slept, limits counted together. Sealed files with a changed part, a missing end, parts in another order and a wrong key. Revoked member and worker keys after a restore, and the owner's way back. The drill with containers: every step passed, 37 seconds from the loss to a working second installation. Its image was built for the test on the full `python:3.12` base, because the test network does not reach the Debian package server; the repository's Dockerfile is unchanged. Full suite: 435 passed, 7 skipped, 8 failed. The eight expected the old behaviour (old member keys after a restore, sessions in the memory of one process, a hidden metrics page). They were corrected and all passed when run again |
+| Security | A copy of the database opens no session. Closes A1 and A2 of the [threat model](threat-model.md#accepted-or-open), as far as it says there |
+| Limits | All processes ran on one computer. The database is one server, and its availability is the limit. The recovery point is the time between two copied backups |
+| Docs | [Several API processes](deployment.md#several-api-processes), [monitoring](deployment.md#monitoring), [runbooks](runbooks.md#sealed-backups) |
+| Remaining | Section 5 of the [real runs](real-runs.md), with real hosts |

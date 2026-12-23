@@ -205,8 +205,8 @@ class Authenticator:
 
     def valid(self, db, room, security, j):
         if security == "open":
-            return not j.api_key
-        if security != "key" or not j.api_key:
+            return not j.key_digest
+        if security != "key" or not j.key_digest:
             return False
         row = db.execute(
             """select k.digest from member_keys k join assignments a using(room,name)
@@ -214,7 +214,7 @@ class Authenticator:
             (room, j.name, j.human),
         ).fetchone()
         return bool(
-            row and secrets.compare_digest(row[0], digest(j.api_key.get_secret_value()))
+            row and secrets.compare_digest(row[0], j.key_digest)
         )
 
 

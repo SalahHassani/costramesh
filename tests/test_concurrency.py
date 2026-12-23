@@ -19,7 +19,7 @@ SOON = 5
 
 @pytest.fixture
 def desk(client):
-    room = create(client)
+    room = client.room = create(client)
     with client.websocket_connect("/stream") as ws:
         headers = owner(ws, room)
         mission(client, headers)
@@ -87,10 +87,15 @@ def test_reads_and_heartbeats_do_not_wait_for_a_change(desk):
 
 
 def test_an_open_page_polls_without_the_lock(desk):
-    _, headers, _, _, _ = desk
+    client, headers, _, _, _ = desk
     with busy() as db:
         room = db.execute("select id from rooms").fetchone()[0]
-        session = server.sessions[headers["Authorization"]]
+        session = server.Join(
+            sandbox_id=server.session(headers["Authorization"]).sandbox_id,
+            name="Owner",
+            human=True,
+            api_key=client.room["api_key"],
+        )
         started = time.monotonic()
         result = server.exchange(session, 0)
         assert result[2][0] == "Owner" and time.monotonic() - started < SOON
@@ -193,11 +198,10 @@ def test_readers_never_skip_an_event(desk):
 def test_open_pages_share_connections_and_still_hear_everything(desk):
     """Pages that wait hold no database connection. News and revocation reach them."""
     client, headers, worker, job, _ = desk
-    room = server.sessions[headers["Authorization"]]
+    room = server.session(headers["Authorization"])
     joining = {"sandbox_id": room.sandbox_id, "name": "Owner", "human": True}
     joining |= {"capabilities": ["mission-events"], "work_cursor": 0}
-    assert room.api_key
-    joining["api_key"] = room.api_key.get_secret_value()
+    joining["api_key"] = client.room["api_key"]
 
     def connections():
         with server.store.connect() as db:

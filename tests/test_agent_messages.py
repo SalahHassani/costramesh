@@ -8,7 +8,7 @@ import office_team as team
 import pytest
 from fastapi.testclient import TestClient
 from office_team import submit
-from old_schema import back_to
+from old_schema import upgrade
 from test_agent_runtime import wait_state
 from test_membership import apply, create, key_join
 
@@ -386,9 +386,7 @@ def test_revision_15_upgrade_keeps_conversations(desk):
         path, headers=headers, json={"key": "1", "text": "Kept"}
     ).raise_for_status()
     before = client.get(path, headers=headers).json()
-    with server.store.connect() as db:
-        back_to(db, 15)
-    server.store.setup(server.store.url)
+    upgrade(server.store, 15)
     assert client.get(path, headers=headers).json() == before
     with server.store.connect() as db:
         assert db.execute("select purpose from conversations").fetchall() == [

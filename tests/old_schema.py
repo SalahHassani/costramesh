@@ -2,6 +2,7 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    33: "drop table request_limits,api_sessions,api_processes",
     # The digests of owner tokens stay, because the tokens cannot be brought back.
     32: """drop table security_events; drop trigger append_only on audit;
         drop function security_record cascade; drop function append_only cascade""",
@@ -36,6 +37,22 @@ ADDED = {
     16: """drop table message_recipients,message_envelopes;
         alter table conversations drop column purpose""",
 }
+
+
+def upgrade(store, revision):
+    """Go back and come again, while a page stays open that a real upgrade would close."""
+    with store.connect() as db:
+        kept = [
+            (table, db.execute(f"select * from {table}").fetchall())
+            for table in ("api_processes", "api_sessions")
+        ]
+        back_to(db, revision)
+    store.setup(store.url)
+    with store.connect() as db:
+        for table, rows in kept:
+            for row in rows:
+                places = ",".join(["%s"] * len(row))
+                db.execute(f"insert into {table} values({places})", row)
 
 
 def back_to(db, revision):

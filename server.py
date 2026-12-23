@@ -33,6 +33,7 @@ import agent_messages
 import agent_registry
 import agent_runs
 import analytics
+import api_state
 import artifact_checks
 import capabilities
 import circles
@@ -52,6 +53,7 @@ import knowledge_index
 import ledger
 import lifecycle
 import membership
+import metrics
 import mission_log
 import missions
 import operations
@@ -117,6 +119,10 @@ class Join(BaseModel):
     human: bool = False
     role: Literal["coordinator", "worker", "observer"] = "worker"
 
+    @property
+    def key_digest(self):
+        return acl.digest(self.api_key.get_secret_value()) if self.api_key else None
+
 
 class Post(BaseModel):
     signature: str | None = Field(default=None, max_length=128)
@@ -127,7 +133,8 @@ class Post(BaseModel):
 class Admin(BaseModel):
     sandbox_id: str
     owner: str
-    action: Literal["rotate", "close", "extend"]
+    action: Literal["rotate", "close", "extend", "recover"]
+    name: str = Field(default="owner", pattern=r"^[a-zA-Z0-9_-]{1,32}$")
 
 
 class AuditLog:
@@ -267,6 +274,7 @@ async def lifespan(app):
     lifecycle.settings()
     ledger.prices()
     ledger.guesses()
+    drain = int(os.getenv("MESH_DRAIN_SECONDS") or 0)
     websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
         import pgserver
@@ -278,7 +286,11 @@ async def lifespan(app):
     try:
         store.setup(url)
         expire()
+        limits.reset()
+        processes.start(store.connect)
+        api_state.drain(processes.leaving, drain)
         task = asyncio.create_task(sweep())
+        alive = asyncio.create_task(processes.run(store.connect))
         sender = asyncio.create_task(wake.run(store, policy))
         worker_stop = asyncio.Event()
         worker = (
@@ -296,7 +308,9 @@ async def lifespan(app):
             finally:
                 sender.cancel()
                 task.cancel()
-                await asyncio.gather(sender, task, return_exceptions=True)
+                alive.cancel()
+                await asyncio.gather(sender, task, alive, return_exceptions=True)
+                processes.stop(store.connect)
     finally:
         store.close_idle()
         if not os.getenv("DATABASE_URL"):
@@ -310,11 +324,37 @@ MAX_BODY = 6 * 1024 * 1024
 app = FastAPI(lifespan=lifespan, max_body_size=MAX_BODY, docs_url=None, redoc_url=None)
 
 
+# These take a guess at a secret from anybody, or fill the disk. Every call counts.
+OPEN = ("/sandboxes", "/admin", "/invitations/redeem", "/membership/requests", "/peer/")
+OPEN_PER_MINUTE, REFUSED_PER_MINUTE = 60, 240
+
+
+async def counted(address, kind, usual):
+    most = api_state.setting(f"MESH_{kind.upper()}_PER_MINUTE", usual)
+    try:
+        return await asyncio.to_thread(limits.count, store.connect, address, kind, most)
+    except psycopg.Error:
+        return True  # Without the database the request fails by itself.
+
+
 @app.middleware("http")
 async def protect_responses(request: Request, call_next):
     if security.foreign(request):
         return JSONResponse({"detail": "This site may not change anything."}, 403)
+    address = request.client.host if request.client else "unknown"
+    if limits.waits(address) or (
+        request.method == "POST"
+        and request.url.path.startswith(OPEN)
+        and not await counted(address, "open", OPEN_PER_MINUTE)
+    ):
+        return JSONResponse(
+            {"detail": "Too many requests from this address. Try again in a minute."},
+            429,
+            {"Retry-After": str(limits.waits(address))},
+        )
     response = await call_next(request)
+    if response.status_code == 401:
+        await counted(address, "refused", REFUSED_PER_MINUTE)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if response.headers.get("content-type", "").startswith("text/html"):
         response.headers.update(security.PAGE_HEADERS)
@@ -334,7 +374,15 @@ async def validation_error(_request: Request, exc: RequestValidationError):
     )
 
 
-sessions: dict[str, Join] = {}
+processes = api_state.Processes()
+limits = api_state.Limits()
+
+
+def session(authorization):
+    """The participant behind a session token, in whichever process they are connected."""
+    with store.read_transaction() as db:
+        return api_state.find(db, authorization)
+
 
 # These actions only read. They use one snapshot instead of the sandbox lock, are not
 # audited and do not use the change limit. PostgreSQL refuses a write in them.
@@ -357,6 +405,22 @@ READS = frozenset(
 )
 
 
+# Decisions that a person has to make.
+HUMAN = frozenset(
+    (
+        "code.review",
+        "memory.approve",
+        "outbound.review",
+        "vault.manage",
+        "mission.manage",
+        "membership.read",
+        "membership.review",
+        "peer.read",
+        "peer.manage",
+    )
+)
+
+
 @contextmanager
 def access(authorization, action):
     # Coordinators watch live pages. Those reads need the same power as a change, but they
@@ -364,35 +428,22 @@ def access(authorization, action):
     watching = action == "mission.observe"
     if watching:
         action = "mission.manage"
-    j = sessions.get(authorization)
-    if not j or not auth.accept(j):
-        raise HTTPException(401)
-    if (
-        action
-        in (
-            "code.review",
-            "memory.approve",
-            "outbound.review",
-            "vault.manage",
-            "mission.manage",
-            "membership.read",
-            "membership.review",
-            "peer.read",
-            "peer.manage",
-        )
-        and not j.human
-    ):
-        raise HTTPException(
-            403,
-            "A human session must approve facts."
-            if action == "memory.approve"
-            else "A human session is required.",
-        )
+    needs_human = action in HUMAN
     reading = watching or action in READS
     transaction = store.read_transaction if reading else store.connect
-    denied = None
+    denied = j = None
     try:
         with transaction() as db:
+            j = api_state.find(db, authorization)
+            if not j or not auth.accept(j):
+                raise HTTPException(401)
+            if needs_human and not j.human:
+                raise HTTPException(
+                    403,
+                    "A human session must approve facts."
+                    if action == "memory.approve"
+                    else "A human session is required.",
+                )
             row = db.execute(
                 """select r.id,a.name,a.powers,a.role,r.security,
                   set_config('mesh.actor',a.name,true)
@@ -418,7 +469,7 @@ def access(authorization, action):
                 audit.write(db, row[0], j.name, action)
     finally:
         # Only now, because this transaction held the sandbox and was rolled back.
-        if denied is not None:
+        if j and denied is not None:
             security.refused(store.connect, denied, j.name, action)
     if action == "resource.read":
         # A download is recorded before its content leaves, without holding the sandbox.
@@ -525,6 +576,8 @@ def release_report():
 
 @app.get("/ready")
 def readiness():
+    if processes.leaving.is_set():
+        raise HTTPException(503, "This process is about to stop.")
     try:
         with store.connect() as db:
             if db.execute("select revision from mesh_schema").fetchone() == (
@@ -680,6 +733,21 @@ def admin(cmd: Admin):
         if cmd.action == "close":
             schema.remove_rooms(db, "id=%s", (room,))
             return {"closed": True}
+        if cmd.action == "recover":
+            # The owner lost their key, or a restored backup made all keys invalid.
+            if not (
+                kept := db.execute(
+                    "select expires='infinity' from rooms where id=%s and security='key'",
+                    (room,),
+                ).fetchone()
+            ):
+                raise HTTPException(409, "Only a protected sandbox has member keys.")
+            acl.revoke(db, room, cmd.name)
+            member = acl.Member(
+                name=cmd.name, human=True, role="coordinator", hours=168
+            )
+            result = acl.issue(db, room, member, permanent=kept[0])
+            return {**result, "sandbox_id": cmd.sandbox_id}
         if cmd.action == "rotate":
             db.execute("delete from invitations where room=%s", (room,))
             membership.reset_invitation(db, room)
@@ -714,7 +782,8 @@ def messages(db, room, cursor):
     ]
 
 
-app.include_router(task_stream.routes(access, sessions, messages))
+app.include_router(task_stream.routes(access, session, messages))
+app.include_router(metrics.routes(store))
 
 
 @app.get("/messages")
@@ -961,26 +1030,26 @@ async def stream(ws: WebSocket):
         await ws.close(code=1013)
         return
     try:
-        await serve_socket(ws)
+        await serve_socket(ws, peer)
     finally:
         socket_admission.release(peer)
 
 
-async def serve_socket(ws: WebSocket):
+async def serve_socket(ws: WebSocket, address):
     await ws.accept()
     try:
         j = Join.model_validate(await asyncio.wait_for(ws.receive_json(), 10))
         if not auth.accept(j):
             raise PermissionError
         cursor = j.cursor
-        session = "Bearer " + secrets.token_urlsafe(32)
+        token, life = "", processes.lives
         incoming = None
         pulse.pages[j.sandbox_id] += 1
         try:
             previous = None
             joining = True
             post: Post | tasks.Command | None = None
-            while True:
+            while life == processes.lives:
                 # Taken before the step, so a change during it is seen as new afterwards.
                 mark, stepped = await pulse.mark(j.sandbox_id), time.monotonic()
                 response, previous, actor, board, rows = await asyncio.to_thread(
@@ -989,7 +1058,9 @@ async def serve_socket(ws: WebSocket):
                 if post is not None:
                     task_stream.notify(j.sandbox_id)
                 if joining:
-                    sessions[session] = j
+                    token = await asyncio.to_thread(
+                        processes.open, store.connect, j, address
+                    )
                     await ws.send_json(
                         {
                             "type": "joined",
@@ -1003,7 +1074,7 @@ async def serve_socket(ws: WebSocket):
                                 "plugins",
                                 "signing",
                             ],
-                            "authorization": session,
+                            "authorization": token,
                             "signing_scope": j.signing_scope,
                             "powers": actor[1],
                             "role": actor[2],
@@ -1053,13 +1124,18 @@ async def serve_socket(ws: WebSocket):
                     post = tasks.Command.model_validate(packet)
                 else:
                     post = Post.model_validate(packet)
+            # This process was silent for so long that its sessions are gone.
+            await ws.close(1012)
         finally:
-            sessions.pop(session, None)
+            if token:
+                await asyncio.to_thread(processes.close, store.connect, token)
             pulse.pages -= Counter([j.sandbox_id])
             if incoming is not None:
                 incoming.cancel()
                 await asyncio.gather(incoming, return_exceptions=True)
     except WebSocketDisconnect:
         pass
+    except api_state.TooMany:
+        await ws.close(1013)
     except (PermissionError, ValidationError, ValueError, TimeoutError, KeyError):
         await ws.close(1008)

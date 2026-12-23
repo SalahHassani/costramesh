@@ -86,6 +86,13 @@ def owner(ws, room):
     return key_join(ws, room, "Owner", room["api_key"], True)[0]
 
 
+def recovered(client, room):
+    """After a restore no old key works. The owner token gives a new one."""
+    body = {"sandbox_id": room["sandbox_id"], "owner": room["owner"]}
+    answer = client.post("/admin", json={**body, "action": "recover", "name": "Owner"})
+    room["api_key"] = answer.raise_for_status().json()["api_key"]
+
+
 def submit(text="Done", **values):
     return {"action": "submit", "summary": text, **values}
 

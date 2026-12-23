@@ -40,7 +40,10 @@ def test_pending_read_survives_poll(monkeypatch):
 
         monkeypatch.setattr(server.pulse, "look", lambda rooms: {})
         monkeypatch.setattr(server, "exchange", exchange)
-        await asyncio.wait_for(server.serve_socket(cast(server.WebSocket, Socket())), 3)
+        monkeypatch.setattr(server.processes, "open", lambda *_: "token")
+        monkeypatch.setattr(server.processes, "close", lambda *_: None)
+        socket = cast(server.WebSocket, Socket())
+        await asyncio.wait_for(server.serve_socket(socket, "127.0.0.1"), 3)
         assert replies[-1] == {"type": "ack", "key": "command"}
 
     asyncio.run(scenario())

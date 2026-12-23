@@ -21,10 +21,12 @@ import pgserver
 import psycopg
 from psycopg import conninfo, sql
 
+import access_control as acl
 import agent_runs
 import mission_log
 import planning
 import schema
+import sealing
 import secret_files
 
 BIN = Path(pgserver.__file__).parent / "pginstall" / "bin"
@@ -162,6 +164,7 @@ def checksum(path):
 
 
 def backup(url, directory):
+    """Copy the database as it is. Use close() before the copy goes anywhere else."""
     directory.mkdir(mode=0o700, parents=True, exist_ok=False)
     archive = directory / "database.dump"
     with psycopg.connect(url) as db:
@@ -191,23 +194,51 @@ def backup(url, directory):
     return expected
 
 
-def restore(directory, target):
+def close(directory, target, recipient):
+    """A copy of this backup that only the holder of the private key can open."""
+    target.mkdir(mode=0o700, parents=True, exist_ok=False)
+    sealed = target / "database.sealed"
+    sealing.seal(directory / "database.dump", sealed, recipient)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    manifest |= {"format": 4, "sealed_sha256": checksum(sealed)}
+    (target / "manifest.json").write_text(json.dumps(manifest, indent=2))
+
+
+@contextmanager
+def opened(directory, key=None):
+    """A checked backup that can be read, whether it was sealed or not."""
+    manifest = json.loads((directory / "manifest.json").read_text())
+    if manifest["format"] != 4:
+        yield directory, intact(directory)
+        return
+    sealed = directory / "database.sealed"
+    if checksum(sealed) != manifest["sealed_sha256"]:
+        raise ValueError("Backup integrity check failed")
+    if key is None:
+        raise ValueError("This backup is sealed. Name its private key with --key.")
+    with tempfile.TemporaryDirectory(prefix="mesh-open-") as place:
+        sealing.unseal(sealed, Path(place) / "database.dump", key)
+        text = json.dumps({**manifest, "format": 3})
+        (Path(place) / "manifest.json").write_text(text)
+        yield Path(place), intact(Path(place))
+
+
+def restore(directory, target, key=None, *, keep_members=False):
     """Restore into a new embedded data directory."""
-    manifest = intact(directory)
-    with local(target, fresh=True) as url:
-        return load(directory, manifest, url)
+    with opened(directory, key) as (place, manifest), local(target, fresh=True) as url:
+        return load(place, manifest, url, keep_members)
 
 
-def restore_server(directory, url):
+def restore_server(directory, url, key=None, *, keep_members=False):
     """Restore into the empty database of a PostgreSQL server."""
-    manifest = intact(directory)
     with psycopg.connect(url) as db:
         row = db.execute(
             "select count(*) from pg_class where relnamespace='public'::regnamespace"
         ).fetchone()
         if row is None or row[0]:
             raise ValueError("The database is not empty. Restore into a new one.")
-    return load(directory, manifest, url)
+    with opened(directory, key) as (place, manifest):
+        return load(place, manifest, url, keep_members)
 
 
 def intact(directory):
@@ -218,7 +249,7 @@ def intact(directory):
     return manifest
 
 
-def load(directory, manifest, url):
+def load(directory, manifest, url, keep_members=False):
     with psycopg.connect(url) as db:
         db.execute("create table mesh_restore_pending (started timestamptz)")
     archive = directory / "database.dump"
@@ -255,6 +286,7 @@ def load(directory, manifest, url):
         actual = {**inventory(db), **extra}
         if actual != manifest["inventory"]:
             raise ValueError("Restored data differs from snapshot")
+        acl.act(db, "system:restore")
         # A request used after the snapshot must never be executable again.
         circle_table = db.execute("select to_regclass('circles')").fetchone()
         if circle_table and circle_table[0]:
@@ -278,6 +310,15 @@ def load(directory, manifest, url):
         """)
         db.execute("delete from generation_jobs")
         db.execute("delete from worker_heartbeats")
+        db.execute("delete from api_processes")
+        db.execute("delete from request_limits")
+        # Nobody can tell from here which members lost their access after the snapshot.
+        # The owner token still works, and gives its holder a new key.
+        suspended = 0
+        if not keep_members:
+            suspended = db.execute(
+                "update member_keys set expires=now() where expires>now()"
+            ).rowcount
         db.execute("delete from wasm_jobs")
         # The archive may predate a revocation, so every worker must connect again.
         db.execute("update gateway_credentials set revoked=now() where revoked is null")
@@ -326,25 +367,42 @@ def load(directory, manifest, url):
                 status="cancelled",
             )
         schema.remove_rooms(db, "expires<=now()")
-        return {"verified": actual, "cancelled_jobs": len(jobs)}
+        db.execute(
+            """insert into security_events(room,kind,actor)
+            select id,'sandbox.restored','system:restore' from rooms"""
+        )
+        return {
+            "verified": actual,
+            "cancelled_jobs": len(jobs),
+            "suspended_members": suspended,
+        }
 
 
-def verify(directory):
+def verify(directory, key=None):
     """Restore into a temporary database, compare everything and throw it away."""
     with tempfile.TemporaryDirectory(prefix="mesh-verify-") as place:
-        return restore(directory, Path(place) / "database")
+        return restore(directory, Path(place) / "database", key)
 
 
-def rotate(url, folder, keep):
-    """Make a dated backup, prove that it restores, and only then drop the oldest."""
+def rotate(url, folder, keep, recipient=None):
+    """Make a dated backup, prove that it restores, and only then drop the oldest.
+
+    With a recipient, the readable copy exists only in the temporary folder."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for left in folder.glob("*Z.unfinished"):
         shutil.rmtree(left)  # An earlier process was killed. Only one may run.
     name = datetime.now(UTC).strftime(DATED)
     unfinished = folder / f"{name}.unfinished"
     try:
-        backup(url, unfinished)
-        verify(unfinished)
+        if recipient:
+            with tempfile.TemporaryDirectory(prefix="mesh-backup-") as place:
+                plain = Path(place) / "backup"
+                backup(url, plain)
+                verify(plain)
+                close(plain, unfinished, recipient)
+        else:
+            backup(url, unfinished)
+            verify(unfinished)
     except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
         raise
@@ -367,11 +425,12 @@ def dated(folder):
     return sorted(found)
 
 
-def repeat(url, folder, keep, hours):
+def repeat(url, folder, keep, hours, recipient=None):
     while True:
         wait = hours
         try:
-            print(f"Backup {rotate(url, folder, keep).name} made and verified.")
+            made = rotate(url, folder, keep, recipient)
+            print(f"Backup {made.name} made and verified.")
         except (psycopg.Error, subprocess.CalledProcessError, OSError, ValueError) as e:
             if not hours:
                 raise
@@ -388,8 +447,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=["backup", "restore", "verify", "rotate", "rollback-indexes"],
-        help="rotate makes a dated, verified backup and removes the oldest",
+        choices=[
+            *("backup", "restore", "verify", "rotate"),
+            *("make-key", "rollback-indexes"),
+        ],
+        help="rotate makes a dated, verified backup and removes the oldest. "
+        "make-key makes the key that opens sealed backups",
     )
     parser.add_argument(
         "data",
@@ -401,10 +464,26 @@ def main():
     parser.add_argument(
         "--keep", type=int, default=14, help="Backups that rotate keeps"
     )
+    parser.add_argument(
+        "--key", type=Path, help="Private key of sealed backups. Never on the server"
+    )
+    parser.add_argument(
+        "--keep-members",
+        action="store_true",
+        help="Leave member keys valid. Only if nobody lost access since the backup",
+    )
     parser.add_argument("--every", type=float, default=0, help="Hours between backups")
     args = parser.parse_args()
     secret_files.load()
     server = os.getenv("DATABASE_URL")
+    if args.action == "make-key":
+        if not args.key:
+            parser.error("--key required: the new file for the private key")
+        print("MESH_BACKUP_RECIPIENT=" + sealing.make_key(args.key))
+        return
+    key = sealing.private(args.key) if args.key else None
+    text = os.getenv("MESH_BACKUP_RECIPIENT")
+    recipient = sealing.recipient(text) if text else None
     if args.action != "rollback-indexes" and not args.archive:
         parser.error("--archive required")
     if args.keep < 1 or args.every < 0:
@@ -412,7 +491,7 @@ def main():
     if args.action == "verify":
         if args.data:
             parser.error("verify uses its own temporary database.")
-        checked = verify(args.archive)["verified"]
+        checked = verify(args.archive, key)["verified"]
         print(f"Verified {len(checked.get('all', {}).get('tables', ()))} tables.")
         return
     if bool(server) == bool(args.data):
@@ -421,18 +500,28 @@ def main():
         parser.error("rollback-indexes is for the embedded profile only.")
     if args.action == "restore":
         report = (
-            restore_server(args.archive, server)
+            restore_server(args.archive, server, key, keep_members=args.keep_members)
             if server
-            else restore(args.archive, args.data)
+            else restore(args.archive, args.data, key, keep_members=args.keep_members)
         )
         tables = report["verified"].get("all", {}).get("tables", {})
         print(f"Restored and compared {len(tables)} tables.")
+        if report["suspended_members"]:
+            print(
+                f"{report['suspended_members']} member keys no longer work. Each owner "
+                "gets a new one with the owner token, and gives new ones to the others."
+            )
         return
     with nullcontext(server) if server else local(args.data) as url:
         if args.action == "backup":
-            print(backup(url, args.archive))
+            if recipient:
+                with tempfile.TemporaryDirectory(prefix="mesh-backup-") as place:
+                    print(backup(url, Path(place) / "backup"))
+                    close(Path(place) / "backup", args.archive, recipient)
+            else:
+                print(backup(url, args.archive))
         elif args.action == "rotate":
-            repeat(url, args.archive, args.keep, args.every)
+            repeat(url, args.archive, args.keep, args.every, recipient)
         else:
             with psycopg.connect(url) as db:
                 schema.rollback_indexes(db)

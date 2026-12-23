@@ -6,14 +6,13 @@ import threading
 import pytest
 from gateway_worker import WORK, Worker, connect
 from office_team import agent, control, mission, owner, start, submit, task
-from old_schema import back_to
+from old_schema import upgrade
 from test_agent_runtime import wait_state
 from test_ledger import USED, events, limit, spending
 from test_membership import create
 
 import ledger
 import model_adapters
-import schema
 import server
 
 
@@ -274,9 +273,7 @@ def test_reservations_survive_a_restart_and_an_upgrade(desk):
         # Nothing about it is in memory, so a new process reads the same.
         room = db.execute("select room from usage_records").fetchone()[0]
         assert ledger.limits(db, room)[0]["held_usd"] == 5
-        back_to(db, 30)
-    with server.store.connect() as db:
-        schema.migrate(db, 30)
+    upgrade(server.store, 30)
     [after] = attempts(client, headers)
     assert (after["state"], after["task"]) == ("held", "one")
     assert after["provider"] == before[0]["provider"] == "anthropic"

@@ -24,7 +24,7 @@ def notify(invite):
         event.set()
 
 
-def routes(access, sessions, messages):
+def routes(access, find, messages):
     router = APIRouter()
 
     @router.get("/wait/{kind}")
@@ -37,7 +37,7 @@ def routes(access, sessions, messages):
     ):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + seconds
-        session = sessions.get(authorization)
+        session = await asyncio.to_thread(find, authorization)
         invite = session.sandbox_id if session else ""
         signal = asyncio.Event()
         waiters[invite].add(signal)

@@ -25,14 +25,17 @@ docker compose exec doctor .venv/bin/python -m doctor --url https://$NAME --back
 |---|---|
 | Everything since the newest copied backup | Lost. With the defaults that is up to 24 hours. A lower `MESH_BACKUP_HOURS` costs disk space and one full test restore each time |
 | `vault_key` | Saved provider keys must be entered again. Everything else is there |
+| `backup_key` | Sealed backups cannot be opened by anybody |
 | The host | Restored from a copied backup. The drill needs less than a minute for a small database. A large one takes about twice as long as its backup |
 | An agent's computer | Its unfinished run starts again elsewhere. Returned files are on the server |
+
+The first line is the recovery point, the time between two copied backups. The third line is the recovery time. For less loss, use the continuous archiving of PostgreSQL or a managed database with it. CostraMesh does not set that up.
 
 ## The site does not answer
 
 1. `docker compose logs --tail 100 proxy app db`.
 2. The database is not healthy: `docker compose restart db`. The API finds it again by itself. **Drilled.** If the database does not start, do not delete its volume. Copy it first, then see [The host is gone](#the-host-is-gone).
-3. The API is not healthy: `docker compose restart app`. People are signed out and their pages connect again. Work that ran is taken up again.
+3. The API is not healthy: `docker compose restart app`. Open pages connect again by themselves. Work that ran is taken up again.
 4. `connections`: more than 80 of 100 database connections are used. Restart `app`, and report it, because that should not happen.
 
 ## Work does not move
@@ -47,7 +50,15 @@ docker compose exec doctor .venv/bin/python -m doctor --url https://$NAME --back
 3. Large history: see [data lifecycle](retention.md).
 4. `docker compose restart backup` makes a new backup at once.
 
-An archive holds everything in readable form. Encrypt the copies, for example by copying to an encrypted disk or with a tool such as restic, and limit who can read them.
+## Sealed backups
+
+A sealed backup can be made on the server but opened only with a key that is not there. Whoever copies the backups folder, or the whole server, cannot read older states of the sandboxes from it. **Drilled.**
+
+1. On your own computer: `python -m recovery make-key --key backup_key`. Keep `backup_key` where you keep the vault key, on two media. **Without it the backups are worthless.**
+2. Put the printed line `MESH_BACKUP_RECIPIENT=…` into `.env` on the server, and `docker compose up -d backup`.
+3. Copy a new backup to your computer and check it: `python -m recovery verify --archive 20260102T030405Z --key backup_key`. Repeat this every month. The server proves each backup before it is sealed, and only you can prove the sealed one.
+
+While a backup is made, a readable copy is in the temporary volume `work` of the backup container, and is removed afterwards. Sealing hides the content. It does not prove who made a file, so restore only what comes from your own copies. Without a key, encrypt the copies yourself and limit who can read them.
 
 ## The certificate is not renewed
 
@@ -69,12 +80,16 @@ The database and `secrets/vault_key` do not belong together. Put the saved key i
 
    ```sh
    docker compose up -d --wait db
-   docker compose run --rm --no-deps backup .venv/bin/python -m recovery restore --archive /backups/20260102T030405Z
+   docker compose run --rm --no-deps -v ./backup_key:/key:ro backup \
+     .venv/bin/python -m recovery restore --archive /backups/20260102T030405Z --key /key
    ```
+
+   Leave out `--key` and its `-v` for a backup that is not sealed. Remove `backup_key` from the server afterwards.
 
 6. `docker compose up -d --wait`, then run the check.
 7. Point the host name to the new host, and run the check from another computer.
-8. Tell people what is different, because the backup may be older than a revocation: worker keys are all revoked and need a new one, invitations are gone, running work was stopped, and unfinished model calls are indeterminate. Revoke again what you revoked since the backup.
+8. Nobody can tell from a backup who lost access after it was made. **Therefore no key of a member or worker works after a restore.** Each owner opens the start page, enters name, sandbox ID and owner token under **Returning owner**, and chooses **Get a new member key**. Then they give new keys to the members and workers that should still have access. `--keep-members` leaves member keys valid. Use it only if you know that nobody was removed since the backup.
+9. Tell people that invitations are gone, running work was stopped and can be started again, and unfinished model calls are indeterminate. If the ID of an open sandbox was replaced since the backup, replace it again.
 
 ## An agent's computer is gone
 
@@ -109,11 +124,15 @@ To go back, the old version needs the old data: a newer database is refused. Kee
 | Secret | Steps |
 |---|---|
 | Worker key | Revoke it in the office. Create a new one |
-| Member or owner key | Rotate or revoke it in the office, then look through the activity |
+| Member key | Revoke it in the office, which also revokes the worker keys of that person's agents. Issue a new one. `GET /security/events` shows what was done with it |
+| The only coordinator's key, seen or lost | **Get a new member key** on the start page, with the owner token. The old one stops working |
+| Owner token | It cannot be replaced. Move to a new sandbox and close the old one |
+| Metrics token, creation code | Write a new one and recreate `app` |
 | Provider key | Replace it at the provider first, then in the office |
 | Database password | `docker compose exec db psql -U mesh -c '\password'`, write the new one into `secrets/database_password` and `secrets/database_url`, then `docker compose up -d --force-recreate app worker backup doctor`. The database is not reachable from outside |
 | Vault key | Replace all provider keys at the provider. Remove them in the office, put a new key in place, recreate the containers, and enter the new provider keys |
-| A backup | Treat all keys above as seen, and tell the people whose work it contains |
+| A backup that is not sealed | It has no usable key of a member, owner or worker, and provider keys only together with the vault key. Tell the people whose work it contains |
+| `backup_key` | Make a new one and make new backups. Everybody with an old backup can read it |
 
 ## Every three months
 

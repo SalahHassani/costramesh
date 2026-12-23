@@ -19,6 +19,9 @@
 !collaboration.py
 !workspace.js
 !security.py
+!api_state.py
+!metrics.py
+!sealing.py
 !room.js
 !release.js
 !plugins.py

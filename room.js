@@ -51,6 +51,16 @@ $('entry').onsubmit=async e=>{
  openRoom()
  }catch(err){$('notice').textContent=err.message}
 }
+$('recoverKey').onclick=async()=>{
+ $('notice').textContent=''
+ nameTag=$('who').value.trim();id=$('invite').value.trim();owner=$('ownerKey').value.trim()
+ try{
+  if(!nameTag||!id||!owner)throw Error('Enter your name, the sandbox ID and the owner token.')
+  memberKey=(await request('/admin',{sandbox_id:id,owner,action:'recover',name:nameTag})).api_key
+  $('roomError').textContent='You have a new member key. Copy it in Manage access before you leave.'
+  openRoom()
+ }catch(err){$('notice').textContent=err.message}
+}
 function openRoom(){
  $('memberKey').value='';$('ownerKey').value=''
  $('controls').hidden=!owner

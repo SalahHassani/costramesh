@@ -31,6 +31,9 @@ The last command prints "No problems found." once the first backup is there. The
 | `MESH_DOMAIN` | Public host name | required |
 | `MESH_ALERT_URL` | Address that receives `{"text": "…"}` for a new or ended problem. It never contains names or content | none |
 | `MESH_BACKUP_HOURS`, `MESH_BACKUP_KEEP` | Time between backups, and how many stay | 24, 14 |
+| `MESH_BACKUP_RECIPIENT` | Seals backups for a key that is not on the server. See [sealed backups](runbooks.md#sealed-backups) | none, and the doctor mentions it |
+| `MESH_API_COPIES` | Copies of the API. See [several API processes](#several-api-processes) | 1 |
+| `MESH_METRICS_TOKEN` | Opens `/metrics` | none, and closed |
 | `MESH_BACKUPS`, `MESH_SECRETS` | Folders on the host | `./backups`, `./secrets` |
 | `MESH_SUBNET`, `MESH_PROXY_ADDRESS` | Change both if `172.30.87.0/24` is taken | `172.30.87.0/24`, `172.30.87.2` |
 | `MESH_CADDY_IMAGE`, `MESH_POSTGRES_IMAGE` | Pin these by digest for a fixed version | `caddy:2-alpine`, `postgres:16` |
@@ -40,7 +43,7 @@ What the setup does for you:
 - **TLS.** Caddy obtains and renews the certificate, sends plain HTTP to HTTPS and sets `Strict-Transport-Security`. It replaces the forwarded addresses that a visitor sends, and the API believes only the proxy's fixed address. Without that, all visitors would share the limit of 48 connections for one address, or could choose their own.
 - **Network.** The database is on a network without a way out, and only the proxy has open ports. Pages of other sites cannot connect.
 - **Containers.** The programs run as an ordinary account without capabilities, on a read-only file system.
-- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET`, `MESH_CREATION_CODE` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
+- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET`, `MESH_CREATION_CODE`, `MESH_METRICS_TOKEN` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
 
 `python -m doctor` checks the settings, the database, the worker, stuck jobs, whether the vault key opens every saved credential, the age of the newest backup, disk space, the certificate, and what the public address answers. It ends with 1 when there is a problem. The container on the host cannot report that the host is down. Run the same check from another computer, for example every five minutes with cron. It needs no secret there:
 
@@ -48,7 +51,7 @@ What the setup does for you:
 python -m doctor --url https://mesh.example.org
 ```
 
-CostraMesh runs locally with one FastAPI process and embedded PostgreSQL. That process normally starts two worker lanes. Browser sessions are process-local. Model, artifact and mission work persists in PostgreSQL and can run through separate worker processes.
+CostraMesh runs locally with one FastAPI process and embedded PostgreSQL. That process normally starts two worker lanes. Model, artifact and mission work persists in PostgreSQL and can run through separate worker processes.
 
 ## Separate API and worker
 
@@ -88,11 +91,11 @@ ssh -N -L 8787:127.0.0.1:8787 operator@trusted-host
 
 For HTTPS deployment, put a reverse proxy in front of the loopback API, preserve the public Host header, and forward WebSocket upgrades. Set `MESH_BROWSER_ORIGINS` to an exact comma-separated list such as `https://workspace.example`. Allow forwarded headers only from the actual proxy address in Uvicorn. Configure the proxy's request body and connection limits for your deployment. [Uvicorn settings](https://uvicorn.dev/settings/)
 
-With no origin list configured, browser WebSocket requests must match the request scheme, host and port. Native clients can omit the Origin header and still use the protected room handshake. Browser origin checks supplement the existing credential, room and policy checks. A process accepts up to 256 concurrent sockets and up to 48 per peer. The documented launch also bounds WebSocket messages to 64 KiB. [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
+With no origin list configured, browser WebSocket requests must match the request scheme, host and port. Native clients can omit the Origin header and still use the protected room handshake. Browser origin checks supplement the existing credential, room and policy checks. A process accepts up to 256 concurrent sockets, and all processes together up to 48 for one address. The documented launch also bounds WebSocket messages to 64 KiB. [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html)
 
 ## Restore and rollout
 
-Stop writers and workers before upgrading or restoring. Keep the database dump and vault key separate. New archives inventory the durable planner, knowledge-review, agent-runtime and artifact-check tables alongside earlier data. Restore clears heartbeat records and stops jobs that may have already been dispatched by the source installation. Compare current revocations with the source installation before reconnecting clients. Start the API first and then verify the workers. [Release and recovery instructions](release.md)
+Stop writers and workers before upgrading or restoring. Keep the database dump and vault key separate. New archives inventory the durable planner, knowledge-review, agent-runtime and artifact-check tables alongside earlier data. Restore clears heartbeat records and stops jobs that may have already been dispatched by the source installation. Restore also makes member keys invalid, and owners get a new one with their owner token. Start the API first and then verify the workers. [Release and recovery instructions](release.md)
 
 Independent worker execution was exercised against a local PostgreSQL instance. Running across physical hosts, validating a public TLS deployment and reviewing a hostile repository execution environment remain release gates. The artifact checker supports fixed verification commands only.
 
@@ -122,12 +125,46 @@ Upgrading adds schema revisions 21 and 22, which only add tables and columns, 23
 
 Any proxy works that forwards WebSockets, keeps the `Host` header and replaces `X-Forwarded-For` and `X-Forwarded-Proto`. Run it on the same host, keep port 8787 on loopback, set `MESH_BROWSER_ORIGINS=https://mesh.example.org`, and name the proxy's address with `--forwarded-allow-ips` or `FORWARDED_ALLOW_IPS`. [`deploy/production/Caddyfile`](../deploy/production/Caddyfile) is an example.
 
+## Several API processes
+
+Every process uses the same `DATABASE_URL`, vault key and settings. Any of them can answer any request, so a proxy needs no sticky sessions.
+
+| Shared through PostgreSQL | How |
+|---|---|
+| Sessions | A digest of each token, with the process that holds the page. The token and the member key are not stored. A page of one process works with requests to all |
+| End of a process | Each process says every 5 seconds that it is alive. After 45 seconds of silence its sessions end, and its pages connect to another one |
+| Connections of one address | `MESH_CONNECTIONS_PER_ADDRESS`, 48 by default, over all processes. One process also takes at most 256 in total |
+| Requests that anybody can make (create, owner actions, invitations) | `MESH_OPEN_PER_MINUTE`, 60 by default, for each address |
+| Refused keys | `MESH_REFUSED_PER_MINUTE`, 240 by default, for each address. After that the address waits until the minute is over |
+| Changes of the schema, housekeeping, jobs, webhooks | Locks in the database. It does not matter which process starts first |
+| News for open pages | Each process looks for all its pages at once, four times a second |
+
+What is left in one process: the open connections themselves, and the memory of which address waits.
+
+**Stopping.** On `SIGTERM` a process first answers 503 at `/ready` for `MESH_DRAIN_SECONDS`, 0 by default, so that a load balancer stops sending visitors. Then it closes its connections with code 1012, finishes the requests it has begun and ends. Pages and the clients connect again and continue after their last message. Give Uvicorn `--timeout-graceful-shutdown 20`, and the service a longer time than both together.
+
+**On one host.** `MESH_API_COPIES=2` in the `.env` of the production setup starts two. An update replaces them one after the other. The recovery drill stops one of two and checks that nobody notices.
+
+**On several hosts.** Not yet done on real ones.
+
+1. Put PostgreSQL on its own host or use a managed one. Allow only the API and worker hosts to connect, and add `?sslmode=verify-full&sslrootcert=…` to `DATABASE_URL`. Each API process needs up to 60 connections under load, so raise `max_connections` or put a pooler in session mode in between.
+2. Run API containers on each host, with the port open only to the proxy. Set `FORWARDED_ALLOW_IPS` to the proxy's address, and the same `MESH_VAULT_KEY`, `MESH_BROWSER_ORIGINS`, `MESH_CREATION_CODE` and prices everywhere.
+3. In the Caddyfile, list the hosts instead of the `dynamic` block, with `health_uri /ready` and `health_interval 2s`.
+4. Run workers on hosts of their own.
+5. Run `backup` and `doctor` on one host.
+
+## Monitoring
+
+`python -m doctor --watch` reports problems to `MESH_ALERT_URL`. For graphs, set `MESH_METRICS_TOKEN` (or `_FILE`) and let your monitoring read `/metrics` with `Authorization: Bearer …`. It is in the format of Prometheus and has counts for the whole installation: processes, sessions, runs by state, the age of the oldest waiting run, workers, events, refusals, database connections and size. It names no sandbox and no person.
+
+Useful alarms: `costramesh_processes` below what you started, `costramesh_oldest_ready_run_seconds` above 600, `costramesh_database_connections` above four fifths of `costramesh_database_connections_most`, and a jump of `costramesh_refusals`.
+
 ## Durable and process-local state
 
-Missions, tasks, runs, messages, tool receipts, workspaces, checks and heartbeats are in PostgreSQL. Session tokens, WebSocket connections and connection limits belong to one API process and end with it. Run one API process. Several workers can share the database.
+Missions, tasks, runs, messages, tool receipts, workspaces, checks, sessions and heartbeats are in PostgreSQL. WebSocket connections belong to one API process and end with it.
 
 Federation still covers only the existing peer links. Messages, tools, workspaces, knowledge and credentials are never sent to a peer.
 
 ## Open production gates
 
-Not done: a run on a public address, a restore on a second physical host, an independent review of security and operations, several API processes, hours of sustained load, and a procedure for an owner who lost the key of a sandbox. Do not call this version production-ready.
+Not done: a run on a public address, several physical hosts, a restore on a second one, an independent review of security and operations, and hours of sustained load. Do not call this version production-ready.

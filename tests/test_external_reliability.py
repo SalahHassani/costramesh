@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 from gateway_worker import Worker, archive, connect, credential
-from office_team import WORK, agent, control, mission, owner, start, task
+from office_team import WORK, agent, control, mission, owner, recovered, start, task
 from test_gateway import expire, run_of, wait
 from test_membership import create, key_join
 from test_mixed_team import Team
@@ -340,14 +340,16 @@ def test_restored_backup_accepts_no_old_worker_key(tmp_path, monkeypatch):
         recovery.backup(url, tmp_path / "archive")
     recovery.restore(tmp_path / "archive", target)
     monkeypatch.setenv("PG_LOCAL_DIR", str(target))
-    with TestClient(server.app) as client, client.websocket_connect("/stream") as ws:
-        headers = owner(ws, room)
-        late = Worker(client, worker.token)
-        assert late.register().status_code == late.finish(job).status_code == 401
-        assert run_of(client, headers, rid)["state"] == "cancelled"
-        assert client.get("/gateway", headers=headers).json()[0]["agent"] == aid
-        renewed = Worker(client, credential(client, headers, aid)["token"])
-        renewed.register().raise_for_status()
+    with TestClient(server.app) as client:
+        recovered(client, room)
+        with client.websocket_connect("/stream") as ws:
+            headers = owner(ws, room)
+            late = Worker(client, worker.token)
+            assert late.register().status_code == late.finish(job).status_code == 401
+            assert run_of(client, headers, rid)["state"] == "cancelled"
+            assert client.get("/gateway", headers=headers).json()[0]["agent"] == aid
+            renewed = Worker(client, credential(client, headers, aid)["token"])
+            renewed.register().raise_for_status()
 
 
 def test_worker_keys_never_appear_in_stored_or_returned_data(desk):

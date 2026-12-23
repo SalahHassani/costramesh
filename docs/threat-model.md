@@ -56,8 +56,8 @@ Also looked at, without a finding: string building in SQL (only names from the p
 
 | | Risk | Why, or when |
 | --- | --- | --- |
-| A1 | A backup is not encrypted, and restoring an old one brings back member keys that were revoked later | M65 |
-| A2 | No limit for requests from one address, apart from connections | M65 |
+| A1 | Backups are readable unless the operator sets `MESH_BACKUP_RECIPIENT` | Closed by M65 for those who set it. The doctor mentions it. Restored member keys no longer work |
+| A2 | Ordinary requests with a valid session have no limit for one address | M65 limits connections, requests without a key and refused keys. Changes have a limit for each member |
 | A3 | An open sandbox is open to everybody who knows its ID, and names in it are claims | By design. Protected is the default in the browser |
 | A4 | Sandbox IDs are stored readable. They open only open sandboxes | By design |
 | A5 | The account of the application owns its tables, so a successful SQL injection could remove the append-only rule | Signed checkpoints outside of the database come with M68 |
@@ -67,7 +67,7 @@ Also looked at, without a finding: string building in SQL (only names from the p
 
 ## Assessment
 
-After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests and reading by the author. For real data on a public address, A1, A2 and the independent review should be closed first.
+After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests and reading by the author. For real data on a public address, seal the backups and get the independent review first.
 
 ## Repeat the review
 

@@ -42,7 +42,7 @@ Uses about 31 short runs of your plan for three agents. [Validate your agents](v
 4. Do the same with a local model, such as `--agent ollama:qwen3:8b`, and once with all of them together. `chain`, `delegate`, `collaborate` and `review` then mix the programs.
 5. Copy the comparison lines into `docs/validation.md`, with the versions of the tools and models. Keep `results.json`, because it has the report of every run, also of the failed ones.
 
-## 5. A public server and a second host (M54)
+## 5. A public server and several hosts (M54, M65)
 
 Needs a Linux server with a host name, and a second one for the restore. No model.
 
@@ -51,7 +51,9 @@ Needs a Linux server with a host name, and a second one for the restore. No mode
 3. Create a protected sandbox, save a file and connect a worker over HTTPS.
 4. Follow [The host is gone](runbooks.md#the-host-is-gone) on the second server, with nothing but the copied backup and the vault key. Write down the time from the start to "No problems found.", and what was missing.
 5. Stop the worker container. Expect an alert at your `MESH_ALERT_URL` within three minutes, and another when it runs again.
-6. Install the agent worker as a service on its own computer, as in [An agent's computer](runbooks.md#an-agents-computer-is-gone), and restart that computer. Expect the worker to connect by itself.
+6. Use sealed backups from the start, and do step 4 with the key from your own computer. Expect that no old member key works, and that the owner gets a new one.
+7. With a third machine, follow [several hosts](deployment.md#several-api-processes). Keep a page open, stop the API host that it is connected to, and expect the page to continue within 15 seconds.
+8. Install the agent worker as a service on its own computer, as in [An agent's computer](runbooks.md#an-agents-computer-is-gone), and restart that computer. Expect the worker to connect by itself.
 
 ## 6. Independent review (M50, M54, M64)
 

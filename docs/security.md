@@ -8,7 +8,7 @@ Run the preview on loopback with synthetic data. Open rooms use the room ID for 
 - Keep PostgreSQL, the deployment vault key and backups private. The database operator can read room data. Provider keys use server-side encrypted storage. Model replies are checked for the active provider key before storage. Save the vault key separately from the database backup.
 - Treat files, messages and model output as untrusted input. Review outbound actions and provider charges before approving them. Agents can use only the room resources and worker permissions granted to them.
 - External agents such as Claude Code run on their owner's computer with that person's rights. Read the [external agent rules](external-agents.md#security) before you allow commands, and use [isolated execution](isolation.md) for work you do not trust.
-- Use [recovery procedures](release.md#backup-and-recovery-drill) before reconnecting a restored sandbox. An older archive can restore member keys that were revoked later. Reconcile revocations and uncertain provider charges after recovery.
+- Use [recovery procedures](release.md#backup-and-recovery-drill) before reconnecting a restored sandbox. After a restore no member key works, because the archive cannot know who was removed later. Reconcile revocations and uncertain provider charges after recovery.
 
 ## Checks and boundaries
 

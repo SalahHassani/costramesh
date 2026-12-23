@@ -37,7 +37,7 @@ CLASSES = {
         mesh_schema peer_links primary_missions profiles registered_tools
         room_usage_budgets usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
-    TEMPORARY: """gateway_requests peer_nonces wake_queue worker_heartbeats""",
+    TEMPORARY: """api_processes api_sessions request_limits gateway_requests peer_nonces wake_queue worker_heartbeats""",
     HISTORY: """agent_delegations agent_memories agent_memory_versions agent_questions agent_runs artifact_checks
         conversation_messages conversations delegated_tasks envelopes generation_runs
         message_envelopes message_recipients messages mission_events missions
@@ -54,6 +54,7 @@ CLASSES = {
 KIND = {table: kind for kind, names in CLASSES.items() for table in names.split()}
 # A repeated request is recognised for a day. A worker retries for minutes.
 REMOVED = {
+    "request_limits": "starts<clock_timestamp()-interval '1 hour'",
     "gateway_requests": "created<clock_timestamp()-interval '1 day'",
     "peer_nonces": "expires<=clock_timestamp()",
     "wake_queue": "attempts>=5 and due<clock_timestamp()-interval '7 days'",

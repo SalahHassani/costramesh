@@ -146,7 +146,7 @@ def test_recovery(client, tmp_path):
     print(
         f"Restore {elapsed:.3f}s, archive {(archive / 'database.dump').stat().st_size} bytes"
     )
-    assert report == {"verified": before, "cancelled_jobs": 1}
+    assert report == {"verified": before, "cancelled_jobs": 1, "suspended_members": 2}
     with recovery.local(target) as url:
         restored = server.StorageBackend()
         restored.setup(url)

@@ -199,6 +199,10 @@ def backups(folder, hours):
     newest = datetime.strptime(made[-1].name, recovery.DATED).replace(tzinfo=UTC)
     if datetime.now(UTC) - newest > timedelta(hours=hours):
         yield problem("backup", f"The newest backup is older than {hours} hours.")
+    if (folder / made[-1].name / "database.dump").is_file():
+        yield notice(
+            "backup-open", "Backups are not sealed. Set MESH_BACKUP_RECIPIENT."
+        )
     disk = shutil.disk_usage(folder)
     if disk.free < disk.total * FREE:
         yield problem("disk", "Less than a tenth of the backup disk is free.")

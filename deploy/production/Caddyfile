@@ -14,7 +14,16 @@
 		-Server
 	}
 	# Caddy replaces forwarded addresses that a visitor sends.
-	reverse_proxy app:8787 {
+	# The name stands for every copy of the API. A copy that does not answer is left alone
+	# for a while, and a request that it never got goes to another one.
+	reverse_proxy {
+		dynamic a app 8787 {
+			refresh 5s
+		}
+		lb_policy least_conn
+		lb_try_duration 5s
+		fail_duration 10s
+		unhealthy_status 503
 		flush_interval -1
 	}
 }

@@ -1,7 +1,7 @@
 """Lose a whole installation and bring it back. Needs Docker with Compose, and no model.
 
 Runs deploy/production twice on this computer. The second one gets nothing from the
-first except one backup and the vault key, as a second host would.
+first except one sealed backup, its key and the vault key, as a second host would.
 
 python -m examples.disaster
 """
@@ -17,8 +17,10 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
-from websockets.exceptions import InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
+
+import sealing
 
 PLACE = Path(__file__).resolve().parents[1] / "deploy" / "production"
 DOMAIN = "mesh.test"
@@ -47,7 +49,7 @@ def as_root(folder, *command):
 class Host:
     """One installation with its own project, volumes, secrets and ports."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, recipient=""):
         self.folder = folder
         folder.mkdir()
         self.http, self.https = free_port(), free_port()
@@ -62,6 +64,8 @@ class Host:
             "MESH_HTTPS_PORT": f"127.0.0.1:{self.https}",
             "MESH_SECRETS": str(folder / "secrets"),
             "MESH_BACKUPS": str(folder / "backups"),
+            "MESH_API_COPIES": "2",
+            "MESH_BACKUP_RECIPIENT": recipient,
         }
         as_root(folder, "sh", "/deploy/secrets.sh")
 
@@ -269,11 +273,14 @@ def main():
         safe.mkdir()
         hosts = []
         try:
-            first = Host(root / "first")
+            # The key that opens backups is made where the server never sees it.
+            recipient = sealing.make_key(safe / "backup_key")
+            first = Host(root / "first", recipient)
             hosts.append(first)
             first.start()
             access(first)
             room = fill(first)
+            copies(first, room)
             hire(first, room, "Before")
             first.compose("up", "-d", "--no-build", "backup")
             made = until(
@@ -308,9 +315,17 @@ def main():
             second.compose("up", "-d", "--no-build", "--wait", "db")
             as_root(root, "sh", "-c", "cp -a elsewhere/backups/. second/backups/")
             newest = max(p.name for p in listing(root, "elsewhere/backups"))
+            expect(
+                "the backup is sealed",
+                {p.name for p in listing(root, f"elsewhere/backups/{newest}")}
+                == {"database.sealed", "manifest.json"},
+            )
+            as_root(root, "sh", "-c", "chmod 444 elsewhere/backup_key")
             second.compose(
-                *("run", "--rm", "--no-deps", "-T", "backup", *PYTHON, "recovery"),
-                *("restore", "--archive", f"/backups/{newest}"),
+                *("run", "--rm", "--no-deps", "-T"),
+                *("-v", f"{safe / 'backup_key'}:/key:ro", "backup", *PYTHON),
+                *("recovery", "restore", "--archive", f"/backups/{newest}"),
+                *("--key", "/key"),
             )
             second.start()
             expect("a wrong vault key is noticed", "vault-key" in second.doctor())
@@ -333,6 +348,12 @@ def main():
             )
             took = time.monotonic() - began
             expect("the check finds no problem there", second.doctor() == set())
+            order = {"sandbox_id": room["sandbox_id"], "owner": room["owner"]}
+            order |= {"action": "recover", "name": "Alex"}
+            fresh = second("POST", "/admin", json=order).raise_for_status().json()
+            expect("a key from before the loss is refused", not enters(second, room))
+            room["api_key"] = fresh["api_key"]
+            expect("the owner has a new key", enters(second, room))
             names = agents(second, room)
             expect("work before the backup is there", "Before" in names)
             expect("work after the backup is lost, as documented", "After" not in names)
@@ -344,6 +365,27 @@ def main():
             for host in hosts:
                 host.lose()
             as_root(root, "sh", "-c", "rm -rf elsewhere")
+
+
+def enters(host, room):
+    try:
+        return any(True for _ in host.join(room))
+    except ConnectionClosed:
+        return False
+
+
+def copies(host, room):
+    """Two copies of the API behind one address, and one of them leaves."""
+    names = host.compose("ps", "-q", "app").stdout.split()
+    expect("two copies of the API run", len(names) == 2)
+    for headers in host.join(room):
+        codes = {host("GET", "/agents", headers=headers).status_code for _ in range(12)}
+        expect("a session works with both", codes == {200})
+    subprocess.run(["docker", "stop", names[0]], check=True, capture_output=True)
+    expect("the address still answers", all(ready(host) for _ in range(10)))
+    expect("a page connects to the other", enters(host, room))
+    subprocess.run(["docker", "start", names[0]], check=True, capture_output=True)
+    host.compose("up", "-d", "--no-build", "--wait", "app")
 
 
 def listing(root, folder):

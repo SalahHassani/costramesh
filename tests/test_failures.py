@@ -15,7 +15,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from gateway_worker import Worker, connect, credential
-from office_team import WORK, control, events, mission, owner, start
+from office_team import WORK, control, events, mission, owner, recovered, start
 from test_external_reliability import desk as desk  # noqa: PLC0414
 from test_external_reliability import queue
 from test_external_worker import Desk
@@ -338,26 +338,28 @@ def test_restored_database_and_a_worker_from_before(tmp_path, monkeypatch):
         recovery.backup(url, tmp_path / "archive")
     recovery.restore(tmp_path / "archive", target)
     monkeypatch.setenv("PG_LOCAL_DIR", str(target))
-    with TestClient(server.app) as client, client.websocket_connect("/stream") as ws:
-        headers = owner(ws, room)
-        late = Worker(client, worker.token, instance=worker.instance)
-        assert late.finish(job).status_code == late.beat(job).status_code == 401
-        kind, reason = trail(client, headers, rid)[-1]
-        assert (kind, reason) == (
-            "run.cancelled",
-            "Agent run stopped during backup restore.",
-        )
-        # The same computer returns with a new key and gets new work, not the old lease.
-        late.token = credential(client, headers, aid)["token"]
-        late.register().raise_for_status()
-        assert late.finish(job).status_code == 409
-        assert late.claim() is None
-        again = start(client, headers, "build", allow_provider=True, key="again")
-        fresh = late.claim()
-        assert (fresh["run"], fresh["session"]) == (again, None)
-        late.finish(fresh).raise_for_status()
-        control(client, headers, again, "accept").raise_for_status()
-        assert len(events(client, headers, "agent.run.completed")) == 1
+    with TestClient(server.app) as client:
+        recovered(client, room)
+        with client.websocket_connect("/stream") as ws:
+            headers = owner(ws, room)
+            late = Worker(client, worker.token, instance=worker.instance)
+            assert late.finish(job).status_code == late.beat(job).status_code == 401
+            kind, reason = trail(client, headers, rid)[-1]
+            assert (kind, reason) == (
+                "run.cancelled",
+                "Agent run stopped during backup restore.",
+            )
+            # The same computer returns with a new key and gets new work, not the old lease.
+            late.token = credential(client, headers, aid)["token"]
+            late.register().raise_for_status()
+            assert late.finish(job).status_code == 409
+            assert late.claim() is None
+            again = start(client, headers, "build", allow_provider=True, key="again")
+            fresh = late.claim()
+            assert (fresh["run"], fresh["session"]) == (again, None)
+            late.finish(fresh).raise_for_status()
+            control(client, headers, again, "accept").raise_for_status()
+            assert len(events(client, headers, "agent.run.completed")) == 1
 
 
 class Server:

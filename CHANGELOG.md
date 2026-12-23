@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M65 · Several API processes and recovery (preview)
+
+- Several API processes can work on one database. Sessions, connection limits and limits for strangers are shared, any process answers any request, and pages move when a process leaves. [Several API processes](docs/deployment.md#several-api-processes)
+- A process can leave in order: `MESH_DRAIN_SECONDS`.
+- Sealed backups: the server makes them and cannot open them. [How to](docs/runbooks.md#sealed-backups)
+- **After a restore, no member key works**, because a backup cannot know who was removed later. Owners get a new key with their owner token. `--keep-members` is the exception for operators who know better.
+- An owner who lost their member key gets a new one on the start page, with the owner token.
+- `/metrics` for Prometheus, closed until `MESH_METRICS_TOKEN` is set.
+- One address can make 60 requests a minute without a key and 240 with a wrong one. Both can be changed.
+- Schema revision 33.
+
 ### M64 · Security review (preview)
 
 - A [threat model with the findings](docs/threat-model.md) of a review, each with a test, and a generated [list of every address](docs/attack-surface.md) with what opens it. The review was not independent.

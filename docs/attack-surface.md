@@ -96,6 +96,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/memory` | session | `memory.write` |
 | POST | `/memory/{mid}/approve` | session | `memory.approve` |
 | GET | `/messages` | session | `read` |
+| GET | `/metrics` | session |  |
 | GET | `/mission_workspace.js` | **nothing** |  |
 | GET | `/missions` | session | `mission.read` |
 | POST | `/missions` | session | `mission.manage` |

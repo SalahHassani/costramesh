@@ -7,7 +7,7 @@ import httpx
 import pytest
 from gateway_worker import WORK, connect
 from office_team import control, mission, owner, start, submit, task
-from old_schema import back_to
+from old_schema import upgrade
 from test_external_worker import desk as local_desk
 from test_membership import create
 
@@ -274,9 +274,7 @@ def test_upgrade_keeps_earlier_usage(desk):
     worker.finish(
         worker.claim(), extra={"usage": {**USED, "cost_usd": 0.5}}
     ).raise_for_status()
-    with server.store.connect() as db:
-        back_to(db, 24)
-    server.store.setup(server.store.url)
+    upgrade(server.store, 24)
     found = spending(client, headers)
     assert float(found["totals"]["reported_usd"]) == 0.5
     assert found["agents"][0]["output_tokens"] == 10

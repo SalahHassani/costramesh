@@ -61,7 +61,9 @@
 <input id="invite" placeholder="sbx_…" autocomplete="off">
 <div id="keyFields" hidden>
 <label for="memberKey">Member key or single-use invitation</label><input id="memberKey" type="password" autocomplete="off" placeholder="Paste key or invitation">
-<details><summary>Returning owner</summary><input type="password" id="ownerKey" aria-label="Owner token" autocomplete="off" placeholder="Owner token"></details>
+<details><summary>Returning owner</summary><input type="password" id="ownerKey" aria-label="Owner token" autocomplete="off" placeholder="Owner token">
+<small>If you lost your member key, or the server was restored from a backup, the owner token gives you a new one. The old key and the worker keys of your agents stop working.</small>
+<button id="recoverKey" type="button">Get a new member key</button></details>
 </div>
 <button id="join">Join</button>
 <details id="requestAccessPanel">
