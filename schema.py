@@ -22,7 +22,25 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 22
+VERSION = 23
+
+# Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
+# stay immediate, except in a transaction that removes a sandbox.
+REMOVAL = {
+    "agents": "agents_room_worker_fkey",
+    "agent_runs": "agent_runs_room_actor_fkey",
+    "artifact_checks": "artifact_checks_room_actor_fkey",
+    "knowledge_entries": "knowledge_entries_room_challenges_fkey",
+    "mission_planning_requests": "mission_planning_requests_room_proposal_fkey",
+    "work_leases": "work_leases_room_actor_fkey",
+    "work_tasks": "work_tasks_room_owner_fkey",
+}
+
+
+def remove_rooms(db, condition, values=()):
+    """Delete sandboxes with everything in them. References are checked at commit."""
+    db.execute("set constraints all deferred")
+    db.execute("delete from rooms where " + condition, values)
 
 
 def begin(db):
@@ -109,6 +127,12 @@ def migrate(db, previous):
     if previous < 22:
         db.execute(teamwork.QUESTIONS)
         db.execute("update mesh_schema set revision=22")
+    if previous < 23:
+        for table, constraint in REMOVAL.items():
+            db.execute(
+                f"alter table {table} alter constraint {constraint} deferrable initially immediate"
+            )
+        db.execute("update mesh_schema set revision=23")
 
 
 def rollback_indexes(db):

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removal of sandboxes
+
+- Fixed: a sandbox with mission tasks could not be closed. After such a sandbox expired, no expired sandbox was removed any more and the server did not start again. Schema revision 23.
+
 - The README explains how to connect a model service with an API key, Claude Code or Codex through the sandbox gateway, and an agent in the sandbox chat. `examples/claude_code_mcp.json` lets Claude Code join the chat.
 
 ### M38 · External agent gateway (preview)

@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import re
 import secrets
@@ -66,6 +67,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
+LOG = logging.getLogger(__name__)
 POWERS = [
     "message",
     "task.claim",
@@ -207,7 +209,7 @@ class StorageBackend:
     def expire(self):
         with self.connect() as db:
             if policy.check("system", "expire", None):
-                db.execute("delete from rooms where expires<=now()")
+                schema.remove_rooms(db, "expires<=now()")
                 db.execute("delete from circles where expires<=now()")
                 db.execute("delete from peer_links where expires<=now()")
 
@@ -215,13 +217,18 @@ class StorageBackend:
 store = StorageBackend()
 
 
+def expire():
+    """Remove what has expired. A failure must not stop the server or later attempts."""
+    try:
+        store.expire()
+    except psycopg.Error as error:
+        LOG.error("Expired sandboxes were not removed: %s", type(error).__name__)
+
+
 async def sweep():
     while True:
         await asyncio.sleep(10)
-        try:
-            await asyncio.to_thread(store.expire)
-        except psycopg.OperationalError:
-            continue
+        await asyncio.to_thread(expire)
 
 
 @asynccontextmanager
@@ -242,7 +249,7 @@ async def lifespan(app):
         url = local.get_uri()
     try:
         store.setup(url)
-        store.expire()
+        expire()
         task = asyncio.create_task(sweep())
         sender = asyncio.create_task(wake.run(store, policy))
         worker_stop = asyncio.Event()
@@ -600,7 +607,7 @@ def admin(cmd: Admin):
             raise HTTPException(403)
         audit.write(db, room, "owner", cmd.action)
         if cmd.action == "close":
-            db.execute("delete from rooms where id=%s", (room,))
+            schema.remove_rooms(db, "id=%s", (room,))
             return {"closed": True}
         if cmd.action == "rotate":
             db.execute("delete from invitations where room=%s", (room,))

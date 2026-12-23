@@ -307,7 +307,7 @@ def restore(directory, target):
                     "mission.cancelled",
                     status="cancelled",
                 )
-            db.execute("delete from rooms where expires<=now()")
+            schema.remove_rooms(db, "expires<=now()")
             return {"verified": actual, "cancelled_jobs": len(jobs)}
 
 
