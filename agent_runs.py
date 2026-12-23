@@ -597,6 +597,17 @@ def control(db, room, rid, actor, body, policy):
         transition(db, room, run, "ready", reason="")
     else:
         raise HTTPException(409, "That action is unavailable in the current run state.")
+    # The transition names whose run it is. This names the person who decided.
+    planning.event(
+        db,
+        room,
+        run["task"],
+        actor,
+        "agent.run.decision",
+        run=str(rid),
+        action=action,
+        **{"from": state},
+    )
     return present(load(db, room, rid))
 
 

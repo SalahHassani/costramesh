@@ -4,6 +4,7 @@
 !secret_files.py
 !recovery.py
 !doctor.py
+!evaluation.py
 !capabilities.py
 !agent_memory.py
 !contracts.py

@@ -24,6 +24,10 @@ This page is updated with every milestone from M45. It separates what automated 
 | M59 · Remote agent network | Done, not yet tested with real services | [Agents with their own protocol](remote-agents.md). A2A 1.0 and 0.3 services, ACP agents and MCP clients as mission agents, keys that show only the task, a versioned contract with schemas, and a check for other people's workers. Scripted agents: files, questions, failures, cancel, redirects, tokens, refused addresses, paths outside the folder and permission requests |
 | M60 · Mission templates and workflows | Done, not yet measured with real models | [Mission templates](templates.md). Four built-in templates, own versions, drafts from a mission, preview, roles without new rights, workspaces for code tasks, and results checked for files, passed tests of the exact code, citations and a second person. Broken task graphs, sly answers, missing rights, repeated requests, other sandboxes, observers, and work reported as done without proof |
 
+## Milestones M61 to M70
+
+Their [report](m61-m70-report.md) has the state, tests and limits of each one.
+
 ## Final check after M60
 
 On 23 December 2026, on one Linux computer:

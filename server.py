@@ -39,6 +39,7 @@ import coding
 import collaboration
 import conversations
 import coordination
+import evaluation
 import federation
 import gateway
 import generation
@@ -440,6 +441,7 @@ app.include_router(generation.routes(access))
 app.include_router(ledger.routes(access))
 app.include_router(usage.routes(access))
 app.include_router(analytics.routes(access))
+app.include_router(evaluation.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))
 app.include_router(circles.routes(access))
 app.include_router(studio.routes(access))

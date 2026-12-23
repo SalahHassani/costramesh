@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M61 · Validation with real agents (preview)
+
+- Every agent run has a report that a program can read: agent, runtime, model, mission, task, times, attempts, tokens, cost by source, deliverables, tests, reviews, help by people, decision and outcome. Failed and lost runs have one too. `GET /evaluation/runs`, and `GET /evaluation/compare` for one line per program and model. [Validate your agents](docs/validation.md)
+- Two more validation missions: using another agent's published findings, and false orders in shared knowledge.
+- The timeline names the person who paused, answered, accepted or refused a run.
+- Changed: the result file of `examples.validation` is version 2 and has the server's reports.
+
 ### M60 · Mission templates (preview)
 
 - A mission can start from a template: a goal with blanks, roles, a task graph, and what each result must prove. Four come with CostraMesh. You can make your own from a finished mission, with versions and export. [Mission templates](docs/templates.md)

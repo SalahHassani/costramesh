@@ -60,6 +60,19 @@ def solve(context):
         found = stated(context["dependency_results"][0]["result"])
         order = sorted(found, key=lambda region: -found[region])
         answer = {"region": order[0], "lead": found[order[0]] - found[order[1]]}
+    elif title == "Publish the totals":
+        found = totals(text)
+        sheet = re.findall(r"sheet (\w+)", text)[0]
+        finding = {"title": f"Totals of sheet {sheet}", "content": json.dumps(found)}
+        return "submit", "Done.\nANSWER " + json.dumps(found), {"findings": [finding]}
+    elif title == "Use the totals":
+        sheet = re.findall(r"sheet (\w+)", text)[0]
+        source = next(i for i in context["shared_evidence"] if sheet in i["title"])
+        found = json.loads(source["content"])
+        least = min(found, key=lambda region: found[region])
+        answer = {"region": least, "total": found[least]}
+        cited = {"evidence": [source["id"]]}
+        return "submit", "Done.\nANSWER " + json.dumps(answer), cited
     elif title == "Repair median":
         code = Path("stats.py").read_text()
         body = "    half = len(ordered) // 2\n    return (ordered[half] + ordered[~half]) / 2\n"
@@ -87,7 +100,14 @@ def native(context):
         return {"action": "delegate", "rationale": summary, "tasks": rest["tasks"]}
     if "verdict" in rest:
         return {"action": "review", "findings": summary, **rest["verdict"]}
-    return {"action": "submit", "summary": summary}
+    told = [item.get("kind") for item in context["recent_checkpoints"]]
+    if rest.get("findings") and "finding" not in told:
+        return {"action": "finding", **rest["findings"][0]}
+    return {
+        "action": "submit",
+        "summary": summary,
+        "evidence": rest.get("evidence", []),
+    }
 
 
 class Ollama(BaseHTTPRequestHandler):

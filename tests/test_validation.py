@@ -24,22 +24,15 @@ def test_only_the_calculated_answer_counts():
         assert validation.answer(text) is None
 
 
-def test_unknown_results_and_costs_stay_unknown(capsys):
+def test_unknown_results_stay_unknown(capsys):
     bench = object.__new__(validation.Bench)
     bench.rows = []
     run = {"state": "verifying", "step_count": 1, "checkpoint": {}, "steps": []}
-    run["steps"] = [{"receipt": {"input_tokens": 5, "elapsed_ms": 1500}}]
     bench.note("code", "Codex", run, None, "No test image")
     bench.note("answer", "Codex", run, False)
-    first, second = bench.rows
-    assert (first["correct"], first["reported_usd"], first["seconds"]) == (
-        None,
-        None,
-        1.5,
-    )
+    first, second = bench.complete()
+    assert (first["correct"], first["report"]) == (None, None)
     assert second["problem"] == "The answer is wrong."
-    total = validation.summary(bench.rows)["Codex"]
-    assert (total["right"], total["checked"]) == (0, 1)
     assert "not checked" in capsys.readouterr().out
 
 
@@ -74,6 +67,11 @@ def test_a_wrong_answer_is_reported(client, tmp_path, monkeypatch, wrong):
 
         monkeypatch.setattr(bench, "finish", finish)
         validation.case_answer(bench)
-        assert bench.rows[0]["correct"] is not wrong
+        row = bench.complete()[0]
+        assert row["correct"] is not wrong
+        assert row["report"]["outcome"] == ("rejected" if wrong else "accepted")
+        (line,) = validation.summary(bench.rows)
+        assert (line["right"], line["checked"]) == (int(not wrong), 1)
+        assert line["accepted_share"] == (0 if wrong else 1)
         state = "cancelled" if wrong else "completed"
         assert desk.run(call("GET", "/runtime/runs")[0]["id"])["state"] == state

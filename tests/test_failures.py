@@ -261,7 +261,7 @@ def test_result_after_the_task_changed(desk):
     edit().raise_for_status()
     assert worker.finish(job, summary="For the old task").status_code == 409
     kinds = [kind for kind, _ in trail(client, headers, rid)]
-    assert kinds[-2:] == ["run.cancelled", "report.refused"]
+    assert kinds[-3:] == ["run.cancelled", "run.decision", "report.refused"]
     again = start(client, headers, "build", allow_provider=True, key="again")
     fresh = worker.claim()
     assert fresh["run"] == again
