@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import agent_actions
 import languages
+import ledger
 import planning
 import tool_catalog
 from coding import protected
@@ -493,11 +494,15 @@ def control(db, room, rid, actor, body, policy):
     ):
         step = db.execute(
             """update agent_run_steps set state='reconciled',charged=%s
-               where room=%s and run=%s and state='indeterminate' returning step""",
+               where room=%s and run=%s and state='indeterminate' returning step,route""",
             (body.charged_tokens, room, rid),
         ).fetchone()
         if not step:
             raise HTTPException(409, "No unresolved provider step.")
+        reference = f"run:{rid}:{step[0]}"
+        ledger.reconcile(
+            db, room, reference, run["agent"], body.charged_tokens, step[1], rid, step[0]
+        )
         if state == "indeterminate":
             transition(db, room, run, "paused", reason="Provider usage reconciled.")
         else:

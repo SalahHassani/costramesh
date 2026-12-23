@@ -34,7 +34,7 @@ CLASSES = {
     ACTIVE: """agents assignments circles code_leases code_projects conversation_agents
         credentials generation_jobs installations member_keys memory mission_roles
         mesh_schema peer_links primary_missions profiles registered_tools
-        room_usage_budgets rooms shared_tools tasks tool_grants wake_subscriptions
+        room_usage_budgets usage_limits rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
     TEMPORARY: """gateway_requests peer_nonces wake_queue worker_heartbeats""",
     HISTORY: """agent_delegations agent_questions agent_runs artifact_checks
@@ -44,11 +44,11 @@ CLASSES = {
         task_requests work_questions workspace_checks workspace_revisions workspaces""",
     AUDIT: """agent_credentials agent_reviews audit file_requests gateway_credentials
         gateway_workers invitations membership_requests outbound_requests
-        primary_mission_versions sandbox_invites work_events""",
+        primary_mission_versions provider_statements sandbox_invites work_events""",
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
         knowledge_versions project_versions projects run_artifacts versions""",
-    ANALYTICS: "agent_run_steps storage_samples",
+    ANALYTICS: "agent_run_steps storage_samples usage_records",
 }
 KIND = {table: kind for kind, names in CLASSES.items() for table in names.split()}
 # A repeated request is recognised for a day. A worker retries for minutes.

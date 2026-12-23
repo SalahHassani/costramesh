@@ -283,10 +283,10 @@ def prepare_root(path):
             or details.st_uid not in (0, os.geteuid())
         ):
             raise PermissionError(f"Other users can replace folders in {parent}.")
-    runs = path / "runs"
-    with suppress(FileExistsError):
-        runs.mkdir(mode=0o700)
-    own_folder(runs)
+    for name in ("runs", "usage"):
+        with suppress(FileExistsError):
+            (path / name).mkdir(mode=0o700)
+        own_folder(path / name)
     return path
 
 

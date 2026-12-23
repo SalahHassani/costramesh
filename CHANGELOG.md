@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M49 · Usage and cost (preview)
+
+- Every attempt has a usage record, also when it failed, was cancelled or lost its lease. Before, their usage was lost.
+- Reported, estimated, confirmed, invoiced and unknown costs are shown separately. [Usage, cost and limits](docs/usage.md)
+- Limits for the mission, an agent or a worker, in tokens or US dollars, with a warning. They cover native and external agents.
+- Estimates come from your own price list (`MESH_MODEL_PRICES`). Provider figures can be entered and compared. Schema revision 25.
+
 ### M48 · Data lifecycle and backup (preview)
 
 - Every table has a [retention class](docs/retention.md). Old request keys, nonces and failed wakeups are removed every hour. Before, request keys stayed until the same agent's worker connected again.

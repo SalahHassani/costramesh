@@ -157,6 +157,7 @@ class Execution:
     note: str = ""
     report: dict[str, Any] | None = None
     usage: dict[str, Any] = field(default_factory=dict)
+    parts: dict[str, dict[str, int]] = field(default_factory=dict)  # Before the end.
     message: str = ""
     error: str = ""
     stopped: str = ""  # The worker ended the tool, whatever it reported.
@@ -167,7 +168,7 @@ class Execution:
         self.error = short(reason)
         # Trying again cannot fix a sign-in or a usage limit.
         self.retry = not re.search(
-            r"log ?in|limit|credit|billing|quota|authenticat|unauthorized",
+            r"log ?in|limit|budget|credit|billing|quota|authenticat|unauthorized",
             self.error,
             re.IGNORECASE,
         )
@@ -356,9 +357,22 @@ class ClaudeCode(Runtime):
             arguments += ["--allowedTools", "Bash"]
         if options.model:
             arguments += ["--model", options.model]
+        if job.get("budget_usd") is not None:
+            arguments += ["--max-budget-usd", f"{max(job['budget_usd'], 0.01):.2f}"]
         if session:
             arguments += ["--resume", session]
         return arguments
+
+    @staticmethod
+    def tokens(used):
+        cached = count(used.get("cache_read_input_tokens"))
+        return {
+            "input_tokens": count(used.get("input_tokens"))
+            + count(used.get("cache_creation_input_tokens"))
+            + cached,
+            "cached_input_tokens": cached,
+            "output_tokens": count(used.get("output_tokens")),
+        }
 
     def read(self, event, seen):
         if event.get("session_id"):
@@ -378,16 +392,19 @@ class ClaudeCode(Runtime):
                     seen.note = short(f"{self.actions[block['name']]} {subject}", 200)
                 elif block.get("type") == "text" and block["text"].strip():
                     seen.note = short(block["text"])
+            message = event.get("message") or {}
+            if message.get("id") and message.get("usage"):
+                # A tool that is stopped never sends its total, so keep what is known.
+                # One message comes in several events, each with the same usage.
+                seen.parts[message["id"]] = self.tokens(message["usage"])
+                seen.usage = {"model": str(message.get("model") or "")[:100]} | {
+                    key: sum(part[key] for part in seen.parts.values())
+                    for key in ("input_tokens", "cached_input_tokens", "output_tokens")
+                }
         elif event.get("type") == "result":
-            used = event.get("usage") or {}
-            cached = count(used.get("cache_read_input_tokens"))
             seen.usage = {
                 "model": ", ".join(sorted(event.get("modelUsage") or {}))[:100],
-                "input_tokens": count(used.get("input_tokens"))
-                + count(used.get("cache_creation_input_tokens"))
-                + cached,
-                "cached_input_tokens": cached,
-                "output_tokens": count(used.get("output_tokens")),
+                **self.tokens(event.get("usage") or {}),
                 "cost_usd": event.get("total_cost_usd"),
             }
             if event.get("is_error") or event.get("subtype") != "success":

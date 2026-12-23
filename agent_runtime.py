@@ -16,6 +16,7 @@ import agent_runs as runs
 import generation
 import knowledge
 import knowledge_index
+import ledger
 import model_router
 import planning
 import teamwork
@@ -743,6 +744,16 @@ def finish(store, policy, step, state, output, receipt):
         if not changed:
             return
         run = runs.load(db, step.room, step.run)
+        ledger.record(
+            db,
+            step.room,
+            f"run:{step.run}:{step.number}",
+            run["agent"],
+            receipt,
+            step.route,
+            step.run,
+            step.number,
+        )
         principal = runs.authorized(db, step.room, run, policy)
         if run["directive"] == "cancel" or not principal:
             runs.set_task_state(db, step.room, run, "waiting")

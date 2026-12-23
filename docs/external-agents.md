@@ -39,6 +39,7 @@ Send `Authorization: Bearer <credential>` to each path under `/gateway/worker`. 
 | `POST runs/{id}/progress` | Report a short note and the runtime's session ID. |
 | `PUT runs/{id}/artifacts` | Return a file of up to 5 MiB, named by `X-Filename`. |
 | `GET` and `PUT runs/{id}/workspace` | Read the assigned code workspace as a zip, and return the whole changed tree as one revision. `X-Base` names the revision it started from. |
+| `POST runs/{id}/usage` | Report what the attempt used, also after it ended. Counts once. |
 | `POST runs/{id}/finish` | Send the report and usage. |
 | `POST runs/{id}/stop` | Give the run back, or fail it with `retry: false`. |
 
@@ -175,4 +176,4 @@ In the office, **Agents** adds an agent and opens its page: connection, permissi
 
 ## Usage
 
-An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost that the runtime reports, and does not count them against the sandbox token ceiling. Claude Code reports its model and an estimated cost at list prices. Codex reports tokens only.
+An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost of every attempt and can stop new work at a limit. [Usage, cost and limits](usage.md) explains where each number comes from.

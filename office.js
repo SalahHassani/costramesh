@@ -877,7 +877,7 @@
     chart('Results','Accepted and failed runs',data.outcomes.length&&charts.bars(data.outcomes,[{key:'completed',name:'Accepted',color:'#0aac23'},{key:'failed',name:'Failed',color:'#dc3c3d'}])),
     chart('Time on tasks','Agent time for each task, all attempts together',data.durations.length&&charts.bars(data.durations.map(item=>({...item,name:item.task})),[{key:'seconds',name:'Time',color:'#257de0'}],charts.span)),
     chart('Tokens','Input and output tokens that the runtimes reported',present.length&&charts.columns(periods,present)),
-    chart('Cost','Cost that the tools reported.'+(data.unpriced_steps?' '+number(data.unpriced_steps)+' steps reported tokens but no cost.':''),periods.some(item=>item.cost)&&charts.columns(periods,[{key:'cost',name:'Cost',color:'#257de0'}],money)),
+    chart('Cost','What the tools reported and what CostraMesh estimated from your prices. Not an invoice.'+(data.unpriced_steps?' '+number(data.unpriced_steps)+' steps have tokens but no cost.':''),periods.some(item=>item.cost||item.estimated)&&charts.columns(periods,[{key:'cost',name:'Reported',color:'#257de0'},{key:'estimated',name:'Estimated',color:'#0aac23'}],money)),
     chart('Agent activity','When each agent worked. Shows the latest 200 steps.',data.timeline.length&&charts.timeline(spans(data.timeline),Object.values(kinds),moment),true),
    )
    grid.querySelectorAll('details').forEach((item,index)=>{item.open=!!open[index]})
@@ -899,6 +899,53 @@
    await request('/usage/budget','PUT',{tokens:limit.valueAsNumber});await navigate('Usage')
   },true))
   panel.append(frame)
+  const spent=await request('/usage/spending')
+  if(view!==turn)return
+  const dollars=value=>value===null||value===undefined?'none':'$'+Number(value).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})
+  const list=(title,rows)=>{const box=card(title),lines=typed('dl');for(const [label,value] of rows)lines.append(typed('dt',label),typed('dd',value));box.append(lines);panel.append(box);return box}
+  const totals=spent.totals
+  const money=list('Cost of this mission',[
+   ['Reported by tools',dollars(totals.reported_usd)],['Estimated from your prices',dollars(totals.estimated_usd)],
+   ['Confirmed by providers',dollars(totals.confirmed_usd)],['Invoiced',dollars(totals.invoiced_usd)],
+   ['Attempts without a cost',number(totals.unpriced_attempts)],['Attempts without a usage report',number(totals.unreported_attempts)],
+  ])
+  money.append(typed('p','These are different sources for the same work, so do not add them. A tool may calculate its cost at list prices. Only an invoice shows what you pay.','officeMuted'))
+  for(const item of spent.agents)money.append(typed('p',[item.name||'Removed agent',runtimeName(item.runtime),number(item.input_tokens+item.output_tokens)+' tokens',
+   item.reported_usd!==null&&dollars(item.reported_usd)+' reported',item.estimated_usd!==null&&dollars(item.estimated_usd)+' estimated'].filter(Boolean).join(' · ')))
+  const bounds=card('Usage limits'),names=new Map(spent.agents.map(item=>[item.agent,item.name]))
+  bounds.append(typed('p','No new work starts after a limit is reached. Work in progress can pass it. Waiting runs are paused, and you resume them after raising the limit.','officeMuted'))
+  for(const item of spent.limits){
+   const line=typed('p',[item.scope==='mission'?'Whole mission':item.scope==='worker'?'Worker '+item.subject.slice(0,8):names.get(item.subject)||'Agent',
+    item.tokens!==null&&number(item.used_tokens)+' of '+number(item.tokens)+' tokens',
+    item.amount_usd!==null&&dollars(item.used_usd)+' of '+dollars(item.amount_usd),item.used_percent+'%'].filter(Boolean).join(' · '))
+   line.append(' ',action('Remove',async()=>{await request('/usage/limits','PUT',{scope:item.scope,subject:item.subject||null});await navigate('Usage')}))
+   bounds.append(line)
+  }
+  const subject=field(bounds,'Limit for',{type:'select',options:[['','Whole mission'],...[...names].filter(([id])=>id)]})
+  const most=field(bounds,'Most tokens',{type:'number'}),price=field(bounds,'Most US dollars',{type:'number'})
+  price.step='0.01'
+  const warn=field(bounds,'Warn at percent',{type:'number',value:80})
+  bounds.append(action('Save limit',async()=>{
+   if(!most.value&&!price.value)throw Error('Enter tokens, dollars or both.')
+   await request('/usage/limits','PUT',{scope:subject.value?'agent':'mission',subject:subject.value||null,
+    tokens:most.value?most.valueAsNumber:null,amount_usd:price.value||null,warn_percent:warn.valueAsNumber})
+   await navigate('Usage')
+  },true))
+  panel.append(bounds)
+  const bills=card('Provider figures')
+  bills.append(typed('p','Enter what the provider\'s console or invoice shows, and compare it with the records of the same days.','officeMuted'))
+  for(const item of spent.statements)bills.append(typed('p',[item.provider,item.starts+' to '+item.ends,(item.basis==='invoiced'?'invoiced ':'confirmed ')+dollars(item.amount_usd),
+   'tools reported '+dollars(item.recorded_reported_usd),'estimated '+dollars(item.recorded_estimated_usd)].join(' · ')))
+  const provider=field(bills,'Provider'),basis=field(bills,'Source',{type:'select',options:[['confirmed','Provider console'],['invoiced','Invoice']]})
+  const from=field(bills,'First day',{type:'date'}),until=field(bills,'Last day',{type:'date'}),amount=field(bills,'US dollars',{type:'number'})
+  amount.step='0.01'
+  let key=crypto.randomUUID()
+  bills.append(action('Add figure',async()=>{
+   if(!provider.value||!from.value||!until.value||!amount.value)throw Error('Fill in the provider, both days and the amount.')
+   await request('/usage/statements','POST',{key,basis:basis.value,provider:provider.value,starts:from.value,ends:until.value,amount_usd:amount.value})
+   key=crypto.randomUUID();await navigate('Usage')
+  }))
+  panel.append(bills)
  }
  async function settings(){
   const frame=card('Sandbox access')

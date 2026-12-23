@@ -11,6 +11,7 @@ import generation
 import isolated_tools
 import knowledge
 import knowledge_index
+import ledger
 import lifecycle
 import membership
 import operations
@@ -23,7 +24,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 24
+VERSION = 25
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -137,6 +138,9 @@ def migrate(db, previous):
     if previous < 24:
         db.execute(lifecycle.SCHEMA)
         db.execute("update mesh_schema set revision=24")
+    if previous < 25:
+        db.execute(ledger.SCHEMA)
+        db.execute("update mesh_schema set revision=25")
 
 
 def rollback_indexes(db):

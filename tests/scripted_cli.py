@@ -134,7 +134,10 @@ def claude(arguments):
                     "name": "Read",
                     "input": {"file_path": "/x/plan.md"},
                 }
-            ]
+            ],
+            "id": "message-1",
+            "model": "scripted",
+            "usage": {"input_tokens": 7, "output_tokens": 3},
         },
     )
     if "LIMIT" in prompt:

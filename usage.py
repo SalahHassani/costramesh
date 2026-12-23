@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+import ledger
 from coding import protected
 
 DEFAULT_LIMIT = 100_000
@@ -59,6 +60,8 @@ def reserve(db, room, agent, amount, agent_limit):
         raise HTTPException(
             409, "The model request would exceed its local token allowance."
         )
+    if reason := ledger.refusal(db, room, agent, tokens=held + amount, own=personal_held + amount):
+        raise HTTPException(409, reason)
 
 
 def report(db, room):
@@ -97,12 +100,14 @@ def routes(access):
     def reconcile(rid: UUID, body: Allowance, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, _):
             protected(db, room)
-            if not db.execute(
+            row = db.execute(
                 """update generation_runs set state='reconciled',charged_tokens=%s
-                where room=%s and id=%s and state='indeterminate' returning id""",
+                where room=%s and id=%s and state='indeterminate' returning agent,route""",
                 (body.tokens, room, rid),
-            ).fetchone():
+            ).fetchone()
+            if not row:
                 raise HTTPException(409, "No indeterminate run found.")
+            ledger.reconcile(db, room, f"reply:{rid}", row[0], body.tokens, row[1])
             return report(db, room)
 
     return router

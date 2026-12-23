@@ -235,7 +235,7 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
 
 def test_upgrade_adds_the_samples(client):
     with server.store.connect() as db:
-        db.execute("drop table storage_samples; drop index gateway_request_age")
+        db.execute("drop table storage_samples,usage_records,provider_statements,usage_limits; drop index gateway_request_age")
         db.execute("update mesh_schema set revision=23")
     server.store.setup(server.store.url)
     assert rows("select revision from mesh_schema") == [(schema.VERSION,)]

@@ -29,6 +29,7 @@ import agent_runs as runs
 import agent_runtime
 import knowledge
 import knowledge_index
+import ledger
 import planning
 import resources
 import teamwork
@@ -187,6 +188,10 @@ class Report(Model):
         return self
 
 
+class Spent(Model):
+    usage: Usage
+
+
 class Finish(Model):
     key: Key
     report: Report
@@ -342,7 +347,9 @@ def offers(caller, instance):
         and checkpoint->>'worker'=%s""",
         (room, caller.agent, str(instance)),
     ).fetchone()[0]
-    if busy >= worker[0]:
+    if busy >= worker[0] or ledger.refusal(db, room, None, instance).endswith(
+        "worker is reached."
+    ):
         return worker, []
     candidates = db.execute(
         """select a.id from agent_runs a join agents g on g.room=a.room and g.id=a.agent
@@ -385,6 +392,10 @@ def claim(caller, body, policy):
             agent_runtime.block_task(
                 db, room, run, "failed", "Attempt limit reached.", lost=True
             )
+            continue
+        if reason := ledger.refusal(db, room, caller.agent, body.instance):
+            # A person raises the limit and resumes the run.
+            agent_runtime.block_task(db, room, run, "paused", reason)
             continue
         if agent_runtime.own_task(db, room, run, item):
             return start(caller, body.instance, worker, run, item, principal[7])
@@ -436,6 +447,7 @@ def start(caller, instance, worker, run, item, config):
             ),
         ),
     )
+    ledger.begin(db, room, run, number, instance, lease, worker[1])
     desk = open_workspace(db, room, run)
     return {
         "run": run["id"],
@@ -445,6 +457,7 @@ def start(caller, instance, worker, run, item, config):
         "session": session,
         "lease_seconds": LEASE,
         "policy": run["settings"]["external"],
+        "budget_usd": ledger.remaining(db, room, caller.agent, instance),
         "publish_findings": run["settings"]["publish_findings"],
         "permissions": sorted(config["permissions"]),
         "role": {"name": role[0], "instructions": role[1]} if role else None,
@@ -613,6 +626,7 @@ def artifacts(db, room, rid):
 def finish(caller, rid, lease, body, policy):
     db, room = caller.db, caller.room
     run = held(caller, rid, lease)
+    ledger.settle(db, room, caller.agent, lease, body.usage.model_dump())
     principal = authorized(caller, run, policy)
     if not principal:
         return {"state": "cancelled"}
@@ -1258,6 +1272,23 @@ def routes(access, store, policy):
                 [str(rid), str(x_lease), body.model_dump(mode="json")],
                 perform,
             )
+
+    @router.post("/worker/runs/{rid}/usage")
+    def worker_usage(
+        rid: UUID, body: Spent, x_lease: LeaseHeader, authorization: str = Header()
+    ):
+        """What an attempt used, whatever became of it. The lease names the attempt, and
+        may have ended. Only the first report counts."""
+        with entry(store, authorization) as caller:
+            return {
+                "recorded": ledger.settle(
+                    caller.db,
+                    caller.room,
+                    caller.agent,
+                    x_lease,
+                    body.usage.model_dump(),
+                )
+            }
 
     @router.put("/worker/runs/{rid}/artifacts")
     async def worker_artifact(

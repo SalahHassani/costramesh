@@ -326,6 +326,7 @@ class Worker:
         delay, key = 2.0, uuid4().hex
         try:
             self.register()
+            self.send_old_usage()
             threading.Thread(target=self.pulse, daemon=True).start()
             ready, busy = self.room_for_work(), 0
             while not self.finished.is_set():
@@ -471,6 +472,9 @@ class Worker:
         options = Options(self.options.model, commands, bool(self.container))
         started = time.monotonic()
         seen = self.launch(job, home, folder, session, options)
+        if self.options.model and seen.usage:
+            seen.usage = {"model": self.options.model, **seen.usage}
+        self.account(job.data, seen.usage)
         if job.stopped.is_set():
             raise Lost(job.reason)
         elapsed = int((time.monotonic() - started) * 1000)
@@ -531,6 +535,37 @@ class Worker:
             seen = self.supervise(job, home, folder, options, cell.command(command))
             seen.blocked = set(cell.proxy.blocked)
         return seen
+
+    def account(self, data, usage):
+        """Report what the attempt used, also when it was stopped or failed.
+
+        The file stays until the server has it, so a lost connection loses no usage.
+        """
+        if not usage:
+            return
+        path = self.root / "usage" / f"{UUID(data['lease'])}.json"
+        kept = {"run": data["run"], "lease": data["lease"], "usage": usage}
+        storage.private(path, json.dumps(kept))
+        self.send_usage(path, kept)
+
+    def send_usage(self, path, kept):
+        with contextlib.suppress(httpx.TransportError, Refused):
+            reply = self.gateway.send(
+                "POST",
+                f"runs/{kept['run']}/usage",
+                kept,
+                json={"usage": kept["usage"]},
+            )
+            if reply.status_code < 500:
+                path.unlink(missing_ok=True)
+
+    def send_old_usage(self):
+        for path in (self.root / "usage").glob("*.json"):
+            try:
+                with storage.opened(path) as source:
+                    self.send_usage(path, json.loads(source.read(65536)))
+            except (OSError, ValueError, KeyError, TypeError):
+                path.unlink(missing_ok=True)
 
     def supervise(self, job, home, folder, options, command):
         seen = Execution()

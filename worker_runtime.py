@@ -17,6 +17,7 @@ import gateway
 import generation
 import isolated_tools
 import knowledge_index
+import ledger
 import orchestration
 import planning
 import tool_runtime
@@ -88,11 +89,12 @@ def finalize(db, room, run, state, receipt):
         if "input_tokens" in receipt
         else None
     )
-    db.execute(
+    agent, route = db.execute(
         """update generation_runs set state=%s,receipt=%s,charged_tokens=%s
-        where room=%s and id=%s""",
+        where room=%s and id=%s returning agent,route""",
         (state, Jsonb(receipt), charged, room, run),
-    )
+    ).fetchone()
+    ledger.record(db, room, f"reply:{run}", agent, receipt, route)
     db.execute("delete from generation_jobs where room=%s and run=%s", (room, run))
 
 

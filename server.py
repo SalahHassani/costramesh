@@ -43,6 +43,7 @@ import invitations
 import isolated_tools
 import knowledge
 import knowledge_index
+import ledger
 import lifecycle
 import membership
 import mission_log
@@ -252,6 +253,7 @@ async def lifespan(app):
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
+    ledger.prices()
     websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
         import pgserver
@@ -424,6 +426,7 @@ app.include_router(planning.routes(access))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(generation.routes(access))
+app.include_router(ledger.routes(access))
 app.include_router(usage.routes(access))
 app.include_router(analytics.routes(access))
 app.include_router(membership.routes(access, store, auth, policy, audit))

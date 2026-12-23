@@ -11,11 +11,15 @@ from coding import protected
 RANGES = {1: "hour", 7: "day", 30: "day"}
 STEPS = """select s.run,s.step,s.state,s.started,r.task,r.agent,a.name,
     coalesce(nullif(s.route->>'runtime',''),'native') as runtime,s.receipt,s.charged,
+    coalesce(u.input_tokens+u.output_tokens,0)::float8 as tokens,
+    case when u.basis='reported' then u.amount_usd end as reported,
+    case when u.basis='estimated' then u.amount_usd end as estimated,
     case when s.state='running' then clock_timestamp()
       else s.started+coalesce((s.receipt->>'elapsed_ms')::float8,
         (s.receipt->>'latency_ms')::float8,0)*interval '1 millisecond' end as ended
   from agent_run_steps s join agent_runs r on r.room=s.room and r.id=s.run
   join agents a on a.room=r.room and a.id=r.agent
+  left join usage_records u on u.room=s.room and u.run=s.run and u.step=s.step
   where s.room=%(room)s and s.started>clock_timestamp()-%(days)s*interval '1 day'"""
 ACTIVE = ("ready", "running", "waiting_for_tool")
 WAITING = ("waiting_for_human", "verifying", "paused", "indeterminate")
@@ -93,19 +97,17 @@ def report(db, room, days):
                   coalesce(sum(tokens) filter(where runtime='claude-code'),0)::float8 as "claude-code",
                   coalesce(sum(tokens) filter(where runtime='codex'),0)::float8 as codex,
                   coalesce(sum(tokens) filter(where runtime not in ('native','claude-code','codex')),0)::float8 as other,
-                  sum(cost)::float8 as cost
+                  sum(reported)::float8 as cost,sum(estimated)::float8 as estimated
                 from periods p left join (select date_trunc({unit},started at time zone 'utc') as period,
-                    runtime,(receipt->>'cost_usd')::float8 as cost,
-                    coalesce((receipt->>'input_tokens')::float8,0)
-                      +coalesce((receipt->>'output_tokens')::float8,0) as tokens
+                    runtime,reported,estimated,tokens
                   from steps) s using(period) group by p.period order by p.period"""
             ).format(steps=sql.SQL(STEPS), unit=sql.Literal(unit)),
             period,
         )
     )
     result["unpriced_steps"] = db.execute(
-        f"""select count(*) from ({STEPS}) steps where receipt ? 'output_tokens'
-        and receipt->>'cost_usd' is null""",
+        f"""select count(*) from ({STEPS}) steps where tokens>0
+        and reported is null and estimated is null""",
         period,
     ).fetchone()[0]
     result["timeline"] = records(
