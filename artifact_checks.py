@@ -171,11 +171,22 @@ def enqueue(db, room, actor, body, policy):
 
 
 def finish_record(db, room, rid, task, actor, state, result):
-    db.execute(
-        "update artifact_checks set state=%s,result=%s,fence=null,deadline=null where room=%s and id=%s",
+    file, version, profile = db.execute(
+        """update artifact_checks set state=%s,result=%s,fence=null,deadline=null
+        where room=%s and id=%s returning file,version,profile""",
         (state, Jsonb(result), room, rid),
+    ).fetchone()
+    planning.event(
+        db,
+        room,
+        task,
+        actor,
+        "artifact.check." + state,
+        check=str(rid),
+        file=file,
+        version=version,
+        profile=profile,
     )
-    planning.event(db, room, task, actor, "artifact.check." + state, check=str(rid))
 
 
 def claim(store, policy):

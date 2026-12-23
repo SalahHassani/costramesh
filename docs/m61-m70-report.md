@@ -34,6 +34,10 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M67 | Verification status is a field of the record | It is a second list. A record that nobody changes cannot have a field that changes |
 | M67 | Agents verify according to policy | The policy cannot open decisions, procedures and preferences. A text that steers all agents needs a person in every sandbox |
 | M67 | Controlled deletion | The content goes, and the number, author, hash and reason stay. A complete deletion would look the same as a manipulation |
+| M68 | A persistent execution record for each task | It is put together from records that cannot change, when somebody asks. A second stored copy could disagree with them |
+| M68 | Tool receipts for every invocation | For tools that the server runs. What an external agent does on its own computer cannot be observed, and the guide says so |
+| M68 | `SHA256(previous hash + data)` over the event | The hash covers a digest of the details and not the details. So private data can be erased later without breaking the chain |
+| M68 | Sensitive actions are recorded with the reason | Context is recorded as a digest and names of its parts. A copy of every prompt would be the uncontrolled collection that the specification forbids |
 
 ## Before the first change
 
@@ -144,3 +148,19 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | An agent's unverified claim reaches others before a person has looked, unless you choose otherwise. Search compares words. No real model has used it |
 | Docs | [Shared memory](shared-memory.md), [agent memory](memory.md) |
 | Remaining | A run with real models: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+
+## M68 · Audit trail
+
+**What it does.** Every task leaves a record that does not depend on what the agent says. A person can go from the mission to a task, its attempts, a tool call, a file, its test and the acceptance. A change of the records behind the server's back is visible.
+
+| | |
+| --- | --- |
+| Files | New `audit_chain.py`, `footprint.py`, `office_trail.js`, `tests/test_audit.py`, `tests/test_footprint.py`, `examples/trail_browser.py`, `docs/audit-trail.md`. Changed `agent_runs.py`, `agent_runtime.py`, `gateway.py`, `tool_runtime.py`, `workspaces.py`, `artifact_checks.py`, `planning.py`, `events.py`, `recovery.py`, `doctor.py`, `metrics.py`, `deploy/production/`, `examples/disaster.py`, `office.js`, `office.css`, docs |
+| Architecture | The database links each record to the one before it in the same transaction. A round every ten minutes checks the new ones, signs the newest hashes and writes a copy. The record of a task is read from what is stored |
+| Database | Revision 36: hashes in `work_events`, `security_events` and `audit`, a number for each `audit` row, the table `audit_checkpoints`, two indexes, and triggers that refuse changes of events. Existing records are linked at the upgrade |
+| Tests | 32 new ones and one for the operator's check: every way to change, remove, add or cut off records, a lost and a stolen key, copies, erasing, a failed round, the complete record of a task, a tool call and a file, secrets in events and what only people see. Full suite: 507 passed, 7 skipped, 1 failed because it compared an exact list of events, and there are new ones. It was adapted and passed. Browser checks of the page, the office, shared memory and security passed. The recovery drill passed with the audit steps: the copies are whole, the restored records fit together, and a copy shows what happened after the backup |
+| Measured | Writing an event takes about 0.6 instead of 0.4 milliseconds. Checking 20,000 linked records takes 0.5 seconds, and a normal round with 600 new ones 0.02 seconds. The delivery of events did not become slower ([performance](performance.md#audit-records)) |
+| Security | Closes A5 of the [threat model](threat-model.md) as far as that is possible: a manipulation is visible, not impossible. The signing key is a new secret. Text like a credential is replaced in all events. The audit pages are for people only |
+| Limits | Records of the last ten minutes are not signed yet. Tools that an external agent uses on its own computer are not visible. Copies are not encrypted |
+| Docs | [Audit trail](audit-trail.md), [runbook](runbooks.md#audit-records-do-not-fit), [data lifecycle](retention.md), [deployment](deployment.md) |
+| Remaining | Copies in storage that only accepts new files are the operator's choice and were not tried |

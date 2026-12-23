@@ -344,6 +344,17 @@ def release(db, room, run, reason, retry=True):
     else:
         runs.set_task_state(db, room, run, "waiting")
         runs.transition(db, room, run, "ready", reason=reason)
+        planning.event(
+            db,
+            room,
+            run["task"],
+            "system",
+            "agent.run.recovery",
+            run=str(run["id"]),
+            lost_attempt=run["step_count"],
+            left=run["settings"]["max_steps"] - run["step_count"],
+            reason=reason,
+        )
 
 
 def authorized(caller, run, policy):
@@ -547,6 +558,23 @@ def start(caller, instance, worker, run, item, config, want):
         reason="",
         progress=None,
         waits_for=None,
+        trace={
+            "attempt": number,
+            "runtime": worker[1],
+            "version": worker[2],
+            "worker": str(instance),
+            "isolation": worker[3],
+            "model": want.model or None,
+        },
+    )
+    runs.provided(
+        db,
+        room,
+        run,
+        number,
+        payload,
+        evidence,
+        [name for name, value in payload.items() if value],
     )
     db.execute(
         """update agent_runs set fence=%s,step_count=%s,
@@ -1023,6 +1051,17 @@ def beat(caller, body, *, alone=False):
     if not known:
         raise HTTPException(409, "Register this worker first.")
     same_process(known[0], body.process)
+    if known[0].get("missed"):
+        if alone:
+            raise Contended
+        db.execute(
+            """update gateway_workers set details=details-'missed'
+            where room=%s and agent=%s and instance=%s""",
+            (room, caller.agent, body.instance),
+        )
+        worker_event(
+            db, room, caller.agent, "agent.worker.returned", instance=str(body.instance)
+        )
     halted = db.execute(
         "select 1 from primary_missions where room=%s and halted", (room,)
     ).fetchone()
@@ -1265,6 +1304,51 @@ def reap(store):
         ).fetchone() != (False,):
             return False
         release(db, row[0], run, "The worker stopped responding.")
+        return True
+
+
+SILENT = 120
+
+
+def missed(store):
+    """Record once that a worker stopped answering. Its next sign of life ends that."""
+    with store.connect() as db:
+        row = db.execute(
+            """select r.id,w.agent,w.instance from gateway_workers w join rooms r on r.id=w.room
+            where w.heartbeat<clock_timestamp()-%s*interval '1 second'
+              and not w.details ? 'missed' order by w.heartbeat limit 1
+            for update of r skip locked""",
+            (SILENT,),
+        ).fetchone()
+        if not row:
+            return False
+        room, agent, instance = row
+        seen = db.execute(
+            """update gateway_workers set details=details||'{"missed":true}'
+            where room=%s and agent=%s and instance=%s and not details ? 'missed'
+              and heartbeat<clock_timestamp()-%s*interval '1 second'
+            returning runtime,heartbeat""",
+            (*row, SILENT),
+        ).fetchone()
+        if not seen:
+            return False
+        held = db.execute(
+            """select id from agent_runs where room=%s and agent=%s and state='running'
+            and checkpoint->>'worker'=%s""",
+            (room, agent, str(instance)),
+        ).fetchall()
+        planning.event(
+            db,
+            room,
+            None,
+            "system",
+            "agent.worker.disconnected",
+            agent=str(agent),
+            instance=str(instance),
+            runtime=seen[0],
+            seen=seen[1].isoformat(),
+            runs=[str(rid) for (rid,) in held],
+        )
         return True
 
 

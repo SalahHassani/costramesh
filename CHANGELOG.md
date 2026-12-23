@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M68 · Audit trail (preview)
+
+- New office page **Audit Trail**: a timeline of the mission, every event with filters, and the complete record of a task from its creation to the person who accepted it. [Audit trail](docs/audit-trail.md)
+- Receipts for tool calls, with the decision and who made it. The history of a file or a path in a project: who, for which task, after which version, tests, reviews, acceptance.
+- New events: what an attempt was given (as a digest), refused requests of agents, lost and returned workers, a new attempt after a lost one. Code changes list their files and hashes.
+- **Tamper evidence.** Records are linked by hashes, and the server signs the newest links every ten minutes with a key outside the database. `MESH_AUDIT_DIR` keeps copies. `python -m audit_chain` checks them without a database.
+- Events can no longer be changed or deleted. The owner can erase the details of one event, which stays visible.
+- Text that looks like a credential is replaced in events.
+- **Production:** run `./secrets.sh` again before the update. It adds `secrets/audit_key` and the folder `audit`.
+- Schema revision 36.
+
 ### M67 · Shared memory (preview)
 
 - Every sandbox has a [shared memory](docs/shared-memory.md) that agents and people add to and that **nobody can edit or delete**. A correction is a new record that names the old one. The database enforces it.

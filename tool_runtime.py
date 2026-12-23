@@ -588,7 +588,10 @@ def propose(db, room, run, action):
         "agent.tool.review_requested" if approval else "agent.tool.queued",
         execution=str(xid),
         tool=action.tool,
+        version=tool["version"],
         run=str(run["id"]),
+        input_sha256=digest,
+        permission="needs a person" if approval else "granted",
     )
 
 
@@ -621,6 +624,13 @@ def close(db, room, run):
     )
 
 
+def touched(output):
+    if not isinstance(output, dict) or not {"name", "version"} <= output.keys():
+        return {}
+    known = {"name": output["name"], "version": output["version"]}
+    return {"file": output["id"], **known} if "id" in output else {"read": known}
+
+
 def settle(db, room, xid, state, output=None, error=None):
     """Write the receipt, then return control to the run if it still waits for it."""
     row = db.execute(
@@ -648,6 +658,9 @@ def settle(db, room, xid, state, output=None, error=None):
         execution=str(xid),
         tool=row[1],
         run=str(run["id"]),
+        **({"reason": str(error)[:400]} if error else {}),
+        # Which file it read or wrote stays known after the receipt went to the archive.
+        **touched(output),
     )
     pending = run["checkpoint"].get("pending_tool") or {}
     if run["state"] == "waiting_for_tool" and pending.get("execution") == str(xid):
@@ -751,6 +764,11 @@ def claim(store, policy):
                 )
             return True
         if builtin and not builtin.external:
+            db.execute(
+                """update tool_executions set attempts=attempts+1,started=clock_timestamp()
+                where room=%s and id=%s""",
+                (room, xid),
+            )
             try:
                 with db.transaction():
                     output = builtin.run(db, room, run["agent"], row[5])

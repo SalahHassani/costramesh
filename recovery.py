@@ -371,6 +371,10 @@ def load(directory, manifest, url, keep_members=False):
             """insert into security_events(room,kind,actor)
             select id,'sandbox.restored','system:restore' from rooms"""
         )
+        db.execute(
+            """insert into work_events(room,actor,kind,payload)
+            select id,'system:restore','sandbox.restored','{}' from rooms"""
+        )
         return {
             "verified": actual,
             "cancelled_jobs": len(jobs),

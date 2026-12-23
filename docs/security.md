@@ -22,7 +22,7 @@ What each address of the API needs is in the [list of the attack surface](attack
 
 `GET /security/events` shows coordinators who issued, replaced or revoked keys, who changed tool permissions and provider keys, and what was refused. Triggers in the database write these records, so a new route cannot forget them. They have names and never a key. `?refused=true` shows only refusals. The name in a refusal is what the visitor claimed, not a proven identity.
 
-Nobody can change or delete a record while its sandbox exists. Closing the sandbox deletes them with everything else. The rule protects against mistakes in the program. The operator of the database can still remove a trigger. A sandbox stores at most 20 refusals a minute, and the server's log has all of them.
+Nobody can change or delete a record while its sandbox exists. Closing the sandbox deletes them with everything else. The rule protects against mistakes in the program. The operator of the database can still remove a trigger, but [signed checkpoints](audit-trail.md#can-somebody-change-it) then show the change. A sandbox stores at most 20 refusals a minute, and the server's log has all of them.
 
 ## Settings that matter on a public server
 

@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+import access_control
 import agent_actions as actions
 import agent_memory
 import agent_messages
@@ -385,7 +386,26 @@ def prepare_step(db, room, run, item, config):
     route["evidence"] = context.evidence
     fence = uuid4()
     number = run["step_count"] + 1
-    runs.transition(db, room, run, "running")
+    runs.transition(
+        db,
+        room,
+        run,
+        "running",
+        trace={
+            "attempt": number,
+            "runtime": "native",
+            "provider": route["provider"],
+            "model": route.get("model"),
+        },
+    )
+    runs.provided(
+        db,
+        room,
+        run,
+        number,
+        [context.system, context.messages],
+        context.evidence,
+    )
     agent_memory.used(db, room, run, context.memory)
     shared_memory.used(db, room, run, context.shared_memory)
     db.execute(
@@ -676,6 +696,19 @@ def cooperate(db, room, run, principal, action, apply):
     except (ValueError, HTTPException) as error:
         run.update(runs.load(db, room, run["id"]))
         item = {"kind": action.action + "_rejected", "reason": problem(error)[:400]}
+        planning.event(
+            db,
+            room,
+            run["task"],
+            f"agent:{run['agent']}",
+            "agent.tool.refused"
+            if action.action == "call_tool"
+            else "agent.request.refused",
+            run=str(run["id"]),
+            request=action.action,
+            reason=item["reason"],
+            **({"tool": action.tool} if action.action == "call_tool" else {}),
+        )
     if item:
         runs.note(db, room, run, item)
         runs.transition(db, room, run, "ready")
@@ -857,6 +890,8 @@ def finish(store, policy, step, state, output, receipt):
         else:
             try:
                 with db.transaction():
+                    # From here on the agent decides, and records name it as the cause.
+                    access_control.act(db, f"agent:{run['agent']}")
                     apply_action(
                         db,
                         step.room,

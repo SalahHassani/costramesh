@@ -11,7 +11,7 @@ What CostraMesh keeps, for how long, and how to back it up. `lifecycle.py` holds
 | Deliverable | Files, approved code versions, knowledge | As long as the sandbox. Never removed on their own |
 | Analytics | Usage of each step, daily table sizes | Usage as long as the sandbox, sizes 400 days |
 
-A sandbox that expires or is closed is removed with everything in it, audit log included. Export or back up first what you need. Persistent sandboxes do not expire.
+A sandbox that expires or is closed is removed with everything in it, audit log included. Only signed [audit copies](audit-trail.md#copies) stay, for as long as you set. Export or back up first what you need. Persistent sandboxes do not expire.
 
 Cleanup runs every hour in each API process, in small transactions. One process does the work and the others skip that round. It does not depend on workers connecting.
 

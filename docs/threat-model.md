@@ -60,9 +60,10 @@ Also looked at, without a finding: string building in SQL (only names from the p
 | A2 | Ordinary requests with a valid session have no limit for one address | M65 limits connections, requests without a key and refused keys. Changes have a limit for each member |
 | A3 | An open sandbox is open to everybody who knows its ID, and names in it are claims | By design. Protected is the default in the browser |
 | A4 | Sandbox IDs are stored readable. They open only open sandboxes | By design |
-| A5 | The account of the application owns its tables, so a successful SQL injection could remove the append-only rule | Signed checkpoints outside of the database come with M68 |
+| A5 | The account of the application owns its tables, so a successful SQL injection could remove the append-only rule | Every record is linked to the one before it, and signed copies are outside the database. Such a change is then visible, not impossible ([audit trail](audit-trail.md)) |
 | A6 | A browser profile keeps the keys if the person wants that | The option can be cleared, and **Forget credentials** removes them |
 | A7 | A container shares the kernel with its host | [Isolation](isolation.md#what-remains) |
+| A10 | Somebody with the database, the signing key and every copy can write a new history | Keep copies where the server can add files but not change them |
 | A9 | An unverified claim of one agent reaches others in shared memory before a person looks | It is marked with its author and never counts as an order. Each sandbox can make new records wait ([Shared memory](shared-memory.md#limits)) |
 | A8 | A model can be misled within its permissions | Small permissions and reviews. No filter prevents this reliably |
 

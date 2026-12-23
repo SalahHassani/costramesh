@@ -64,6 +64,7 @@ class Host:
             "MESH_HTTPS_PORT": f"127.0.0.1:{self.https}",
             "MESH_SECRETS": str(folder / "secrets"),
             "MESH_BACKUPS": str(folder / "backups"),
+            "MESH_AUDIT": str(folder / "audit"),
             "MESH_API_COPIES": "2",
             "MESH_BACKUP_RECIPIENT": recipient,
         }
@@ -305,7 +306,13 @@ def main():
             expect("the API survives a database restart", until(lambda: ready(first)))
 
             hire(first, room, "After")
-            as_root(root, "sh", "-c", "cp -a first/backups first/secrets elsewhere/")
+            first.compose("exec", "-T", "app", *PYTHON, "audit_chain", "checkpoint")
+            as_root(
+                root,
+                "sh",
+                "-c",
+                "cp -a first/backups first/audit first/secrets elsewhere/",
+            )
             first.lose()
             began = time.monotonic()
             print("     the first host is gone, with its database, volumes and secrets")
@@ -330,7 +337,11 @@ def main():
             second.start()
             expect("a wrong vault key is noticed", "vault-key" in second.doctor())
             as_root(
-                root, "sh", "-c", "cp -a elsewhere/secrets/vault_key second/secrets/"
+                root,
+                "sh",
+                "-c",
+                "cp -a elsewhere/secrets/vault_key elsewhere/secrets/audit_key"
+                " second/secrets/ && cp -a elsewhere/audit/. second/audit/",
             )
             second.compose(
                 *(
@@ -360,11 +371,27 @@ def main():
             access(second)
             hire(second, room, "Later")
             expect("the sandbox can go on", "Later" in agents(second, room))
+            audit(second)
             print(f"Recovered in {took:.0f} s from the loss to a working second host.")
         finally:
             for host in hosts:
                 host.lose()
             as_root(root, "sh", "-c", "rm -rf elsewhere")
+
+
+def audit(host):
+    """The copies outlive the host. They are whole, and show what the backup lacks."""
+    run = ("exec", "-T", "app", *PYTHON, "audit_chain")
+    host.compose(*run, "checkpoint")
+    whole = host.compose(*run, "check", "/audit", check=False)
+    expect("the copies of the audit records are whole", whole.returncode == 0)
+    compared = host.compose(*run, "verify", "--copies", "/audit", check=False)
+    found = json.loads(compared.stdout)
+    expect(
+        "the restored records fit together",
+        all(item["intact"] for item in found["sandboxes"].values()),
+    )
+    expect("a copy shows what happened after the backup", found["not_in_database"])
 
 
 def enters(host, room):

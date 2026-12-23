@@ -126,6 +126,32 @@ def credentials(db):
         )
 
 
+def audit(db):
+    """The watch over the audit records has to go on, and has to find nothing."""
+    changed = number(
+        db,
+        """select count(*) from security_events where kind='audit.broken'
+        and at>now()-interval '7 days'""",
+    )
+    if changed:
+        yield problem("audit", "Audit records were changed outside of CostraMesh.")
+    late = number(
+        db,
+        """select count(*) from rooms r where exists(select 1 from work_events e
+          where e.room=r.id and e.created<now()-interval '1 hour' and e.cursor>coalesce(
+            (select (c.heads->'events'->>'last')::bigint from audit_checkpoints c
+             where c.room=r.id order by c.number desc limit 1),0))""",
+    )
+    if late:
+        yield problem("audit-late", f"{late} sandboxes have no new audit checkpoint.")
+    if number(
+        db,
+        """select count(*) from (select signature from audit_checkpoints
+          order by made desc limit 1) newest where signature is null""",
+    ):
+        yield notice("audit-key", "Audit records are not signed. Set MESH_AUDIT_KEY.")
+
+
 def database(url):
     try:
         with psycopg.connect(url, connect_timeout=5) as db:
@@ -187,6 +213,7 @@ def database(url):
             if unclear:
                 yield notice("unclear", f"{unclear} runs need a person to settle them.")
             yield from credentials(db)
+            yield from audit(db)
     except psycopg.Error as error:
         yield problem("database", f"The database check failed: {type(error).__name__}.")
 

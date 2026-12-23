@@ -64,6 +64,14 @@ NUMBERS = (
         ),
     ),
     (
+        "audit_breaks",
+        "Changes of audit records outside the application in the last day",
+        (
+            "select count(*) from security_events "
+            "where kind='audit.broken' and at>clock_timestamp()-interval '1 day'"
+        ),
+    ),
+    (
         "database_connections",
         "Open connections to PostgreSQL",
         "select count(*) from pg_stat_activity where backend_type='client backend'",

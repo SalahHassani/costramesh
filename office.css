@@ -208,4 +208,41 @@
 .officeBadge.state-proposed { background: #fdf1d8; color: #6b4a08; }
 .officeBadge.state-rejected { background: #fcece6; color: #7f331f; }
 .officeBadge.state-superseded, .officeBadge.state-expired, .officeBadge.state-erased { background: #ececef; color: #51545c; }
+
+/* The timeline of a mission: a line for each task, bars for attempts, marks for moments. */
+.trailChart { padding: 12px 14px; background: #fff; border: 1px solid #d7e2ee; border-radius: 12px; }
+.trailLine { display: grid; grid-template-columns: minmax(130px, 240px) minmax(0, 1fr); gap: 12px; align-items: center; padding: 3px 0; border-bottom: 1px solid #edf2f7; }
+#officePanel .trailLine button { margin: 0; padding: 4px 8px; border-color: transparent; background: none; text-align: left; overflow-wrap: anywhere; }
+#officePanel .trailLine button:hover, #officePanel .trailLine button[aria-current=true] { background: #edf3fe; }
+.trailLine small { display: block; margin: 0; max-width: none; text-align: left; font-weight: 400; color: #465f77; }
+.trailTrack { position: relative; height: 26px; background: #f3f6fa; border-radius: 4px; }
+.trailBar { position: absolute; top: 7px; height: 12px; min-width: 3px; border-radius: 3px; background: #6f8fc9; }
+.trailBar.state-completed { background: #4c9a74; }
+.trailBar.state-failed, .trailBar.state-interrupted, .trailBar.state-indeterminate { background: #c4654c; }
+.trailBar.state-cancelled { background: #9aa3ad; }
+.trailMark { position: absolute; top: 2px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: #7a8794; }
+.trailMark.problems { background: #8f2f17; }
+.trailMark.decisions { background: #b07a12; }
+.trailMark.tests { background: #7a4fb0; }
+.trailMark.files { background: #1f7d8c; }
+.trailScale, .trailLegend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-top: 8px; font-size: 13px; color: #465f77; }
+.trailScale { margin-left: min(252px, 45%); }
+.trailLegend { justify-content: flex-start; }
+.trailLegend span { display: inline-flex; align-items: center; gap: 6px; }
+.trailLegend i { position: static; display: inline-block; margin: 0; }
+.trailLegend .trailBar { width: 16px; }
+.trailLegend .trailMark { height: 14px; }
+.trailEvents { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trailEvent { padding: 8px 10px; border-left: 3px solid #9fb2c6; background: #fff; border-radius: 4px; min-width: 0; }
+.trailEvent.bad { border-left-color: #a5432c; }
+.trailEvent p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.trailEvent small { margin: 0; max-width: none; }
+.trailEvent .officeRow strong { flex: 1; }
+.trailEvent details, .trailPart td details { font-size: 13px; color: #465f77; }
+.trailEvent pre, .trailPart pre { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.trailPart { border-top: 1px solid #e3eaf2; padding-top: 8px; min-width: 0; }
+.trailPart > summary { font-weight: 600; cursor: pointer; margin-bottom: 6px; }
+.trailTable { overflow-x: auto; }
+.trailTable table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.trailTable th, .trailTable td { padding: 5px 10px 5px 0; text-align: left; vertical-align: top; border-bottom: 1px solid #e3eaf2; }
 @media (max-width: 900px) { .officeSplit { grid-template-columns: minmax(0, 1fr); } }

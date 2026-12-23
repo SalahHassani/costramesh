@@ -9,7 +9,9 @@ from types import SimpleNamespace
 
 import psycopg
 import pytest
+from old_schema import make_old
 
+import audit_chain
 import doctor
 import recovery
 import schema
@@ -154,6 +156,21 @@ def test_database_problems(client, monkeypatch):
             db.execute("drop table mesh_restore_pending")
     found = list(doctor.database("postgresql://mesh:hidden-value@127.0.0.1:1/mesh"))
     assert codes(found) == {"database"} and "hidden" not in str(found)
+
+
+def test_the_watch_over_audit_records_is_watched(client):
+    room = client.post("/sandboxes", json={"security": "key"}).json()
+    with server.store.connect() as db:
+        number = db.execute(
+            "select id from rooms where invite=%s", (room["sandbox_id"],)
+        ).fetchone()[0]
+        server.planning.event(db, number, None, "Owner", "mission.revised")
+        make_old(db)
+        assert codes(doctor.audit(db)) == {"audit-late"}
+        audit_chain.checkpoint(db, number, None)
+        # Moving the time was a manipulation, and nothing signs the checkpoint.
+        found = list(doctor.audit(db))
+        assert codes(found) == {"audit"} and codes(found, "notice") == {"audit-key"}
 
 
 def test_backup_age_and_space(tmp_path, monkeypatch):

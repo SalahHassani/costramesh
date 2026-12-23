@@ -12,6 +12,7 @@ import contracts
 import events
 import execution_profiles
 import languages
+import redaction
 from agent_registry import Tag, member_is_human
 from capabilities import Need
 from coding import protected
@@ -97,7 +98,7 @@ class WorkResult(BaseModel):
 def event(db, room, task, actor, kind, **payload):
     db.execute(
         "insert into work_events(room,task,actor,kind,payload) values(%s,%s,%s,%s,%s)",
-        (room, task, actor, kind, Jsonb(payload)),
+        (room, task, actor, kind, Jsonb(redaction.redact(payload))),
     )
 
 

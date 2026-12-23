@@ -16,6 +16,7 @@ docker compose exec doctor .venv/bin/python -m doctor --url https://$NAME --back
 | `backup`, `disk` | [Backups fail or the disk is full](#backups-fail-or-the-disk-is-full) |
 | `certificate`, `tls` | [The certificate is not renewed](#the-certificate-is-not-renewed) |
 | `vault-key` | [Saved credentials do not open](#saved-credentials-do-not-open) |
+| `audit`, `audit-late` | [Audit records do not fit](#audit-records-do-not-fit) |
 | `schema`, `restore` | [Update](#update) or [The host is gone](#the-host-is-gone) |
 | `access`, `database-password`, `origins` | Stop the proxy with `docker compose stop proxy`, correct the setting, start it again |
 
@@ -25,6 +26,7 @@ docker compose exec doctor .venv/bin/python -m doctor --url https://$NAME --back
 |---|---|
 | Everything since the newest copied backup | Lost. With the defaults that is up to 24 hours. A lower `MESH_BACKUP_HOURS` costs disk space and one full test restore each time |
 | `vault_key` | Saved provider keys must be entered again. Everything else is there |
+| `audit_key` | New checkpoints get a new key. Old ones are still checked with the old public key, if you noted it |
 | `backup_key` | Sealed backups cannot be opened by anybody |
 | The host | Restored from a copied backup. The drill needs less than a minute for a small database. A large one takes about twice as long as its backup |
 | An agent's computer | Its unfinished run starts again elsewhere. Returned files are on the server |
@@ -68,6 +70,23 @@ While a backup is made, a readable copy is in the temporary volume `work` of the
 
 The database and `secrets/vault_key` do not belong together. Put the saved key in place, with owner 10001 and mode 400, and recreate the containers with `docker compose up -d --force-recreate app worker doctor`. **Drilled.** If the key is lost, owners enter their provider keys again.
 
+## Audit records do not fit
+
+`audit` means that records in the database were changed or removed by something else than CostraMesh. `audit-late` means that nobody signed new records for an hour, usually because the folder or the key cannot be read. `docker compose logs app` has the reason.
+
+1. Do not repair the database yet. Make a backup, because it is evidence.
+2. Compare it with the copies on the other computer:
+
+   ```sh
+   docker compose exec app .venv/bin/python -m audit_chain verify --copies /audit
+   ```
+
+   It names the stream, the number of the first record that does not fit, and copies whose records are missing here.
+3. Find out who can reach the database besides CostraMesh. Replace the database password and, if somebody was on the host, all secrets.
+4. The next checkpoint names the problem and goes on from there. The office keeps showing it.
+
+After a restore from an older backup, `verify --copies` lists what happened after that backup. That is expected. **Drilled.**
+
 ## The host is gone
 
 **Drilled**, with an empty second installation on one computer. You need a copied backup and the saved vault key.
@@ -75,7 +94,8 @@ The database and `secrets/vault_key` do not belong together. Put the saved key i
 1. Make sure the old host is off, or at least that its proxy and workers are stopped. Two running copies would both do the same work.
 2. On the new host, get the same version of CostraMesh as before. The version is shown by `git log -1` on the old host, so note it with your backups. Run `sudo ./secrets.sh`, write `.env`, and `docker compose build`.
 3. Replace `secrets/vault_key` with the saved one: `sudo install -o 10001 -m 400 vault_key secrets/vault_key`.
-4. Copy the newest backup folder to `backups`, and `sudo chown -R 10001 backups`.
+   Do the same with `secrets/audit_key`.
+4. Copy the newest backup folder to `backups` and the audit copies to `audit`, and `sudo chown -R 10001 backups audit`.
 5. Start only the database, and restore. The restore compares every table with the backup and refuses a database that is not empty. If it fails, the server will not start on that data.
 
    ```sh
@@ -130,6 +150,7 @@ To go back, the old version needs the old data: a newer database is refused. Kee
 | Metrics token, creation code | Write a new one and recreate `app` |
 | Provider key | Replace it at the provider first, then in the office |
 | Database password | `docker compose exec db psql -U mesh -c '\password'`, write the new one into `secrets/database_password` and `secrets/database_url`, then `docker compose up -d --force-recreate app worker backup doctor`. The database is not reachable from outside |
+| Audit key | Note the old public key and the day. Remove `secrets/audit_key`, run `./secrets.sh`, recreate `app` |
 | Vault key | Replace all provider keys at the provider. Remove them in the office, put a new key in place, recreate the containers, and enter the new provider keys |
 | A backup that is not sealed | It has no usable key of a member, owner or worker, and provider keys only together with the vault key. Tell the people whose work it contains |
 | `backup_key` | Make a new one and make new backups. Everybody with an old backup can read it |

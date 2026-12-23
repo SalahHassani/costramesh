@@ -36,6 +36,7 @@ import agent_runs
 import analytics
 import api_state
 import artifact_checks
+import audit_chain
 import capabilities
 import circles
 import coding
@@ -45,6 +46,7 @@ import coordination
 import evaluation
 import events
 import federation
+import footprint
 import gateway
 import generation
 import grants
@@ -256,6 +258,7 @@ def expire():
 
 
 housekeeping = lifecycle.Schedule()
+notary = audit_chain.Schedule()
 
 
 async def sweep():
@@ -263,6 +266,7 @@ async def sweep():
         await asyncio.sleep(10)
         await asyncio.to_thread(expire)
         await asyncio.to_thread(housekeeping.run, store.connect)
+        await asyncio.to_thread(notary.run, store.connect)
 
 
 @asynccontextmanager
@@ -276,6 +280,7 @@ async def lifespan(app):
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
+    audit_chain.settings()
     ledger.prices()
     ledger.guesses()
     drain = int(os.getenv("MESH_DRAIN_SECONDS") or 0)
@@ -503,6 +508,8 @@ app.include_router(orchestration.routes(access))
 app.include_router(capabilities.routes(access))
 app.include_router(agent_memory.routes(access))
 app.include_router(shared_memory.routes(access))
+app.include_router(audit_chain.routes(access))
+app.include_router(footprint.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
@@ -538,6 +545,11 @@ def release_script():
 @app.get("/office.js")
 def office_script():
     return FileResponse("office.js", media_type="text/javascript")
+
+
+@app.get("/office_trail.js")
+def office_trail_script():
+    return FileResponse("office_trail.js", media_type="text/javascript")
 
 
 @app.get("/office_memory.js")

@@ -227,6 +227,19 @@ def workspace(db, room, wid, agent=None):
     return dict(zip(names.split(), row))
 
 
+LISTED = 50
+
+
+def changed_files(before, after):
+    """The names and new hashes of what changed. An event lists the first of them."""
+    changes = {
+        path: after.get(path)
+        for path in sorted({*before, *after})
+        if before.get(path) != after.get(path)
+    }
+    return {"files": dict(list(changes.items())[:LISTED]), "changed": len(changes)}
+
+
 def revise(db, room, item, tree, author, message):
     if item["state"] != "open":
         raise HTTPException(409, "This workspace is closed.")
@@ -251,6 +264,8 @@ def revise(db, room, item, tree, author, message):
         "workspace.changed",
         workspace=str(item["id"]),
         revision=number,
+        digest=digest(tree),
+        **changed_files(item["tree"], tree),
     )
     return {"revision": number, "digest": digest(tree)}
 
@@ -632,6 +647,7 @@ def finish(db, room, cid, state, result):
         check=str(cid),
         workspace=str(row[0]),
         revision=row[1],
+        digest=row[2],
     )
     if (
         row[3]

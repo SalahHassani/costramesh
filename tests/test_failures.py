@@ -78,7 +78,8 @@ def trail(client, headers, rid):
         (event["kind"].split(".", 1)[1], event["payload"].get("reason", ""))
         for event in history
         if event["payload"].get("run") == str(rid)
-        and event["kind"] not in ("agent.run.progress", "agent.artifact.added")
+        and event["kind"]
+        not in ("agent.run.progress", "agent.artifact.added", "agent.context.provided")
     ]
 
 
@@ -126,6 +127,7 @@ def test_partition_longer_than_the_lease(office, monkeypatch):
         ("run.ready", ""),
         ("run.running", ""),
         ("run.ready", "The worker stopped responding."),
+        ("run.recovery", "The worker stopped responding."),
         ("run.running", ""),
         ("run.verifying", ""),
     ]

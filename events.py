@@ -73,6 +73,9 @@ REFERENCES = {
 }
 
 
+COLUMNS = "cursor,version,task,actor,source,source_kind,mission,kind,payload,created"
+
+
 def envelope(sandbox, row):
     cursor, version, task, actor, source, kind, mission, event, payload, at = row
     known = source or (
@@ -108,8 +111,7 @@ def after(db, room, cursor, most=MOST, task="", kind=""):
     return [
         envelope(sandbox, row)
         for row in db.execute(
-            """select cursor,version,task,actor,source,source_kind,mission,kind,payload,created
-            from work_events where room=%(room)s and cursor>%(cursor)s
+            f"""select {COLUMNS} from work_events where room=%(room)s and cursor>%(cursor)s
              and (%(task)s='' or task=%(task)s)
              and (%(kind)s='' or kind=%(kind)s or starts_with(kind,%(kind)s||'.'))
             order by cursor limit %(most)s""",

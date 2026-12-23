@@ -243,6 +243,7 @@ def dispatch_reply(store, policy):
 def step(store, policy, start):
     reap_task_leases(store)
     gateway.reap(store)
+    gateway.missed(store)
     orchestration.failover(store)
     queues = (
         lambda: dispatch_reply(store, policy),

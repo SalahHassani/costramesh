@@ -22,9 +22,9 @@ docker compose up -d --build --wait
 docker compose exec doctor .venv/bin/python -m doctor --url https://mesh.example.org --backups /backups
 ```
 
-`secrets/creation_code` has the code that a person enters to create a sandbox. If you upgrade an older installation, run `./secrets.sh` again to add it.
+`secrets/creation_code` has the code that a person enters to create a sandbox. If you upgrade an older installation, run `./secrets.sh` again to add it, and `secrets/audit_key` too.
 
-The last command prints "No problems found." once the first backup is there. Then copy `secrets/vault_key` to a safe place that is not where the backups go, and set up a copy of `backups` to another computer. Until that copy exists, a lost disk loses everything.
+The last command prints "No problems found." once the first backup is there. Then copy `secrets/vault_key` and `secrets/audit_key` to a safe place that is not where the backups go, and set up a copy of `backups` and `audit` to another computer. Until that copy exists, a lost disk loses everything.
 
 | Setting in `.env` | Meaning | Default |
 |---|---|---|
@@ -34,7 +34,8 @@ The last command prints "No problems found." once the first backup is there. The
 | `MESH_BACKUP_RECIPIENT` | Seals backups for a key that is not on the server. See [sealed backups](runbooks.md#sealed-backups) | none, and the doctor mentions it |
 | `MESH_API_COPIES` | Copies of the API. See [several API processes](#several-api-processes) | 1 |
 | `MESH_METRICS_TOKEN` | Opens `/metrics` | none, and closed |
-| `MESH_BACKUPS`, `MESH_SECRETS` | Folders on the host | `./backups`, `./secrets` |
+| `MESH_BACKUPS`, `MESH_SECRETS`, `MESH_AUDIT` | Folders on the host | `./backups`, `./secrets`, `./audit` |
+| `MESH_AUDIT_KEEP_DAYS` | Days that [audit copies](audit-trail.md#copies) of a removed sandbox stay. `0` keeps them | 0 |
 | `MESH_SUBNET`, `MESH_PROXY_ADDRESS` | Change both if `172.30.87.0/24` is taken | `172.30.87.0/24`, `172.30.87.2` |
 | `MESH_CADDY_IMAGE`, `MESH_POSTGRES_IMAGE` | Pin these by digest for a fixed version | `caddy:2-alpine`, `postgres:16` |
 
@@ -43,7 +44,7 @@ What the setup does for you:
 - **TLS.** Caddy obtains and renews the certificate, sends plain HTTP to HTTPS and sets `Strict-Transport-Security`. It replaces the forwarded addresses that a visitor sends, and the API believes only the proxy's fixed address. Without that, all visitors would share the limit of 48 connections for one address, or could choose their own.
 - **Network.** The database is on a network without a way out, and only the proxy has open ports. Pages of other sites cannot connect.
 - **Containers.** The programs run as an ordinary account without capabilities, on a read-only file system.
-- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET`, `MESH_CREATION_CODE`, `MESH_METRICS_TOKEN` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
+- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_AUDIT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET`, `MESH_CREATION_CODE`, `MESH_METRICS_TOKEN` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
 
 `python -m doctor` checks the settings, the database, the worker, stuck jobs, whether the vault key opens every saved credential, the age of the newest backup, disk space, the certificate, and what the public address answers. It ends with 1 when there is a problem. The container on the host cannot report that the host is down. Run the same check from another computer, for example every five minutes with cron. It needs no secret there:
 
@@ -157,7 +158,7 @@ What is left in one process: the open connections themselves, and the memory of 
 
 `python -m doctor --watch` reports problems to `MESH_ALERT_URL`. For graphs, set `MESH_METRICS_TOKEN` (or `_FILE`) and let your monitoring read `/metrics` with `Authorization: Bearer …`. It is in the format of Prometheus and has counts for the whole installation: processes, sessions, runs by state, the age of the oldest waiting run, workers, events, refusals, database connections and size. It names no sandbox and no person.
 
-Useful alarms: `costramesh_processes` below what you started, `costramesh_oldest_ready_run_seconds` above 600, `costramesh_database_connections` above four fifths of `costramesh_database_connections_most`, and a jump of `costramesh_refusals`.
+Useful alarms: `costramesh_processes` below what you started, `costramesh_oldest_ready_run_seconds` above 600, `costramesh_database_connections` above four fifths of `costramesh_database_connections_most`, `costramesh_audit_breaks` above 0, and a jump of `costramesh_refusals`.
 
 ## Durable and process-local state
 

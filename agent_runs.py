@@ -1,5 +1,7 @@
 """Mission task run records, validated transitions and human controls."""
 
+import hashlib
+import json
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -149,7 +151,7 @@ def present(run):
     }
 
 
-def transition(db, room, run, next_state, **changes):
+def transition(db, room, run, next_state, *, trace=None, **changes):
     if next_state not in TRANSITIONS.get(run["state"], set()):
         raise HTTPException(409, "That action is unavailable in the current run state.")
     if run["state"] == "waiting_for_human":
@@ -174,7 +176,7 @@ def transition(db, room, run, next_state, **changes):
         "agent.run." + next_state,
         run=str(run["id"]),
         agent=str(run["agent"]),
-        attempt=run["step_count"],
+        **({"attempt": run["step_count"]} | (trace or {})),
         **({"reason": str(changes["reason"])[:400]} if changes.get("reason") else {}),
     )
     if next_state == "failed" or (next_state == "completed" and "reviewer" in changes):
@@ -186,6 +188,25 @@ def transition(db, room, run, next_state, **changes):
         checkpoint=checkpoint,
         directive=None,
         version=run["version"] + 1,
+    )
+
+
+def provided(db, room, run, attempt, content, evidence, parts=()):
+    """Note what an attempt got to read, as a digest. The content can be private and long."""
+    text = json.dumps(content, sort_keys=True, default=str)
+    planning.event(
+        db,
+        room,
+        run["task"],
+        "system",
+        "agent.context.provided",
+        run=str(run["id"]),
+        agent=str(run["agent"]),
+        attempt=attempt,
+        sha256=hashlib.sha256(text.encode()).hexdigest(),
+        characters=len(text),
+        parts=list(parts),
+        evidence=[ref["id"] for ref in evidence],
     )
 
 
@@ -472,6 +493,8 @@ def control(db, room, rid, actor, body, policy):
             "agent.tool." + ("approved" if action == "approve_tool" else "rejected"),
             run=str(rid),
             tool=pending["tool"],
+            execution=pending.get("execution"),
+            **({"reason": body.message[:400]} if body.message else {}),
         )
         return present(load(db, room, rid))
     external = run["settings"].get("runtime") == "external"

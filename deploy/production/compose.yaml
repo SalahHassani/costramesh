@@ -14,6 +14,20 @@ x-program: &program
     driver: json-file
     options: {max-size: "20m", max-file: "5"}
 
+x-settings: &settings
+  DATABASE_URL_FILE: /run/secrets/database_url
+  MESH_VAULT_KEY_FILE: /run/secrets/vault_key
+  MESH_CREATION_CODE_FILE: /run/secrets/creation_code
+  MESH_EMBEDDED_WORKER: "0"
+  MESH_BROWSER_ORIGINS: https://${MESH_DOMAIN}
+  MESH_MODEL_PRICES: ${MESH_MODEL_PRICES:-}
+  MESH_ATTEMPT_TOKENS: ${MESH_ATTEMPT_TOKENS:-}
+  MESH_ATTEMPT_USD: ${MESH_ATTEMPT_USD:-}
+  # The proxy finds out first that a copy leaves, and only then it stops.
+  MESH_DRAIN_SECONDS: "10"
+  MESH_METRICS_TOKEN: ${MESH_METRICS_TOKEN:-}
+  FORWARDED_ALLOW_IPS: ${MESH_PROXY_ADDRESS:-172.30.87.2}
+
 services:
   proxy:
     image: ${MESH_CADDY_IMAGE:-caddy:2-alpine}
@@ -59,20 +73,13 @@ services:
     <<: *program
     deploy: {replicas: "${MESH_API_COPIES:-1}"}
     stop_grace_period: 45s
-    environment: &settings
-      DATABASE_URL_FILE: /run/secrets/database_url
-      MESH_VAULT_KEY_FILE: /run/secrets/vault_key
-      MESH_CREATION_CODE_FILE: /run/secrets/creation_code
-      MESH_EMBEDDED_WORKER: "0"
-      MESH_BROWSER_ORIGINS: https://${MESH_DOMAIN}
-      MESH_MODEL_PRICES: ${MESH_MODEL_PRICES:-}
-      MESH_ATTEMPT_TOKENS: ${MESH_ATTEMPT_TOKENS:-}
-      MESH_ATTEMPT_USD: ${MESH_ATTEMPT_USD:-}
-      # The proxy finds out first that a copy leaves, and only then it stops.
-      MESH_DRAIN_SECONDS: "10"
-      MESH_METRICS_TOKEN: ${MESH_METRICS_TOKEN:-}
-      FORWARDED_ALLOW_IPS: ${MESH_PROXY_ADDRESS:-172.30.87.2}
-    secrets: [database_url, vault_key, creation_code]
+    environment:
+      <<: *settings
+      MESH_AUDIT_KEY_FILE: /run/secrets/audit_key
+      MESH_AUDIT_DIR: /audit
+      MESH_AUDIT_KEEP_DAYS: ${MESH_AUDIT_KEEP_DAYS:-0}
+    secrets: [database_url, vault_key, creation_code, audit_key]
+    volumes: ["${MESH_AUDIT:-./audit}:/audit"]
     networks: [outside, data]
     depends_on:
       db: {condition: service_healthy}
@@ -139,3 +146,4 @@ secrets:
   database_url: {file: "${MESH_SECRETS:-./secrets}/database_url"}
   vault_key: {file: "${MESH_SECRETS:-./secrets}/vault_key"}
   creation_code: {file: "${MESH_SECRETS:-./secrets}/creation_code"}
+  audit_key: {file: "${MESH_SECRETS:-./secrets}/audit_key"}

@@ -2,6 +2,14 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    36: """drop table audit_checkpoints; drop trigger append_only on work_events; drop function event_kept;
+        drop trigger write_chain on work_events; drop trigger write_chain on security_events;
+        drop trigger write_chain on audit;
+        drop function chain_work_events,chain_security_events,chain_audit;
+        drop function audit_text(work_events); drop function audit_text(security_events);
+        drop function audit_text(audit); drop index audit_order; drop index work_event_task;
+        alter table work_events drop column digest,drop column hash;
+        alter table security_events drop column hash; alter table audit drop column id,drop column hash""",
     # The team memories were copied and not moved, so the earlier form still has them.
     35: """drop view shared_memory_now;
         drop table shared_memory_decisions,shared_memory_policies;
@@ -73,3 +81,10 @@ def back_to(db, revision):
         if number > revision:
             db.execute(statements)
     db.execute("update mesh_schema set revision=%s", (revision,))
+
+
+def make_old(db):
+    """Move all events forty days back, which no part of the application can do."""
+    db.execute("alter table work_events disable trigger append_only")
+    db.execute("update work_events set created=now()-interval '40 days'")
+    db.execute("alter table work_events enable trigger append_only")

@@ -29,6 +29,15 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | PUT | `/agents/{aid}/worker` | session | `studio.write` |
 | GET | `/analytics` | session | `mission.observe` |
 | POST | `/approvals/{rid}` | session | `grant.review` |
+| GET | `/audit/events` | session | `read` |
+| POST | `/audit/events/{cursor}/erase` | session and owner token | `mission.manage` |
+| GET | `/audit/export` | session | `mission.manage` |
+| GET | `/audit/files/{file}` | session | `read` |
+| GET | `/audit/integrity` | session | `read` |
+| GET | `/audit/projects/{project}` | session | `read` |
+| GET | `/audit/report` | session | `read` |
+| GET | `/audit/tasks/{task}` | session | `read` |
+| GET | `/audit/timeline` | session | `read` |
 | GET | `/capabilities` | session | `read` |
 | GET | `/charts.js` | **nothing** |  |
 | GET | `/coding` | session | `code.read` |
@@ -108,6 +117,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/office.css` | **nothing** |  |
 | GET | `/office.js` | **nothing** |  |
 | GET | `/office_memory.js` | **nothing** |  |
+| GET | `/office_trail.js` | **nothing** |  |
 | GET | `/openapi.json` | **nothing** |  |
 | POST | `/operations/accept` | session | `mission.manage` |
 | GET | `/operations/state` | session | `mission.observe` |

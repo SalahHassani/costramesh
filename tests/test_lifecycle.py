@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from gateway_worker import connect
 from office_team import mission, owner, start, task
-from old_schema import back_to
+from old_schema import back_to, make_old
 from test_membership import create
 
 import lifecycle
@@ -130,7 +130,7 @@ def test_history_goes_only_from_old_accepted_missions(desk, monkeypatch, tmp_pat
 
     def age():
         with server.store.connect() as db:
-            db.execute("update work_events set created=now()-interval '40 days'")
+            make_old(db)
 
     age()
     monkeypatch.setenv("MESH_KEEP_HISTORY_DAYS", "30")
@@ -170,7 +170,7 @@ def test_failed_archive_removes_nothing(desk, monkeypatch, tmp_path):
     history(client, headers, aid)
     accept(client, headers)
     with server.store.connect() as db:
-        db.execute("update work_events set created=now()-interval '40 days'")
+        make_old(db)
     blocked = tmp_path / "file"
     blocked.write_text("not a folder")
     monkeypatch.setenv("MESH_KEEP_HISTORY_DAYS", "30")

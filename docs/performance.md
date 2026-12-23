@@ -41,6 +41,19 @@ Every page had every event once and in order, also those that had lost their con
 
 News travel faster than before, and that has a price. With 100 pages and 31 agents that all report in the same second, heartbeats now take 0.3 to 0.5 seconds (p95) on one process, instead of 0.2. Most need 0.1 seconds as before.
 
+## Audit records
+
+Measured on 23 December 2026 on the same computer, with 20,000 events in one sandbox.
+
+| | |
+| --- | --- |
+| Write one event, with and without the link to the one before | 0.6 and 0.4 ms |
+| Check all 20,000 events | 0.5 s |
+| Check and sign all of them for the first time | 0.4 s |
+| The same for the 600 events that came after | 0.02 s |
+
+The numbers for events above were measured again with linked records and did not change noticeably.
+
 ## Bottlenecks
 
 - **Changes in one sandbox happen one after another.** With four workers that do nothing but report, about two of them wait for the sandbox lock at any moment. A change takes 15 to 40 ms. Real agents work for minutes between changes, so this allows far more agents than one sandbox accepts today. Reads and heartbeats never wait for it.

@@ -12,13 +12,27 @@ creation_code() {
     chown "$program" "$folder/creation_code"
     chmod 400 "$folder/creation_code"
 }
+audit_key() {
+    head -c 32 /dev/urandom | base64 | tr -d '\n' >"$folder/audit_key"
+    chown "$program" "$folder/audit_key"
+    chmod 400 "$folder/audit_key"
+    mkdir -p audit
+    chown "$program" audit
+    chmod 700 audit
+}
 if [ -e "$folder" ]; then
-    if [ -e "$folder/creation_code" ]; then
+    if [ -e "$folder/creation_code" ] && [ -e "$folder/audit_key" ]; then
         echo "$folder exists already. Nothing was changed." >&2
         exit 1
     fi
-    creation_code
-    echo "Added $folder/creation_code. Whoever creates a sandbox needs it."
+    if [ ! -e "$folder/creation_code" ]; then
+        creation_code
+        echo "Added $folder/creation_code. Whoever creates a sandbox needs it."
+    fi
+    if [ ! -e "$folder/audit_key" ]; then
+        audit_key
+        echo "Added $folder/audit_key, which signs the audit records."
+    fi
     exit 0
 fi
 mkdir "$folder"
@@ -29,6 +43,7 @@ head -c 32 /dev/urandom | base64 | tr -d '\n' >"$folder/vault_key"
 chown "$program" "$folder/database_url" "$folder/vault_key"
 chmod 400 "$folder"/*
 creation_code
+audit_key
 mkdir -p backups
 chown "$program" backups
 chmod 700 backups

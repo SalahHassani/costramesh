@@ -1,6 +1,6 @@
 (()=>{
  const modal=$('virtualOffice'), rail=$('officeRail'), panel=$('officePanel'), error=$('officeError')
- const pages=['Overview','Mission','Agents','Conversations','Shared Memory','Knowledge','Files','Tools','Projects','Execution','Activity','Analytics','Usage','Settings']
+ const pages=['Overview','Mission','Agents','Conversations','Shared Memory','Knowledge','Files','Tools','Projects','Execution','Activity','Audit Trail','Analytics','Usage','Settings']
  const labels={ready:'Queued',running:'Running',waiting_for_tool:'Awaiting tool',waiting_for_human:'Awaiting answer',verifying:'Ready for review',indeterminate:'Needs reconciliation'}
  let tab='Overview', turn=0, refresh=null, debounce, sequence=0
  const drafts=new Map()
@@ -1188,7 +1188,7 @@
  }
  const ui={typed,row,list,empty,card,action,field,write,request,source,navigate,time,download,panel,state,number,
   current:view=>view===turn,report:reportOffice,may:{get manage(){return manageMission}}}
- const views={'Shared Memory':officeMemory(ui),Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
+ const views={'Shared Memory':officeMemory(ui),'Audit Trail':officeTrail(ui),Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
   Execution:execution,Activity:activity,Analytics:analytics,Usage:usage,Settings:settings}
  async function navigate(next,selection){
   const view=++turn
