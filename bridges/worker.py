@@ -32,7 +32,6 @@ from bridges.runtimes import (
     Execution,
     Options,
     environment,
-    prompt,
     short,
 )
 
@@ -233,7 +232,7 @@ class Worker:
     def features(self):
         """What this worker and its tool can do. The server decides what they may do."""
         return [
-            *("files.read", "files.return", "code.edit", "session.resume"),
+            *self.runtime.common,
             *self.runtime.features,
             *(["run.isolated"] if self.container else []),
             *(
@@ -496,6 +495,9 @@ class Worker:
         if job.data["policy"].get("isolated") and not self.container:
             self.give_back(job, "This run needs an isolated worker.", False)
             return
+        if reason := self.runtime.refuse(job.data):
+            self.give_back(job, reason, False)
+            return
         home, folder, session, before = self.prepare(job)
         commands = self.runtime.contained or (
             (self.options.commands or bool(self.container))
@@ -634,7 +636,7 @@ class Worker:
         try:
             assert process.stdin and process.stdout
             with contextlib.suppress(BrokenPipeError), process.stdin as given:
-                given.write(prompt(job.data, options.commands).encode())
+                given.write(self.runtime.prompt(job.data, options.commands).encode())
             self.read(process, home, seen)
         finally:
             # A finished tool leaves nothing running behind it.
@@ -646,6 +648,7 @@ class Worker:
             notes.join()
             space.join()
             (home / "process.json").unlink(missing_ok=True)
+        self.runtime.conclude(job.data, seen)
         if seen.stopped:
             seen.report, seen.error = None, seen.stopped
         if not seen.report and not seen.error:
@@ -845,6 +848,17 @@ def main(arguments=None):
     parser.add_argument("--memory-mb", type=int, default=4096)
     parser.add_argument("--cpus", type=float, default=2)
     parser.add_argument("--processes", type=int, default=512)
+    parser.add_argument("--agent-url", default="", help="address of an A2A agent")
+    parser.add_argument("--a2a-version", choices=["1.0", "0.3"], default="1.0")
+    parser.add_argument(
+        "--agent-token-env",
+        default="",
+        metavar="NAME",
+        help="variable that holds the A2A agent's bearer token",
+    )
+    parser.add_argument(
+        "--agent-command", default="", help="command that starts an ACP agent"
+    )
     parser.add_argument("--once", action="store_true", help="stop after one run")
     parser.add_argument("--check", action="store_true", help="only inspect the tool")
     chosen = parser.parse_args(arguments)
@@ -870,6 +884,7 @@ def main(arguments=None):
         elif chosen.image or chosen.allow_host:
             parser.error("--image and --allow-host need --isolate.")
         runtime = kind(chosen.binary, container)
+        runtime.configure(chosen)
         ready = runtime.ready()
         print(
             f"{runtime.name} {runtime.version()} at {runtime.binary}, "

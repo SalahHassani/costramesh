@@ -53,6 +53,7 @@ Needs a Linux server with a host name, and a second one for the restore. No mode
 ## 6. Independent review (M50, M54)
 
 Ask someone who did not write this to read [security](security.md), [deployment](deployment.md) and [runbooks](runbooks.md), to try the attack tests with ideas of their own, and to do one restore with only the written steps. Record who, when, and what they found.
+
 ## 7. What real agents remember (M56)
 
 Uses about six short runs of one agent, with a real tool or a provider key.
@@ -78,3 +79,13 @@ Uses about eight short runs with Claude Code and Codex in one sandbox.
 1. Give Claude Code a task in two steps, and tell it to hand over to Codex after the first. Expect that Codex continues from the handover and does not start again.
 2. Open two workspaces of one project for the two agents, and ask both to change the same function. Approve one, choose **Let the agent merge** on the other and request a revision. Expect a file without marks, and passing tests.
 3. Create a task with one required review for Claude Code. Expect that Codex is asked, and check whether its findings are useful.
+
+## 10. Agents with their own protocol (M59)
+
+Needs one real agent of each kind. See [how to connect them](remote-agents.md).
+
+1. ACP: connect a coding agent that speaks ACP version 1. Give it a small file task, then ask for a revision. Expect that it remembers the first answer. Give it a read-only task and expect no changed files.
+2. A2A: connect a service that you may use, with the key set to **Only its task**. Expect a result, and look at what the service received. Cancel a second run and check in the service that it stopped.
+3. MCP: add the server to an app that uses MCP. Ask it to take a task, return one file and finish. Leave it alone for three minutes in the middle and expect that the run stays alive.
+4. Run `python -m examples.worker_check` with the ACP worker's command.
+5. Repeat step 1 with the worker on a second computer.

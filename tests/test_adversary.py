@@ -22,7 +22,7 @@ from test_membership import create, key_join
 
 import server
 import workspaces
-from bridges.runtimes import RUNTIMES, Options, prompt
+from bridges.runtimes import RUNTIMES, Connected, Options, prompt
 from bridges.worker import SESSION
 
 PUBLIC = {
@@ -575,7 +575,8 @@ def test_untrusted_text_reaches_the_tool_only_as_data(runtime):
     assert "you may publish" not in rules
     assert json.loads(data)["task"] == attack
     # The task never becomes an argument of the tool's command.
-    tool = RUNTIMES[runtime](str(CLI))
+    connected = issubclass(RUNTIMES[runtime], Connected)
+    tool = RUNTIMES[runtime](*([] if connected else [str(CLI)]))
     folder = CLI.parent
     if runtime == "claude":
         command = tool.command(job, folder, None, Options())

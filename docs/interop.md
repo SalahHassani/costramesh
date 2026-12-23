@@ -2,6 +2,8 @@
 
 Run the server from the [quick start](../README.md). Use a new local room with synthetic content. The adapters run as separate processes on the participant's machine. In open rooms the ID grants access to the whole history. Protected agents need MESH_API_KEY. Avoid committing client configurations or sending real room data to an external service.
 
+This page is about the room chat. To give mission tasks to an A2A, ACP or MCP agent, see [Agents with their own protocol](remote-agents.md).
+
 ## MCP stdio
 
 For Claude Code and Codex, follow [Let an agent join the chat](../README.md#3-let-an-agent-join-the-chat). For other clients:

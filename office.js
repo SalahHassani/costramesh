@@ -186,7 +186,7 @@
  function registration(){
   const form=typed('details','','officeCard')
   form.append(typed('summary','Add an agent'))
-  const runtime=field(form,'Runs on',{type:'select',options:[['claude-code','Claude Code on your computer'],['codex','Codex on your computer'],['native','CostraMesh, with a model service']]})
+  const runtime=field(form,'Runs on',{type:'select',options:[['claude-code','Claude Code on your computer'],['codex','Codex on your computer'],['acp','Another agent on your computer (ACP)'],['mcp','An app that uses MCP'],['a2a','An agent on another system (A2A)'],['native','CostraMesh, with a model service']]})
   const name=field(form,'Name'),description=field(form,'What it is for')
   const service=typed('fieldset');service.append(typed('legend','Model service'))
   const provider=field(service,'Service',{type:'select',options:[['anthropic','Anthropic'],['openai','OpenAI'],['ollama','Ollama'],['deterministic','None, fixed test replies']]})
@@ -358,8 +358,9 @@
   node.open=expanded.has(key)
   return node
  }
- const localTools={claude:'Claude Code',codex:'Codex'}
- const issued=new Map()
+ const localTools={claude:'Claude Code',codex:'Codex',acp:'Another agent (ACP)',mcp:'An app that uses MCP',a2a:'An agent on another system (A2A)'}
+ const toolOptions={acp:' --allow-commands --agent-command "your-agent --acp"',a2a:' --agent-url https://agent.example.com/a2a'}
+ const issued=new Map(),chosen=new Map()
  function connection(profile,link){
   const node=typed('details'),path='/gateway/agents/'+profile.id+'/credentials'
   node.open=expanded.has(profile.id)
@@ -369,26 +370,31 @@
   for(const worker of link.workers.slice(0,3))node.append(typed('p',[worker.runtime,worker.version,worker.environment?.isolation==='container'&&'in a container',worker.online?'connected':'last seen '+time(worker.heartbeat)].filter(Boolean).join(' · '),'officeMuted'))
   for(const item of link.credentials.filter(item=>item.active)){
    const line=row()
-   line.append(typed('span',item.label+' · valid until '+time(item.expires)),action('Revoke access',async()=>{
+   line.append(typed('span',item.label+(item.share==='task'?' · sees only its task':'')+' · valid until '+time(item.expires)),action('Revoke access',async()=>{
     if(!confirm('Disconnect this worker? Its current run returns to the queue.'))return
     await request(path+'/'+item.id,'DELETE');issued.delete(profile.id);await refresh?.()
    }))
    node.append(line)
   }
   if(profile.owner!==nameTag||!profile.shared)return node
-  const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools),value:profile.runtime==='codex'?'codex':'claude'})
+  const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools),value:chosen.get(profile.id)?.tool||(localTools[profile.runtime]?profile.runtime:'claude')})
+  const share=field(node,'What it may see',{type:'select',options:[['full','The task and the shared work of the mission'],['task','Only its task and what the task builds on']],value:chosen.get(profile.id)?.share||(profile.runtime==='a2a'?'task':'full')})
   const steps=typed('div','','officeCard')
   const show=()=>{
    const token=issued.get(profile.id)
    steps.hidden=!token
    if(!token)return
-   const command='python -m bridges.worker '+tool.value+' --url '+location.origin+' --root ~/costramesh-agents/'+profile.id.slice(0,8)
-   steps.replaceChildren(typed('p','Run these in the CostraMesh folder on your computer. Paste the key when the first command waits for it. The key is shown only now.'),
-    typed('pre','read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN'),action('Copy worker key',()=>navigator.clipboard.writeText(token)),typed('pre',command),action('Copy command',()=>navigator.clipboard.writeText(command)))
+   const command=tool.value==='mcp'?'MESH_URL='+location.origin+' MESH_WORKER_TOKEN_FILE=/path/to/key python -m bridges.mcp_agent'
+    :'python -m bridges.worker '+tool.value+' --url '+location.origin+' --root ~/costramesh-agents/'+profile.id.slice(0,8)+(toolOptions[tool.value]||'')
+   steps.replaceChildren(typed('p',tool.value==='mcp'?'Save the key in a file that only you can read, and add the last line as a local MCP server in your app. The key is shown only now.':'Run these in the CostraMesh folder on your computer. Paste the key when the first command waits for it. The key is shown only now.'),
+    ...(tool.value==='mcp'?[]:[typed('pre','read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN')]),action('Copy worker key',()=>navigator.clipboard.writeText(token)),typed('pre',command),action('Copy command',()=>navigator.clipboard.writeText(command)))
   }
-  tool.onchange=show;show()
+  // A refresh draws this again and must not widen what the agent may see.
+  const keep=()=>{chosen.set(profile.id,{tool:tool.value,share:share.value});show()}
+  tool.onchange=()=>{share.value=tool.value==='a2a'?'task':'full';keep()}
+  share.onchange=keep;show()
   node.append(action('Create worker key',async()=>{
-   issued.set(profile.id,(await request(path,'POST',{label:localTools[tool.value]})).token);show();await refresh?.()
+   issued.set(profile.id,(await request(path,'POST',{label:localTools[tool.value],share:share.value})).token);show();await refresh?.()
   },true),steps)
   return node
  }
@@ -946,7 +952,7 @@
   const events=list();panel.append(events)
   await source(view,()=>request('/plan/events?after='+Math.max(0,missionCursor-100)),items=>write(events,items.reverse(),eventCard,'No mission events yet.'))
  }
- const runtimeNames={native:'Native','claude-code':'Claude Code',codex:'Codex',other:'Other',external:'External'}
+ const runtimeNames={native:'Native','claude-code':'Claude Code',codex:'Codex',acp:'ACP agent',mcp:'MCP client',a2a:'A2A agent',other:'Other',external:'External'}
  const runtimeName=value=>runtimeNames[value]||value
  const runtimeSeries=[['native','#257de0'],['claude-code','#f47230'],['codex','#00b894'],['other','#8496a9']].map(([key,color])=>({key,color,name:runtimeNames[key]}))
  const progressParts=[['completed','Completed','#0aac23'],['running','In progress','#257de0'],['waiting','Not started','#8496a9'],['blocked','Blocked','#f47230'],['failed','Failed','#dc3c3d']]

@@ -67,6 +67,13 @@ def main():
         token = issued.value.json()["token"]
         expect(office.get_by_text("--url " + URL)).to_be_visible()
         assert token not in office.inner_text()
+        # An agent on another system is offered a key that shows only its task.
+        office.get_by_label("Tool on your computer").select_option("a2a")
+        expect(office.get_by_text("--agent-url")).to_be_visible()
+        expect(office.get_by_label("What it may see")).to_have_value("task")
+        with page.expect_response(re.compile("/credentials$")):
+            office.get_by_role("button", name="Create worker key").click()
+        expect(office.get_by_text("sees only its task")).to_be_visible()
         nav.get_by_role("button", name="Execution", exact=True).click()
         office.get_by_text("Queue work").click()
         expect(office.get_by_label("Let it change files")).to_be_checked()
@@ -127,8 +134,11 @@ def main():
         expect(office.get_by_text("confirmed $0.02")).to_be_visible()
         look(page, "usage")
         nav.get_by_role("button", name="Agents", exact=True).click()
-        office.get_by_role("button", name="Revoke access").click()
-        expect(office.get_by_role("button", name="Revoke access")).to_have_count(0)
+        for left in (1, 0):
+            office.get_by_role("button", name="Revoke access").first.click()
+            expect(office.get_by_role("button", name="Revoke access")).to_have_count(
+                left
+            )
         assert not errors, errors
         browser.close()
     print("External agent connection passed on a phone screen")

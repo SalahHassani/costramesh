@@ -47,6 +47,8 @@ Send `Authorization: Bearer <credential>` to each path under `/gateway/worker`. 
 
 Coordinators use `GET /gateway`, `POST` and `DELETE /gateway/agents/{id}/credentials`, and `PUT /gateway/agents/{id}/pause`.
 
+`GET /gateway/worker/contract` returns these requests with their schemas. See [Write your own worker](remote-agents.md#write-your-own-worker).
+
 ## Run a local worker
 
 The worker connects a command line agent on your computer. It uses the sign-in that the tool already has. It never reads, copies or sends those credentials.

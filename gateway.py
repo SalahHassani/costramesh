@@ -65,6 +65,25 @@ create table run_artifacts(
  foreign key(room,run) references agent_runs(room,id) on delete cascade,
  foreign key(room,file,version) references versions(room,id,version) on delete cascade);
 """
+SHARING = """
+alter table gateway_credentials add column share text not null default 'full'
+  check(share in ('full','task'));
+"""
+PROTOCOL = 1
+# The task itself, what it builds on and what the agent said before. Nothing about the team.
+TASK_ONLY = (
+    "task",
+    "instructions",
+    "completion_criteria",
+    "required_artifact_checks",
+    "required_output_language",
+    "dependency_results",
+    "recent_checkpoints",
+    "messages",
+    "review",
+    "handover",
+    "model_steps_remaining",
+)
 # Files of earlier runs have no attempt. They count as they did before.
 ATTEMPTS = "alter table run_artifacts add column attempt integer;"
 LEASE = 90
@@ -85,6 +104,7 @@ class Model(BaseModel):
 
 class NewCredential(Model):
     label: Short = "Worker"
+    share: Literal["full", "task"] = "full"
     hours: int = Field(default=720, ge=1, le=2160)
 
 
@@ -94,6 +114,7 @@ class Pause(Model):
 
 class Registration(Model):
     instance: UUID
+    protocol: int = Field(default=PROTOCOL, ge=1, le=1000)
     # Names one start of the worker. A later start with the same instance takes over.
     process: UUID | None = None
     runtime: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
@@ -220,6 +241,7 @@ class Caller:
     room: int
     agent: UUID
     credential: UUID
+    share: str = "full"
 
 
 def live(alias="c"):
@@ -229,7 +251,7 @@ def live(alias="c"):
 def identify(db, digest):
     """The agent and sandbox that a credential opens right now."""
     row = db.execute(
-        f"""select c.room,c.agent,c.id from gateway_credentials c
+        f"""select c.room,c.agent,c.id,c.share from gateway_credentials c
           join rooms r on r.id=c.room and r.security='key' and r.expires>now()
           join agents g on g.room=c.room and g.id=c.agent
           join member_keys k on k.room=g.room and k.name=g.owner and k.expires>now()
@@ -430,10 +452,21 @@ def claim(caller, body, policy):
     return None
 
 
+def shared(caller, payload, evidence):
+    """What this credential may see. Empty values keep the form that workers expect."""
+    if caller.share == "full":
+        return payload, evidence
+    return {
+        name: value if name in TASK_ONLY or value is None else type(value)()
+        for name, value in payload.items()
+    }, []
+
+
 def start(caller, instance, worker, run, item, config):
     db, room = caller.db, caller.room
     agent_runtime.receive_messages(db, room, run, config)
     payload, evidence, role, _ = agent_runtime.work_packet(db, room, run, item, config)
+    payload, evidence = shared(caller, payload, evidence)
     previous = run["checkpoint"]
     session = (
         previous.get("session") if previous.get("worker") == str(instance) else None
@@ -489,6 +522,7 @@ def start(caller, instance, worker, run, item, config):
         "budget_usd": ledger.remaining(db, room, caller.agent, instance),
         "publish_findings": run["settings"]["publish_findings"],
         "permissions": sorted(config["permissions"]),
+        "share": caller.share,
         "role": {"name": role[0], "instructions": role[1]} if role else None,
         "instructions": [
             text
@@ -805,6 +839,10 @@ def ask_reviewer(caller, run, principal, reviewer):
 
 def register(caller, body):
     db, room = caller.db, caller.room
+    if body.protocol != PROTOCOL:
+        raise HTTPException(
+            426, f"This server speaks version {PROTOCOL} of the worker protocol."
+        )
     process = str(body.process) if body.process else None
     returning = db.execute(
         """select details->>'process',
@@ -882,6 +920,8 @@ def register(caller, body):
             "capabilities": config["capabilities"],
             "permissions": sorted(config["permissions"]),
         },
+        "protocol": PROTOCOL,
+        "share": caller.share,
         "heartbeat_seconds": HEARTBEAT,
         "lease_seconds": LEASE,
         "released": released,
@@ -1153,9 +1193,14 @@ def overview(db, room, agent=None):
                 "owner": owner,
                 "paused": paused,
                 "credentials": [
-                    dict(zip(("id", "label", "created", "expires", "active"), row))
+                    dict(
+                        zip(
+                            ("id", "label", "share", "created", "expires", "active"),
+                            row,
+                        )
+                    )
                     for row in db.execute(
-                        f"""select c.id,c.label,c.created,c.expires,{live()} from gateway_credentials c
+                        f"""select c.id,c.label,c.share,c.created,c.expires,{live()} from gateway_credentials c
                         where c.room=%s and c.agent=%s order by c.created desc limit 20""",
                         (room, aid),
                     )
@@ -1214,6 +1259,65 @@ async def body_of(request, limit):
     return bytes(data)
 
 
+def operation(purpose, request, model=None, **values):
+    body = {"schema": model.model_json_schema()} if model else {}
+    return {"purpose": purpose, "request": request, **body, **values}
+
+
+CONTRACT = {
+    "protocol": PROTOCOL,
+    "identity": "Authorization: Bearer <worker credential>, for one agent in one sandbox",
+    "lease": "X-Lease: <lease of the claimed run>, on every request about a run",
+    "heartbeat_seconds": HEARTBEAT,
+    "lease_seconds": LEASE,
+    "base": "/gateway/worker/",
+    "operations": {
+        "register": operation(
+            "Connect or reconnect, and say what this worker can do.",
+            "POST register",
+            Registration,
+        ),
+        "keep_alive": operation(
+            "Renew leases. A run with continue false must stop now.",
+            "POST heartbeat",
+            Beat,
+        ),
+        "claim": operation(
+            "Take the next run with its task and context, or null.", "POST claim", Claim
+        ),
+        "inputs": operation(
+            "Files and code of earlier tasks, as a zip.", "GET runs/{run}/inputs"
+        ),
+        "read_code": operation(
+            "The assigned code, as a zip. X-Revision names it.",
+            "GET runs/{run}/workspace",
+        ),
+        "return_code": operation(
+            "The whole changed code, as a zip. X-Base names its revision.",
+            "PUT runs/{run}/workspace",
+        ),
+        "return_file": operation(
+            "One result file. X-Filename names it.", "PUT runs/{run}/artifacts"
+        ),
+        "progress": operation(
+            "A short note for people.", "POST runs/{run}/progress", Progress
+        ),
+        "usage": operation(
+            "What the attempt used, once.", "POST runs/{run}/usage", Spent
+        ),
+        "finish": operation(
+            "The report: a result, a question, a block, a split, a question to a teammate "
+            "or a handover. A reviewer adds a verdict. A person decides on results.",
+            "POST runs/{run}/finish",
+            Finish,
+        ),
+        "give_back": operation(
+            "End the attempt without a report.", "POST runs/{run}/stop", Stopped
+        ),
+    },
+}
+
+
 def routes(access, store, policy):
     router = APIRouter(prefix="/gateway")
 
@@ -1257,13 +1361,27 @@ def routes(access, store, policy):
                 raise HTTPException(409, "Revoke an unused credential first.")
             token, cid = "cmw_" + secrets.token_urlsafe(32), uuid4()
             expires = db.execute(
-                """insert into gateway_credentials(room,id,agent,digest,label,issuer,expires)
-                select id,%s,%s,%s,%s,%s,least(expires,now()+%s*interval '1 hour')
+                """insert into gateway_credentials(room,id,agent,digest,label,issuer,share,expires)
+                select id,%s,%s,%s,%s,%s,%s,least(expires,now()+%s*interval '1 hour')
                 from rooms where id=%s returning expires""",
-                (cid, agent, acl.digest(token), body.label, actor, body.hours, room),
+                (
+                    cid,
+                    agent,
+                    acl.digest(token),
+                    body.label,
+                    actor,
+                    body.share,
+                    body.hours,
+                    room,
+                ),
             ).fetchone()[0]
             worker_event(
-                db, room, agent, "agent.credential.issued", credential=str(cid)
+                db,
+                room,
+                agent,
+                "agent.credential.issued",
+                credential=str(cid),
+                share=body.share,
             )
             return {"id": cid, "token": token, "expires": expires}
 
@@ -1293,6 +1411,12 @@ def routes(access, store, policy):
                 db, room, agent, "agent.paused" if body.paused else "agent.resumed"
             )
             return {"paused": body.paused}
+
+    @router.get("/worker/contract")
+    def worker_contract(authorization: str = Header()):
+        """How any program can be an agent here, for the program itself."""
+        with view(store, authorization):
+            return CONTRACT
 
     @router.post("/worker/register")
     def worker_register(body: Registration, authorization: str = Header()):

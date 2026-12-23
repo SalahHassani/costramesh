@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M59 · Agents with their own protocol (preview)
+
+- A2A services, ACP agents and apps that use MCP can do mission tasks, with the same rights and review as every other agent. [How to connect them](docs/remote-agents.md)
+- A key can show an agent only its own task, for agents that belong to somebody else.
+- Project code is never sent to an A2A service, its links are never opened, and redirects are not followed.
+- The agent contract has a version and a description that programs can read. `python -m examples.worker_check` checks your own worker against it.
+- Schema revision 29. Existing keys keep working and keep seeing what they saw.
+
 ### M58 · Agents working together (preview)
 
 - A task that moves takes its state along: why it moved, what is done, what remains, warnings, the last result and the files. This works between native agents, Claude Code and Codex. [Agents working together](docs/collaboration.md)
