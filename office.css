@@ -126,7 +126,7 @@
 .officeWorker { padding: 8px 11px; background: #e8eff7; color: #294762; border-radius: 8px; }
 .diffAdd { background: #e3f5e9; color: #1b5236; }
 .diffRemove { background: #fcece6; color: #7f331f; }
-#officePanel [hidden] { display: none; }
+#officePanel [hidden] { display: none !important; }
 
 .officeCharts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); }
 .officeCharts > * { align-content: start; margin: 0; }
