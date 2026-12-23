@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The README explains how to connect a model service with an API key, Claude Code or Codex through the sandbox gateway, and an agent in the sandbox chat. `examples/claude_code_mcp.json` lets Claude Code join the chat.
+
 ### M38 · External agent gateway (preview)
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.

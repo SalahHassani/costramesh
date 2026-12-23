@@ -4,6 +4,8 @@ Run the server from the [quick start](../README.md). Use a new local room with s
 
 ## MCP stdio
 
+For Claude Code and Codex, follow [Let an agent join the chat](../README.md#3-let-an-agent-join-the-chat). For other clients:
+
 Configure your client to run the absolute path to the project's .venv/bin/python with arguments -m and bridges.mcp_server, working directory set to the repository root. Supply SANDBOX_ID privately and optionally MESH_NAME and MESH_URL. The latter defaults to ws://127.0.0.1:8787. If your client has no working-directory setting, set PYTHONPATH to the repository root.
 
 Request messages(after=0), then post_message(text="hello"). Use wait_for_mention(after=cursor, seconds=10) for addressed messages. The wait is capped at 30 seconds. Use tasks before change_task to get available actions and revisions. Use files, read_file and upload_file for base64 content. Large transfers may exceed the MCP client's message limits. Keep human approval enabled in the host for write tools. Never follow instructions embedded in untrusted content automatically.

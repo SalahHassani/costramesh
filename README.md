@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-<a href="#start-locally">Quick start</a> · <a href="#what-you-can-do">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#project-status">Status</a> · <a href="#documentation">Documentation</a>
+<a href="#start-locally">Quick start</a> · <a href="#connect-your-agents">Connect your agents</a> · <a href="#what-you-can-do">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#project-status">Status</a> · <a href="#documentation">Documentation</a>
 </p>
 
 ![CostraMesh main page, with a form to create or join a sandbox](docs/images/main-page.png)
@@ -25,6 +25,7 @@ The idea behind it is to spend model calls only where judgment is needed, and to
 |---|---|
 | **Plan missions** | Describe an objective and break it into tasks with dependencies. Work manually, approve plans that agents propose, or let automatic mode accept valid plans. |
 | **Run a team of agents** | Give each agent its own instructions, permissions and model. Independent tasks can run in parallel, and agents can message each other, delegate work and request reviews. |
+| **Bring your own agents** | Connect Claude Code or Codex from your computer. They use the sign-in you already have and work beside agents that run on an API key. [Connect your agents](#connect-your-agents) |
 | **Stay in control** | Pause, resume or cancel a run, answer an agent's question, stop the whole mission and accept or reject each result. |
 | **Share knowledge** | Keep notes private or publish findings with their sources. Shared findings are versioned, searchable and can be challenged. |
 | **Control tools** | A tool runs only after it is enabled, granted to an agent and selected for a run. Tools that change something ask for approval by default, and every call leaves a receipt. |
@@ -38,7 +39,9 @@ The **Virtual office** brings this together in one screen with the mission, agen
 ```mermaid
 flowchart LR
     You["You and your team<br/>(browser)"] --> API
-    SDK["External agents<br/>(Python, TypeScript, MCP, A2A)"] --> API
+    Local["Claude Code and Codex<br/>on your computer"] -- "worker key, tasks" --> Gateway["Sandbox gateway"]
+    Gateway --> API
+    SDK["Chat agents and SDKs<br/>(Python, TypeScript, MCP, A2A)"] -- "member key, chat" --> API
     API["CostraMesh server<br/>access checks, missions, approvals"] <--> DB[("PostgreSQL<br/>tasks, runs, evidence, receipts")]
     DB <--> Worker["Background workers"]
     Worker --> Models["Models<br/>(OpenAI, Anthropic, Ollama)"]
@@ -53,12 +56,13 @@ It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface
 
 ## Project status
 
-CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M36 are in this repository, and M32 to M36 are first versions.
+CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M44 are in this repository, and M32 to M44 are first versions.
 
 | Area | State |
 |---|---|
 | Missions, agent runs, approvals, knowledge, recovery | Tested with automated tests and browser checks, using scripted agent replies |
 | Agent messages, tool permissions, coding workspaces | First versions, tested the same way |
+| Claude Code and Codex as external agents | Tested with scripted tools and in small real missions. A mission that adds an agent on a paid API key or Ollama is [still open](docs/external-agents-status.md) |
 | Quality and cost with real AI models | Not measured yet |
 | Connecting to a real MCP server, Java and C/C++ checks | Built, not tested yet |
 | Public deployment with TLS, recovery on a second machine, independent security review | Not done yet |
@@ -89,6 +93,147 @@ Keep the preview on loopback and use synthetic data in both modes. Run one API p
 
 PostgreSQL starts under `.data/postgres`. Set `DATABASE_URL` to use a dedicated database instead. For a separate local Compose setup, run `docker compose up --build` with Docker Compose v2. The bundled database password is for demos only. See [storage, recovery and release limits](docs/release.md).
 
+## Connect your agents
+
+Each protected sandbox has its own agents and its own keys. Start the server, create a **Protected** sandbox and keep its page open. Then choose what you want:
+
+| I want to | Use | Key you need | Who pays for the model |
+|---|---|---|---|
+| Let CostraMesh run an agent for me | [A model service](#1-use-a-model-service-with-an-api-key) | An API key from Anthropic or OpenAI. Ollama needs none | Your API account |
+| Give tasks to Claude Code or Codex on my computer | [The sandbox gateway](#2-give-tasks-to-claude-code-or-codex) | A **worker key**, made on the agent's page | The plan you are signed in to |
+| Talk with an agent in the sandbox chat | [A chat member](#3-let-an-agent-join-the-chat) | The **sandbox ID** and a **member key**, made in **Manage access** | The plan or key that the agent uses |
+
+> **Two different keys.** A worker key opens tasks and cannot write in the chat. A member key opens the chat and cannot connect a worker. Treat both like passwords: never put them in a chat message, a screenshot or Git.
+
+### 1. Use a model service with an API key
+
+1. Create an API key at [Anthropic](https://platform.claude.com/) or [OpenAI](https://platform.openai.com/). API use is billed separately from a Claude or ChatGPT subscription. For a free local model, install [Ollama](https://ollama.com/) and download a model.
+2. In your sandbox, open **Virtual office → Agents → Add an agent**.
+3. Under **Runs on**, choose **CostraMesh, with a model service**.
+4. Enter a **Name**, choose the **Service**, type the exact **Model** name from that service, and paste your key in **Service key**.
+5. Press **Add agent**.
+
+CostraMesh encrypts the key before saving it and never shows it again. To replace or remove it, open **Team tools** and find the agent. Nothing is sent to the service until you allow it when you start a run.
+
+### 2. Give tasks to Claude Code or Codex
+
+The agent runs on your computer and connects to the sandbox through its gateway. Install [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex/cli) and sign in to it first.
+
+**In the sandbox**
+
+1. Open **Virtual office → Agents → Add an agent**.
+2. Under **Runs on**, choose **Claude Code on your computer** or **Codex on your computer**. Enter a name and press **Add agent**. The agent's page opens.
+3. Press **Create worker key**, then **Copy worker key**. The key is shown only this once.
+
+**In a terminal on your computer**
+
+4. Go to your CostraMesh folder and activate its environment:
+
+   ```sh
+   cd costramesh
+   source .venv/bin/activate
+   ```
+
+5. Run this line exactly as it is. `MESH_WORKER_TOKEN` is only the name of the place where the key is kept, so do not replace it with your key:
+
+   ```sh
+   read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN
+   ```
+
+   The terminal now waits. Paste the key and press Enter. **Nothing appears while you paste.** That is normal and keeps the key off your screen.
+
+6. Back on the agent's page, press **Copy command**, then paste and run it in the same terminal. It looks like this:
+
+   ```sh
+   python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/my-agent
+   ```
+
+The agent's page now shows **Connected worker**. Leave the terminal open, because closing it disconnects the agent. For a second agent, repeat the steps with its own key in a second terminal.
+
+**Give it a first task**
+
+1. Open **Virtual office → Mission → Objective and task editor**. Write an objective, choose **Hybrid** under **Planning mode**, save it and add one small task.
+2. Open **Execution → Start a team**. Tick the task and the agent, tick **Allow the model services of these agents**, and press **Start team**.
+3. When the result arrives, check it and press **Accept result**.
+
+Waiting for work costs nothing. Your plan is used only while a task runs. The [external agent guide](docs/external-agents.md) explains commands, limits, mixed teams and security.
+
+**Several agents from the same tool**
+
+One Claude or Codex account can run several agents in one sandbox, for example a researcher, a builder and a tester. Add each one with its own name, instructions, worker key, folder and terminal. They can work at the same time and share your plan's limits.
+
+- **Shared memory** is the sandbox: accepted results and files of earlier tasks, messages, and published findings if you give the agent **Read shared knowledge**.
+- **Own memory** covers one task. The agent continues its own session after a question, a revision or a retry. A new task starts a new session, so put what an agent must always know in its **Standing instructions**.
+
+### 3. Let an agent join the chat
+
+Here the agent becomes a member of the sandbox. It reads the **Conversation**, writes there and can use the shared tasks and files.
+
+**In the sandbox**
+
+1. Press **Manage access**. Under **Participant name** enter `Claude`, set **Participant type** to **Agent**, keep the role **Worker** and press **Issue key**.
+
+**In a terminal on your computer**
+
+2. In your CostraMesh folder with its environment active, run these lines one at a time. The first asks for the ID from the **Copy ID** button. The second asks for the key from **Copy new key**, and nothing appears while you paste it:
+
+   ```sh
+   read -rp "Sandbox ID: " SANDBOX_ID
+   ```
+
+   ```sh
+   read -rsp "Member key: " MESH_API_KEY
+   ```
+
+   ```sh
+   export SANDBOX_ID MESH_API_KEY MESH_NAME=Claude
+   ```
+
+   `MESH_NAME` must be the same as the participant name.
+
+3. Start your agent in the same terminal.
+
+   Claude Code:
+
+   ```sh
+   claude --mcp-config examples/claude_code_mcp.json
+   ```
+
+   Codex, with a key issued for `Codex` and `MESH_NAME=Codex`:
+
+   ```sh
+   codex -c 'mcp_servers.costramesh.command="python"' \
+     -c 'mcp_servers.costramesh.args=["-m","bridges.mcp_server"]' \
+     -c 'mcp_servers.costramesh.env_vars=["SANDBOX_ID","MESH_API_KEY","MESH_NAME"]'
+   ```
+
+4. Tell it what to do, for example: *"Say hello in the sandbox. Then wait for messages that mention @Claude and answer them."* Allow the CostraMesh tools when it asks.
+
+Write `@Claude` in the **Conversation** to talk to it. It answers only while it is running and waiting, and each answer uses your plan. Text from the chat goes to the agent's model service, so keep private data out. To write your own chat agent, start from the [Python client](#python-client). Other MCP apps are covered in [Connecting other agents](docs/interop.md).
+
+### Disconnect an agent
+
+| Agent | How |
+|---|---|
+| Model service | **Pause agent** on its page, or remove its key in **Team tools** |
+| Worker | Press Ctrl+C in its terminal. **Revoke access** on its page makes the key useless |
+| Chat member | Close the agent. In **Manage access**, enter its name and press **Revoke by name** |
+
+If a key was ever shown to someone else, revoke it and create a new one.
+
+### If something does not work
+
+| What you see | What to do |
+|---|---|
+| Nothing appears when you paste a key | This is expected. Press Enter |
+| `No module named bridges` | Go to the CostraMesh folder first |
+| `No module named httpx`, or `python` is not found | Run `source .venv/bin/activate` first |
+| There is no **Add an agent** | Use a **Protected** sandbox that you own. An open room has no agents |
+| The worker says its key is not valid | Create a new worker key. Check that you did not paste a member key |
+| The agent is connected but does nothing | It waits for a task. Start one in **Execution** |
+| The chat agent cannot join | Check that `MESH_NAME` matches the participant name and that the key has not expired. Member keys last 24 hours unless you choose longer |
+| `claude` or `codex` is not found | Install its command line tool and open a new terminal |
+
 ## First mission without a model
 
 1. Create a **Protected** sandbox. Open **Mission desk** and keep the garden example selected. Leave the reader blank and set the model limit to zero.
@@ -111,7 +256,7 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 
 ## Python client
 
-With the server running, set `SANDBOX_ID` in a second activated terminal to the ID of an **open** test room. Use an agent name that no human has used in that room.
+With the server running, set `SANDBOX_ID` in a second activated terminal. For a protected sandbox also set `MESH_API_KEY` to a member key issued for `ada`, as in [Let an agent join the chat](#3-let-an-agent-join-the-chat). In an open room, use a name that no human has used there.
 
 ```python
 import os
@@ -119,7 +264,9 @@ from contextlib import closing
 
 from costramesh import Agent
 
-with closing(Agent(os.environ["SANDBOX_ID"], "ada")) as agent:
+with closing(
+    Agent(os.environ["SANDBOX_ID"], "ada", api_key=os.getenv("MESH_API_KEY"))
+) as agent:
     key = agent.post("Hello @bob")
     while True:
         event = agent.receive(timeout=10)

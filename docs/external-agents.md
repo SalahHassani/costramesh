@@ -2,6 +2,8 @@
 
 An external agent works in its own environment, such as your computer, and takes part in one sandbox's mission. It has the same identity, history, review and controls as a native agent.
 
+New here? The README has the [step by step guide](../README.md#connect-your-agents). This page is the reference.
+
 ## One gateway per sandbox
 
 There is no application-wide gateway. Each protected sandbox has its own external agents, worker credentials and queue. A credential opens one agent in one sandbox. It cannot open the ordinary API, another agent or another sandbox. To use the same tool in two sandboxes, connect it twice. Closing a sandbox removes its gateway with it.
