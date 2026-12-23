@@ -545,6 +545,26 @@ def assigned(db, room, agent, args):
         raise ValueError(str(error.detail)) from error
 
 
+RELATED = """(w.agent=%(agent)s or exists(
+    select 1 from agent_runs r where r.room=w.room and r.agent=%(agent)s
+    and r.state not in ('completed','failed','cancelled') and (
+      exists(select 1 from work_dependencies d where d.room=r.room and d.task=r.task
+        and d.requires=w.task)
+      or exists(select 1 from agent_reviews v join agent_runs s
+        on s.room=v.room and s.id=v.subject_run
+        where v.room=r.room and v.task=r.task and s.task=w.task))))"""
+
+
+def readable(db, room, agent, args):
+    """An agent may read and test code that its current task reviews or builds on."""
+    if not db.execute(
+        f"select 1 from workspaces w where w.room=%(room)s and w.id=%(id)s and {RELATED}",
+        {"room": room, "id": UUID(args["workspace"]), "agent": agent},
+    ).fetchone():
+        raise ValueError("Workspace unavailable.")
+    return workspace(db, room, UUID(args["workspace"]))
+
+
 def text_of(db, room, tree, path):
     if path not in tree:
         raise ValueError("That file is not in the workspace.")
@@ -560,14 +580,21 @@ def text_of(db, room, tree, path):
 def tool_list(db, room, agent, args):
     if "workspace" not in args:
         return [
-            {"workspace": str(wid), "task": task, "revision": head, "profile": profile}
-            for wid, task, head, profile in db.execute(
-                """select id,task,head,profile from workspaces where room=%s and agent=%s
-                and state='open' order by created desc limit 20""",
-                (room, agent),
+            {
+                "workspace": str(wid),
+                "task": task,
+                "revision": head,
+                "profile": profile,
+                "access": "write" if own else "read",
+            }
+            for wid, task, head, profile, own in db.execute(
+                f"""select w.id,w.task,w.head,w.profile,w.agent=%(agent)s from workspaces w
+                where w.room=%(room)s and w.state='open' and {RELATED}
+                order by w.created desc limit 20""",
+                {"room": room, "agent": agent},
             )
         ]
-    item = assigned(db, room, agent, args)
+    item = readable(db, room, agent, args)
     return {
         "revision": item["head"],
         "files": sorted(item["tree"])[:200],
@@ -576,7 +603,7 @@ def tool_list(db, room, agent, args):
 
 
 def tool_read(db, room, agent, args):
-    item = assigned(db, room, agent, args)
+    item = readable(db, room, agent, args)
     text = text_of(db, room, item["tree"], args["path"])
     start = args.get("offset", 0)
     return {
@@ -627,7 +654,7 @@ def tool_replace(db, room, agent, args):
 
 
 def tool_diff(db, room, agent, args):
-    item = assigned(db, room, agent, args)
+    item = readable(db, room, agent, args)
     parts = [
         entry["diff"] for entry in changes(db, room, item["base_tree"], item["tree"])
     ]
@@ -635,7 +662,7 @@ def tool_diff(db, room, agent, args):
 
 
 def tool_check(db, room, agent, args, execution):
-    item = assigned(db, room, agent, args)
+    item = readable(db, room, agent, args)
     try:
         queue_check(db, room, item, item["actor"], execution)
     except HTTPException as error:

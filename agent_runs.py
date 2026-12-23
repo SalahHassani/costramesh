@@ -67,6 +67,9 @@ create table agent_run_steps(
 """
 
 
+ORIGIN = ("team", "tried")
+
+
 class External(BaseModel):
     """What an external agent may do in its own environment during one run."""
 
@@ -283,7 +286,8 @@ def cancel_for_revision(db, room, key, reason):
     transition(db, room, run, "cancelled", reason=reason)
 
 
-def create(db, room, actor, body):
+def create(db, room, actor, body, **origin):
+    """Queue a run. Origin records which team or earlier run it came from."""
     previous = db.execute(
         "select id,settings from agent_runs where room=%s and actor=%s and nonce=%s",
         (room, actor, body.key),
@@ -299,7 +303,8 @@ def create(db, room, actor, body):
         limits = body.external.model_dump()
         if previous[1].get("runtime") == "external":
             settings.update(runtime="external", external=limits)
-        if run["task"] != body.task or previous[1] != settings:
+        asked = {name: item for name, item in previous[1].items() if name not in ORIGIN}
+        if run["task"] != body.task or asked != settings:
             raise HTTPException(409, "The run key already names a different request.")
         return present(run)
     from operations import admit
@@ -349,6 +354,7 @@ def create(db, room, actor, body):
         raise HTTPException(409, "Configure the agent's provider key first.")
     if body.publish_findings and "knowledge.publish" not in config["permissions"]:
         raise HTTPException(403, "The agent lacks permission to publish findings.")
+    settings.update({name: item for name, item in origin.items() if item})
     rid = uuid4()
     if not db.execute(
         """insert into agent_runs(room,id,task,agent,actor,nonce,actor_digest,agent_revision,

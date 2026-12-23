@@ -97,9 +97,18 @@ python -m examples.external_agents claude --model claude=haiku
 python -m examples.external_agents claude codex  # both at the same time
 ```
 
-## Several agents
+## Mixed teams
 
-Give each agent its own key and folder, and both tools can work in one sandbox at the same time. A problem in one worker does not affect the other.
+Give each agent its own key and folder. Native agents, Claude Code and Codex can then work on one mission at the same time. A problem in one worker does not affect the others.
+
+- **Assignment.** `POST /runtime/team` gives tasks to the agents you name. It matches capabilities, languages and technologies, prefers connected agents, and then the least busy one for its capacity. A task can name the `runtimes` it accepts, such as `codex` or `native`. `GET /runtime/tasks/{key}/candidates` shows the order.
+- **Order.** Independent tasks run at the same time. A task waits until a person has accepted everything it depends on.
+- **Shared work.** An agent receives the results, files and code of the tasks it depends on. A local worker puts them in `mission-inputs`. A native agent can read and test that code with its granted code tools, but not change it.
+- **Delegation and review.** An external agent with `task.delegate` can split its work, and one with `agent.message` can ask teammates to check its result. Any agent with `task.review` can be the reviewer, whatever it runs on. The same limits and approvals apply as for native agents.
+- **Lost workers.** Work started through `/runtime/team` moves to another agent of that team when a worker reaches its usage limit, keeps failing, or is not connected for two minutes. Each agent is tried once. The open code workspace moves too. Work that an agent declines, or that you did not start as a team, stays where it is.
+- **Moving work.** `POST /runtime/runs/{id}/reassign` moves an unfinished or failed task to another of your agents.
+
+`GET /runtime/capabilities` lists every agent with its runtime, connection and workload. `GET /runtime/progress` shows the whole mission in one answer.
 
 ## Usage
 

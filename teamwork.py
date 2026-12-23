@@ -191,16 +191,23 @@ def dispatch(db, room, run, key, agent):
         "select config from agents where room=%s and id=%s and owner=%s",
         (room, agent, run["actor"]),
     ).fetchone()
-    if not row or row[0]["provider"] == "external":
+    if not row:
         return None
     settings = run["settings"]
+    outside = row[0]["provider"] == "external"
+    limits = settings.get("external") or {"access": "write", "commands": False}
+    if packet(db, room, key):
+        limits = {"access": "read", "commands": False}
     request = agent_runs.Start(
         key=f"team:{run['id']}:{key}"[:100],
         task=key,
         allow_provider=settings["allow_provider"],
-        tools={
+        tools=set()
+        if outside
+        else {
             tool for tool in settings["tools"] if tool_catalog.approved(row[0], {tool})
         },
+        external=agent_runs.External.model_validate(limits),
         publish_findings=settings["publish_findings"]
         and "knowledge.publish" in row[0]["permissions"],
         max_steps=settings["max_steps"],
@@ -208,7 +215,9 @@ def dispatch(db, room, run, key, agent):
     )
     try:
         with db.transaction():
-            return agent_runs.create(db, room, run["actor"], request)["id"]
+            return agent_runs.create(
+                db, room, run["actor"], request, team=settings.get("team")
+            )["id"]
     except HTTPException as error:
         planning.event(
             db, room, key, run["actor"], "task.dispatch_failed", reason=error.detail
@@ -313,8 +322,6 @@ def request_review(db, room, run, reviewer, claim, evidence, requester):
     ).fetchone()
     if not row:
         raise HTTPException(422, "Choose another shared agent allowed to review work.")
-    if row[0]["provider"] == "external":
-        raise HTTPException(422, "Reviews need a server agent.")
     if (
         db.execute(
             "select count(*) from agent_reviews where room=%s and subject_run=%s",
@@ -362,13 +369,16 @@ def request_review(db, room, run, reviewer, claim, evidence, requester):
 
 def packet(db, room, task):
     row = db.execute(
-        """select v.id,v.claim,v.evidence,a.name from agent_reviews v
-        join agents a on a.room=v.room and a.id=v.author where v.room=%s and v.task=%s""",
+        """select v.id,v.claim,v.evidence,a.name,s.task from agent_reviews v
+        join agents a on a.room=v.room and a.id=v.author
+        join agent_runs s on s.room=v.room and s.id=v.subject_run
+        where v.room=%s and v.task=%s""",
         (room, task),
     ).fetchone()
     if not row:
         return None
-    return {"id": str(row[0]), "claim": row[1], "evidence": row[2], "author": row[3]}
+    names = ("id", "claim", "evidence", "author", "task")
+    return dict(zip(names, (str(row[0]), *row[1:])))
 
 
 def record_verdict(db, room, run, action):

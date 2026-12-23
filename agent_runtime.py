@@ -47,6 +47,25 @@ def referenced_evidence(run, review):
     ] + [item["id"] for item in (review or {}).get("evidence", [])]
 
 
+def deliverables(db, room, task):
+    """Files and code that the latest submitted run of a task returned."""
+    row = db.execute(
+        """select checkpoint->'submission' from agent_runs where room=%s and task=%s
+        and checkpoint ? 'submission' and state in ('verifying','completed')
+        order by created desc limit 1""",
+        (room, task),
+    ).fetchone()
+    found = (row and row[0]) or {}
+    return {
+        name: value
+        for name, value in (
+            ("files", found.get("artifacts")),
+            ("workspace", found.get("workspace")),
+        )
+        if value
+    }
+
+
 def work_packet(db, room, run, task, config):
     """Collect what an agent may know about its task, whatever runtime it uses."""
     mission = planning.mission(db, room)
@@ -55,7 +74,11 @@ def work_packet(db, room, run, task, config):
         (room, run["agent"]),
     ).fetchone()
     dependencies = [
-        {"task": name, "result": (result or "")[:1200]}
+        {
+            "task": name,
+            "result": (result or "")[:1200],
+            **deliverables(db, room, name),
+        }
         for name, result in db.execute(
             """select d.requires,t.result from work_dependencies d join work_tasks t
                  on t.room=d.room and t.key=d.requires
@@ -67,6 +90,8 @@ def work_packet(db, room, run, task, config):
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{4,30}", match_text.casefold())))[:8]
     findings = []
     review = teamwork.packet(db, room, run["task"])
+    if review:
+        review.update(deliverables(db, room, review["task"]))
     if terms and "knowledge.read" in config["permissions"]:
         findings = knowledge.search(
             db, room, run["actor"], " OR ".join(terms), 4, shared_only=True
@@ -138,9 +163,9 @@ def build_context(db, room, run, task, config):
     )
 
 
-def block_task(db, room, run, state, reason):
+def block_task(db, room, run, state, reason, **changes):
     runs.set_task_state(db, room, run, "blocked")
-    runs.transition(db, room, run, state, reason=reason)
+    runs.transition(db, room, run, state, reason=reason, **changes)
 
 
 def own_task(db, room, run, item):
@@ -667,7 +692,12 @@ def finish(store, policy, step, state, output, receipt):
             )
         elif state != "completed":
             block_task(
-                db, step.room, run, "failed", "No usable response from the model."
+                db,
+                step.room,
+                run,
+                "failed",
+                "No usable response from the model.",
+                lost=True,
             )
         else:
             try:

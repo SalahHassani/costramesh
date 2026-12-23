@@ -10,7 +10,7 @@ This page is updated with every milestone commit. It separates what automated te
 | M38 · Sandbox gateway | Done | A scripted worker over the real HTTP interface: connect, claim, progress, files, code changes, results, reconnection, lost worker, pause, cancel, mission stop, revocation, isolation between sandboxes. Full suite: 130 passed, 1 skipped |
 | M39 · Claude Code | Done | The local worker against a real sandbox with a scripted tool: files, code changes, usage, question and resume, cancel including child processes, timeout, usage limit, revocation, command rules. The connect screen in a phone sized browser. Full suite: 139 passed, 1 skipped |
 | M40 · Codex | Done | The same worker and gateway with a scripted Codex: files, revision in the same session, usage limit, sandbox mode, both tools running at once with separate failures |
-| M41 · Mixed teams | Not started | |
+| M41 · Mixed teams | Done | Scripted native, Claude Code and Codex agents in one mission: order, parallel work, assignment by capability, runtime and workload, delegation and reviews across tools, replacement of a failed or disconnected worker, moving work, reading earlier code. Full suite: 150 passed, 1 skipped |
 | M42 · Agent communication | Not started | |
 | M43 · Management screens | Not started | |
 | M44 · Reliability and security | Not started | |

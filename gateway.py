@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 import access_control as acl
@@ -30,6 +30,7 @@ import knowledge
 import knowledge_index
 import planning
 import resources
+import teamwork
 import workspaces
 from agent_registry import Tag, check_human
 from coding import protected
@@ -64,6 +65,7 @@ LEASE = 90
 HEARTBEAT = 20
 PROGRESS_EVENTS = 200
 MAX_ARTIFACTS = 40
+INPUTS = 20 * 1024 * 1024
 Short = Annotated[
     str, Field(min_length=1, max_length=200, pattern=r"^[^\x00]*\S[^\x00]*$")
 ]
@@ -134,14 +136,36 @@ class NewFinding(Model):
     content: str = Field(max_length=4000, pattern=r"\S")
 
 
+class Verdict(Model):
+    verdict: Literal["supports", "disputes", "inconclusive"]
+    confidence: Literal["low", "medium", "high"]
+    disagreements: list[Annotated[str, Field(max_length=2000, pattern=r"\S")]] = Field(
+        default_factory=list, max_length=8
+    )
+
+
+class Split(Model):
+    tasks: list[dict[str, Any]] = Field(min_length=1, max_length=4)
+    wait: bool = True
+
+
 class Report(Model):
     """What the agent says it did. Every part is checked again before it has an effect."""
 
-    outcome: Literal["submit", "question", "blocked"]
+    outcome: Literal["submit", "question", "blocked", "delegate"]
     summary: str = Field(max_length=4000, pattern=r"\S")
     limitations: str = Field(default="", max_length=2000)
     evidence: list[str] = Field(default_factory=list, max_length=16)
     findings: list[NewFinding] = Field(default_factory=list, max_length=5)
+    verdict: Verdict | None = None
+    delegation: Split | None = None
+    reviewers: list[Short] = Field(default_factory=list, max_length=3)
+
+    @model_validator(mode="after")
+    def check_outcome(self):
+        if self.outcome == "delegate" and not self.delegation:
+            raise ValueError("Name the subtasks to delegate.")
+        return self
 
 
 class Finish(Model):
@@ -235,7 +259,7 @@ def release(db, room, run, reason, retry=True):
     """End an attempt without a result. The run waits for another attempt or fails."""
     runs.close_step(db, room, run, "interrupted", {"reason": reason})
     if not retry or run["step_count"] >= run["settings"]["max_steps"]:
-        agent_runtime.block_task(db, room, run, "failed", reason)
+        agent_runtime.block_task(db, room, run, "failed", reason, lost=True)
     else:
         runs.set_task_state(db, room, run, "waiting")
         runs.transition(db, room, run, "ready", reason=reason)
@@ -308,7 +332,9 @@ def claim(caller, body, policy):
         if not principal:
             continue
         if run["step_count"] >= run["settings"]["max_steps"]:
-            agent_runtime.block_task(db, room, run, "failed", "Attempt limit reached.")
+            agent_runtime.block_task(
+                db, room, run, "failed", "Attempt limit reached.", lost=True
+            )
             continue
         if agent_runtime.own_task(db, room, run, item):
             return start(caller, body.instance, worker, run, item, principal[7])
@@ -380,6 +406,8 @@ def start(caller, instance, worker, run, item, config):
             if text
         ],
         "context": payload,
+        "review": payload["review"] is not None,
+        "inputs": [name for name, _ in sources(payload)],
         "workspace": {
             "id": desk["id"],
             "revision": desk["head"],
@@ -389,6 +417,59 @@ def start(caller, instance, worker, run, item, config):
         if desk
         else None,
     }
+
+
+def sources(payload):
+    """Work that this task builds on or reviews, by task key."""
+    found = [(item["task"], item) for item in payload["dependency_results"]]
+    if payload["review"]:
+        found.append((payload["review"]["task"], payload["review"]))
+    return [
+        (name, item)
+        for name, item in found
+        if item.get("files") or item.get("workspace")
+    ]
+
+
+def read_inputs(caller, rid, lease):
+    """The files and code of earlier tasks, as one archive with a folder per task."""
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    config = db.execute(
+        "select config from agents where room=%s and id=%s", (room, caller.agent)
+    ).fetchone()[0]
+    item = runs.task(db, room, run["task"])
+    payload = agent_runtime.work_packet(db, room, run, item, config)[0]
+    output, size, omitted = io.BytesIO(), 0, []
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+
+        def add(path, content):
+            nonlocal size
+            if size + len(content) > INPUTS:
+                omitted.append(path)
+                return
+            size += len(content)
+            archive.writestr(path, content)
+
+        for name, source in sources(payload):
+            for file in source.get("files") or []:
+                row = db.execute(
+                    """select v.content from versions v join files f using(room,id)
+                    where v.room=%s and v.id=%s and v.version=%s and not f.restricted""",
+                    (room, file["file"], file["version"]),
+                ).fetchone()
+                if row:
+                    add(f"{name}/files/{file['name']}", bytes(row[0]))
+            if source.get("workspace"):
+                tree = workspaces.workspace(db, room, UUID(source["workspace"]["id"]))[
+                    "tree"
+                ]
+                content = workspaces.blobs(db, room, tree.values())
+                for path, sha in sorted(tree.items()):
+                    add(f"{name}/code/{path}", content[sha])
+        if omitted:
+            archive.writestr("OMITTED.txt", "\n".join(omitted))
+    return output.getvalue()
 
 
 def publish_findings(caller, run, principal, policy, findings):
@@ -488,6 +569,29 @@ def finish(caller, rid, lease, body, policy):
             run,
             agent_actions.Question(action="question", question=report.summary),
         )
+    elif report.outcome == "delegate":
+        subtasks = agent_actions.Delegate(
+            action="delegate",
+            rationale=report.summary,
+            tasks=report.delegation.tasks,
+            wait=report.delegation.wait,
+        )
+        agent_runtime.cooperate(
+            db, room, run, principal, subtasks, agent_runtime.delegate
+        )
+    elif teamwork.packet(db, room, run["task"]):
+        if not report.verdict:
+            raise HTTPException(422, "A review needs a verdict.")
+        teamwork.record_verdict(
+            db,
+            room,
+            run,
+            agent_actions.Review(
+                action="review",
+                findings=report.summary,
+                **report.verdict.model_dump(),
+            ),
+        )
     else:
         cited = usable_evidence(db, room, run, report.evidence, refs)
         desk = open_workspace(db, room, run)
@@ -507,7 +611,38 @@ def finish(caller, rid, lease, body, policy):
             if desk
             else None,
         )
+        for reviewer in dict.fromkeys(report.reviewers):
+            ask_reviewer(caller, run, principal, reviewer)
     return {"state": run["state"]}
+
+
+def ask_reviewer(caller, run, principal, reviewer):
+    """Queue an independent check of the submitted result. A refusal is only recorded."""
+    db, room = caller.db, caller.room
+    submission = run["checkpoint"]["submission"]
+    try:
+        if "agent.message" not in principal[7]["permissions"]:
+            raise ValueError("Requesting a review needs the agent.message permission.")
+        with db.transaction():
+            rid, key = teamwork.request_review(
+                db,
+                room,
+                run,
+                UUID(reviewer),
+                submission["summary"],
+                submission["evidence"],
+                f"agent:{caller.agent}",
+            )
+        note = {"kind": "review_requested", "id": str(rid), "task": key}
+        automatic = planning.mission(db, room)["mode"] == "automatic"
+        if automatic or reviewer in run["settings"].get("team", []):
+            teamwork.dispatch(db, room, run, key, UUID(reviewer))
+    except (ValueError, HTTPException) as error:
+        note = {
+            "kind": "request_review_rejected",
+            "reason": agent_runtime.problem(error)[:400],
+        }
+    runs.note(db, room, run, note)
 
 
 def register(caller, body):
@@ -1016,6 +1151,12 @@ def routes(access, store, policy):
             media_type="application/zip",
             headers={"X-Revision": str(revision)},
         )
+
+    @router.get("/worker/runs/{rid}/inputs")
+    def worker_inputs(rid: UUID, x_lease: LeaseHeader, authorization: str = Header()):
+        with entry(store, authorization) as caller:
+            data = read_inputs(caller, rid, x_lease)
+        return Response(data, media_type="application/zip")
 
     @router.put("/worker/runs/{rid}/workspace")
     async def worker_changes(

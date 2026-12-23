@@ -29,6 +29,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]
 
 from bridges.runtimes import (
+    INPUTS,
     RUNTIMES,
     Execution,
     Options,
@@ -184,6 +185,7 @@ def tree(folder, known=()):
             name
             for name in folders
             if not (Path(base) / name).is_symlink()
+            and (place / name).as_posix() != INPUTS
             and (
                 name not in IGNORED
                 or any(
@@ -444,6 +446,7 @@ class Worker:
         except (OSError, ValueError):
             saved = None
         if data["session"] and folder.is_dir() and saved and saved["base"] == base:
+            self.add_inputs(job, folder)
             return home, folder, data["session"], saved["files"]
         shutil.rmtree(home, ignore_errors=True)
         folder.mkdir(parents=True, mode=0o700)
@@ -453,7 +456,14 @@ class Worker:
             base = [desk["id"], int(reply.headers["X-Revision"])]
         files = digests(tree(folder)[0])
         marker.write_text(json.dumps({"base": base, "files": files}))
+        self.add_inputs(job, folder)
         return home, folder, None, files
+
+    def add_inputs(self, job, folder):
+        shutil.rmtree(folder / INPUTS, ignore_errors=True)
+        if job.data["inputs"]:
+            reply = self.ask(job, "GET", "inputs").raise_for_status()
+            unpack(reply.content, folder / INPUTS)
 
     def execute(self, job):
         home, folder, session, before = self.prepare(job)

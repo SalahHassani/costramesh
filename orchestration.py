@@ -12,6 +12,7 @@ import agent_runs
 import coordination
 import generation
 import planning
+import tool_catalog
 from coding import protected
 from context_builder import Context
 
@@ -49,6 +50,14 @@ class TeamRequest(BaseModel):
     allow_provider: bool = False
     publish_findings: bool = False
     max_steps: int = Field(default=6, ge=2, le=12)
+    external: agent_runs.External = Field(default_factory=agent_runs.External)
+
+
+class Reassignment(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    agent: UUID
+    version: int = Field(ge=1)
+    allow_provider: bool = False
 
 
 def request_state(db, room, key, actor):
@@ -69,19 +78,75 @@ def request_state(db, room, key, actor):
     }
 
 
+WORKERS = """left join lateral (
+    select bool_or(l.live) as online,coalesce(sum(w.slots) filter(where l.live),0)::int as slots,
+      (array_agg(w.runtime order by w.heartbeat desc nulls last))[1] as runtime,
+      max(w.heartbeat) as seen
+    from gateway_workers w join gateway_credentials gc on gc.room=w.room and gc.id=w.credential
+    cross join lateral (select gc.revoked is null and gc.expires>clock_timestamp()
+      and w.heartbeat>clock_timestamp()-interval '45 seconds' as live) l
+    where w.room=a.room and w.agent=a.id) w on true"""
+
+
+def registry(db, room, owner=None):
+    """Every agent that can execute tasks, described the same way for every runtime."""
+    result = []
+    for row in db.execute(
+        f"""select a.id,a.name,a.owner,a.config,a.paused,c.agent is not null,w.online,w.slots,
+            w.runtime,w.seen,
+            exists(select 1 from gateway_credentials k where k.room=a.room and k.agent=a.id
+              and k.revoked is null and k.expires>clock_timestamp()),
+            count(r.id) filter(where r.state in ('ready','running','waiting_for_tool')),
+            count(r.id) filter(where r.state='completed'),
+            count(r.id) filter(where r.state='failed')
+        from agents a left join agent_credentials c on c.room=a.room and c.agent=a.id {WORKERS}
+        left join agent_runs r on r.room=a.room and r.agent=a.id
+        where a.room=%s and (%s::text is null or a.owner=%s) and a.shared
+          and a.config->'permissions' ? 'task.execute'
+        group by a.room,a.id,a.name,a.owner,a.config,a.paused,c.agent,w.online,w.slots,w.runtime,w.seen
+        order by a.name,a.id""",
+        (room, owner, owner),
+    ):
+        config, outside = row[3], row[3]["provider"] == "external"
+        ready = (
+            row[10]
+            if outside
+            else row[5] or config["provider"] in ("deterministic", "ollama")
+        )
+        result.append(
+            {
+                "agent": row[0],
+                "name": row[1],
+                "owner": row[2],
+                "provider": config["provider"],
+                "runtime": (row[8] or "external") if outside else "native",
+                "capabilities": config["capabilities"],
+                "languages": config["languages"],
+                "permissions": config["permissions"],
+                "paused": row[4],
+                "configured": bool(ready),
+                "online": bool(row[6]) if outside else bool(ready),
+                "last_seen": row[9],
+                "slots": row[7] if outside else 1,
+                "active_runs": row[11],
+                "completed_runs": row[12],
+                "failed_runs": row[13],
+            }
+        )
+    return result
+
+
 def team_metadata(db, room):
     return [
         {
-            "id": str(aid),
-            "name": name,
-            "capabilities": config["capabilities"],
-            "languages": config["languages"],
+            "id": str(item["agent"]),
+            "name": item["name"],
+            "runtime": item["runtime"],
+            "available": item["online"] and not item["paused"],
+            "capabilities": item["capabilities"],
+            "languages": item["languages"],
         }
-        for aid, name, config in db.execute(
-            """select id,name,config from agents where room=%s and shared
-               and config->'permissions' ? 'task.execute' order by name,id limit 30""",
-            (room,),
-        )
+        for item in registry(db, room)[:30]
     ]
 
 
@@ -249,41 +314,27 @@ def publish_plan(db, room, generation_id, text):
 
 
 def recommendations(db, room, actor, task, allowed_agents=None, allow_provider=True):
+    """Agents that may take a task: reachable first, then least busy for their capacity."""
     mission = planning.mission(db, room)
-    options = []
-    for aid, name, config, has_credential, active, successes in db.execute(
-        """select a.id,a.name,a.config,c.agent is not null,
-            (select count(*) from agent_runs r where r.room=a.room and r.agent=a.id
-                and r.state in ('ready','running','waiting_for_tool')),
-            (select count(*) from agent_runs r where r.room=a.room and r.agent=a.id and r.state='completed')
-        from agents a left join agent_credentials c on c.room=a.room and c.agent=a.id
-        where a.room=%s and a.owner=%s and a.shared and a.config->'permissions' ? 'task.execute'
-          and a.config->>'provider'<>'external'""",
-        (room, actor),
-    ):
-        if allowed_agents is not None and aid not in allowed_agents:
-            continue
-        if task.get("assignee") and str(aid) != task["assignee"]:
-            continue
-        provider = config["provider"]
-        if not allow_provider and provider != "deterministic":
-            continue
-        if provider in ("openai", "anthropic") and not has_credential:
-            continue
-        if not agent_runs.match(config, task, mission):
-            continue
-        options.append(
-            {
-                "agent": aid,
-                "name": name,
-                "provider": provider,
-                "active_runs": active,
-                "completed_runs": successes,
-            }
-        )
+    options = [
+        item
+        for item in registry(db, room, actor)
+        if item["configured"]
+        and not item["paused"]
+        and (allowed_agents is None or item["agent"] in allowed_agents)
+        and (not task.get("assignee") or str(item["agent"]) == task["assignee"])
+        and (allow_provider or item["provider"] == "deterministic")
+        and (not task.get("runtimes") or item["runtime"] in task["runtimes"])
+        and agent_runs.match(item, task, mission)
+    ]
     return sorted(
         options,
-        key=lambda row: (row["active_runs"], -row["completed_runs"], str(row["agent"])),
+        key=lambda item: (
+            not item["online"],
+            item["active_runs"] / max(item["slots"], 1),
+            -item["completed_runs"],
+            str(item["agent"]),
+        ),
     )
 
 
@@ -320,10 +371,165 @@ def enqueue_team(db, room, actor, body):
                 **body.model_dump(exclude={"tasks", "agents"}),
                 "key": nonce,
                 "task": task_key,
+                **({"tools": []} if candidate["provider"] == "external" else {}),
             }
         )
-        result.append(agent_runs.create(db, room, actor, request))
+        team = sorted(str(agent) for agent in body.agents)
+        result.append(agent_runs.create(db, room, actor, request, team=team))
     return result
+
+
+def reassign(db, room, run, agent, reason, actor, allow_provider=False):
+    """Give the task to another agent of the same owner, with its open code workspace."""
+    settings, outside = run["settings"], run["settings"].get("runtime") == "external"
+    if run["state"] == "running" and not outside:
+        raise HTTPException(409, "Pause this run before moving its task.")
+    if run["state"] in agent_runs.ACTIVE:
+        agent_runs.close_step(db, room, run, "cancelled", {"reason": reason})
+        agent_runs.set_task_state(db, room, run, "waiting")
+        agent_runs.transition(db, room, run, "cancelled", reason=reason)
+    elif run["state"] == "failed":
+        agent_runs.set_task_state(db, room, run, "waiting")
+    else:
+        raise HTTPException(409, "Only unfinished or failed work can move.")
+    config = db.execute(
+        "select config from agents where room=%s and id=%s and owner=%s and shared",
+        (room, agent, run["actor"]),
+    ).fetchone()
+    if not config or agent == run["agent"]:
+        raise HTTPException(422, "Choose another shared agent of the same owner.")
+    item = agent_runs.task(db, room, run["task"])
+    planning.save_task(
+        db,
+        room,
+        run["actor"],
+        planning.Task.model_validate({**item, "assignee": agent}),
+    )
+    db.execute(
+        "update workspaces set agent=%s where room=%s and task=%s and agent=%s and state='open'",
+        (agent, room, run["task"], run["agent"]),
+    )
+    native = config[0]["provider"] != "external"
+    request = agent_runs.Start(
+        key="moved:" + str(run["id"]),
+        task=run["task"],
+        allow_provider=settings["allow_provider"] or allow_provider,
+        tools={
+            tool
+            for tool in settings["tools"]
+            if native and tool_catalog.approved(config[0], {tool})
+        },
+        publish_findings=settings["publish_findings"]
+        and "knowledge.publish" in config[0]["permissions"],
+        max_steps=settings["max_steps"],
+        instructions=settings["instructions"],
+        preference=settings["preference"],
+        external=agent_runs.External.model_validate(settings.get("external") or {}),
+    )
+    tried = [*settings.get("tried", []), str(run["agent"])]
+    moved = agent_runs.create(
+        db, room, run["actor"], request, team=settings.get("team"), tried=tried
+    )
+    planning.event(
+        db,
+        room,
+        run["task"],
+        actor,
+        "task.reassigned",
+        run=str(moved["id"]),
+        previous=str(run["agent"]),
+        agent=str(agent),
+        reason=reason,
+    )
+    return moved
+
+
+def failover(store):
+    """Move work inside its authorized team when a worker is lost, not when work is refused."""
+    with store.connect() as db:
+        row = db.execute(
+            """select r.id,a.id from agent_runs a join rooms r on r.id=a.room
+            where a.settings ? 'team' and not a.checkpoint ? 'failover'
+              and not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
+              and ((a.state='failed' and coalesce((a.checkpoint->>'lost')::boolean,false))
+                or (a.state='ready' and a.settings->>'runtime'='external'
+                  and a.created<clock_timestamp()-interval '120 seconds'
+                  and not exists(select 1 from gateway_workers w where w.room=a.room
+                    and w.agent=a.agent and w.heartbeat>clock_timestamp()-interval '120 seconds')
+                  and not exists(select 1 from work_dependencies d join work_tasks p
+                    on p.room=d.room and p.key=d.requires where d.room=a.room and d.task=a.task
+                    and p.status<>'completed')))
+            order by a.created limit 1 for update of r skip locked"""
+        ).fetchone()
+        if not row:
+            return False
+        room, run = row[0], agent_runs.load(db, *row)
+        db.execute(
+            """update agent_runs set checkpoint=checkpoint||'{"failover":true}'
+            where room=%s and id=%s""",
+            row,
+        )
+        run["checkpoint"]["failover"] = True
+        settings = run["settings"]
+        excluded = {str(run["agent"]), *settings.get("tried", [])}
+        team = {UUID(agent) for agent in settings["team"] if agent not in excluded}
+        item = {**agent_runs.task(db, room, run["task"]), "assignee": None}
+        choices = [
+            choice
+            for choice in recommendations(
+                db, room, run["actor"], item, team, settings["allow_provider"]
+            )
+            if choice["online"]
+        ]
+        reason = run["checkpoint"].get("reason") or "The worker is not connected."
+        for choice in choices:
+            try:
+                with db.transaction():
+                    reassign(db, room, run, choice["agent"], reason, "system")
+                return True
+            except HTTPException:
+                run = agent_runs.load(db, *row)
+        planning.event(
+            db,
+            room,
+            run["task"],
+            "system",
+            "task.reassignment_unavailable",
+            reason=reason,
+        )
+        return True
+
+
+def progress(db, room):
+    """One view of the mission for every runtime."""
+    tasks = planning.task_rows(db, room)
+    counts: dict[str, int] = {}
+    for item in tasks:
+        counts[item["status"]] = counts.get(item["status"], 0) + 1
+    counted = len(tasks) - counts.get("cancelled", 0)
+    current: dict[UUID, list] = {}
+    for agent, rid, task, state, note in db.execute(
+        """select agent,id,task,state,checkpoint->>'progress' from agent_runs where room=%s
+        and state not in ('completed','failed','cancelled') order by created""",
+        (room,),
+    ):
+        current.setdefault(agent, []).append(
+            {"run": rid, "task": task, "state": state, "note": note}
+        )
+    completed = {item["key"] for item in tasks if item["status"] == "completed"}
+    return {
+        "tasks": {"total": len(tasks), **counts},
+        "percent": round(100 * len(completed) / counted) if counted else 0,
+        "next": [
+            item["key"]
+            for item in tasks
+            if item["status"] == "waiting" and completed.issuperset(item["depends_on"])
+        ],
+        "agents": [
+            {**item, "runs": current.get(item["agent"], [])}
+            for item in registry(db, room)
+        ],
+    }
 
 
 def routes(access):
@@ -349,6 +555,39 @@ def routes(access):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
             return recommendations(db, room, actor, agent_runs.task(db, room, task))
+
+    @router.get("/capabilities")
+    def capabilities(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return registry(db, room)
+
+    @router.get("/progress")
+    def mission_progress(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return progress(db, room)
+
+    @router.post("/runs/{rid}/reassign", status_code=202)
+    def move(rid: UUID, body: Reassignment, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            run = agent_runs.load(db, room, rid)
+            if run["version"] != body.version:
+                raise HTTPException(409, "The run changed. Refresh before updating it.")
+            if run["actor"] != actor:
+                raise HTTPException(
+                    403, "Only the person who started this run can move it."
+                )
+            return reassign(
+                db,
+                room,
+                run,
+                body.agent,
+                "Moved by a coordinator.",
+                actor,
+                body.allow_provider,
+            )
 
     @router.post("/team", status_code=202)
     def team(body: TeamRequest, authorization: str = Header()):

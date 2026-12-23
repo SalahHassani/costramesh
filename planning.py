@@ -77,6 +77,7 @@ class Task(BaseModel):
     priority: int = Field(default=0, ge=-10, le=10)
     retry_limit: int = Field(default=0, ge=0, le=3)
     file_checks: list[FileCheck] = Field(default_factory=list, max_length=8)
+    runtimes: list[Tag] = Field(default_factory=list, max_length=8)
 
 
 class WorkResult(BaseModel):
