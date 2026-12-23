@@ -156,7 +156,7 @@
   },true),result)
  }
  const permissionNames={'task.execute':'Work on tasks','agent.message':'Message, question and hand over to teammates','task.delegate':'Split its work into subtasks',
-  'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations'}
+  'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations','memory.recall':'Use its memory','memory.keep':'Keep memories'}
  const finished=['completed','failed','cancelled']
  async function agents(view,selection){
   if(typeof selection==='string')return agentDetail(view,selection)
@@ -255,6 +255,7 @@
    if(profile.paused)head.append(typed('p','A paused agent gets no new work. Pause a current run under its task.','officeMuted'))
    if(link)head.append(connection(profile,link))
    const parts=[head,contract(aid)]
+   if(manageMission&&profile.owner===nameTag)parts.push(memories(aid))
    const problems=own.filter(run=>['failed','indeterminate'].includes(run.state)&&run.checkpoint.reason).slice(0,3)
    if(problems.length){
     parts.push(typed('h3','Needs attention'))
@@ -311,6 +312,48 @@
   }
   node.addEventListener('toggle',()=>{if(node.open){expanded.add('can:'+aid);load().catch(reportOffice)}else if(node.isConnected)expanded.delete('can:'+aid)})
   node.open=expanded.has('can:'+aid)
+  return node
+ }
+ const kindsOfMemory={working:'For one task',episodic:'What happened',semantic:'Facts',procedural:'How to work',preference:'What people want',team:'For the whole team'}
+ // Memory of one agent, or of the team when there is no agent.
+ function memories(aid){
+  const node=typed('details','','officeCard'),key='memory:'+(aid||'team'),query=aid?'?agent='+aid:'',body=list()
+  node.append(typed('summary',aid?'Memory':'Team memory'))
+  const form=typed('details');form.append(typed('summary','Add a memory'))
+  const category=aid?field(form,'Kind',{type:'select',options:['semantic','procedural','preference','episodic'].map(id=>[id,kindsOfMemory[id]])}):null
+  const content=field(form,'What to remember',{type:'textarea'}),sure=field(form,'I checked this',{type:'checkbox'})
+  form.append(action('Remember',async()=>{
+   if(!content.value.trim())throw Error('Write what to remember.')
+   await request('/agent-memory','POST',{...(aid?{agent:aid}:{}),category:category?.value||'team',content:content.value,state:sure.checked?'verified':'assumed',confidence:sure.checked?'high':'medium'})
+   content.value='';await load()
+  },true))
+  node.append(form,action('Export',()=>download('/agent-memory/export'+query,'memory.json')),body)
+  async function load(){
+   const found=await request('/agent-memory'+query)
+   write(body,found,item=>{
+    const live=!['rejected','superseded'].includes(item.state),waiting=live&&item.approved===null
+    const entry=card(kindsOfMemory[item.category],waiting?'waiting':item.state)
+    entry.append(typed('p',item.content))
+    entry.append(typed('p',[waiting?'Not used until you agree':'',waiting?item.state:'',item.confidence+' confidence',item.source.task?'from '+item.source.task:'from '+(item.source.person||item.source.kind),time(item.created),item.used?'used '+item.used+' times':'not used yet',item.verifier?'checked by '+item.verifier:'',item.expires?'until '+time(item.expires):''].filter(Boolean).join(' · '),'officeMuted'))
+    const rival=item.conflicts&&found.find(other=>other.id===item.conflicts)
+    if(rival)entry.append(typed('p','This contradicts: '+rival.content))
+    const decide=(decision,label,primary)=>action(label,async()=>{await request('/agent-memory/'+item.id+'/decision','POST',{version:item.version,decision});await load()},primary)
+    const line=row()
+    if(waiting)line.append(decide('approve',rival?'Use this instead':'Use it',true))
+    if(live&&item.state!=='verified')line.append(decide('verify','It is true'))
+    if(live)line.append(decide('reject','It is wrong'))
+    line.append(action('Delete',async()=>{if(!confirm('Delete this memory and its history?'))return;await request('/agent-memory/'+item.id,'DELETE');await load()}))
+    entry.append(line)
+    if(live){
+     const edit=typed('details');edit.append(typed('summary','Correct it'))
+     const text=field(edit,'Corrected text',{type:'textarea',value:item.content})
+     edit.append(action('Save correction',async()=>{await request('/agent-memory/'+item.id,'PUT',{version:item.version,content:text.value,state:'verified'});await load()},true));entry.append(edit)
+    }
+    return entry
+   },'Nothing is remembered yet.')
+  }
+  node.addEventListener('toggle',()=>{if(node.open){expanded.add(key);load().catch(reportOffice)}else if(node.isConnected)expanded.delete(key)})
+  node.open=expanded.has(key)
   return node
  }
  const localTools={claude:'Claude Code',codex:'Codex'}
@@ -613,6 +656,7 @@
   },'No visible conversations.')
  }
  async function knowledge(view){
+  if(manageMission)panel.append(memories(null))
   const controls=row(), query=field(controls,'Find knowledge'), documents=list(), claims=list()
   async function load(){
    const requestId=++sequence

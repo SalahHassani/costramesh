@@ -172,6 +172,10 @@ def transition(db, room, run, next_state, **changes):
         attempt=run["step_count"],
         **({"reason": str(changes["reason"])[:400]} if changes.get("reason") else {}),
     )
+    if next_state == "failed" or (next_state == "completed" and "reviewer" in changes):
+        from agent_memory import experience
+
+        experience(db, room, run, next_state, changes)
     run.update(
         state=next_state,
         checkpoint=checkpoint,

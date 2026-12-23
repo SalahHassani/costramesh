@@ -38,7 +38,7 @@ CLASSES = {
         room_usage_budgets usage_limits rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
     TEMPORARY: """gateway_requests peer_nonces wake_queue worker_heartbeats""",
-    HISTORY: """agent_delegations agent_questions agent_runs artifact_checks
+    HISTORY: """agent_delegations agent_memories agent_memory_versions agent_questions agent_runs artifact_checks
         conversation_messages conversations delegated_tasks envelopes generation_runs
         message_envelopes message_recipients messages mission_events missions
         mission_planning_requests peer_items plan_proposals task_events tool_executions
@@ -59,6 +59,7 @@ REMOVED = {
     "wake_queue": "attempts>=5 and due<clock_timestamp()-interval '7 days'",
     "worker_heartbeats": "seen<clock_timestamp()-interval '1 day'",
     "storage_samples": "day<current_date-400",
+    "agent_memories": "expires<clock_timestamp()-interval '30 days'",
 }
 BATCH = 1000
 LOCK = 17680525

@@ -1,5 +1,6 @@
 """Transactional migrations. Revision 1 is the unversioned M3 baseline."""
 
+import agent_memory
 import agent_messages
 import agent_registry
 import agent_runs
@@ -25,7 +26,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 27
+VERSION = 28
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -148,6 +149,9 @@ def migrate(db, previous):
     if previous < 27:
         db.execute(capabilities.SCHEMA)
         db.execute("update mesh_schema set revision=27")
+    if previous < 28:
+        db.execute(agent_memory.SCHEMA)
+        db.execute("update mesh_schema set revision=28")
 
 
 def rollback_indexes(db):

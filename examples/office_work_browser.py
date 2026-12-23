@@ -63,6 +63,17 @@ def main():
         expect(skill).to_contain_text("Verified")
         expect(skill).to_contain_text("Finished a small task")
 
+        office.get_by_text("Memory", exact=True).click()
+        office.get_by_text("Add a memory").click()
+        office.get_by_label("What to remember").fill("The tests need Python 3.12")
+        office.get_by_role("button", name="Remember", exact=True).click()
+        fact = office.locator("details article", has_text="The tests need Python 3.12")
+        expect(fact).to_contain_text("Assumed")
+        fact.get_by_role("button", name="It is true").click()
+        expect(fact).to_contain_text("checked by")
+        fact.get_by_role("button", name="It is wrong").click()
+        expect(fact).to_contain_text("Rejected")
+
         nav.get_by_role("button", name="Tools", exact=True).click()
         reader = office.locator("article", has_text="Read part of a shared text file.")
         reader.get_by_text("Change access").click()

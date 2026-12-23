@@ -39,6 +39,8 @@ Permission = Literal[
     "task.delegate",
     "task.review",
     "agent.message",
+    "memory.recall",
+    "memory.keep",
 ]
 Tag = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
@@ -69,6 +71,7 @@ class Profile(BaseModel):
     permissions: set[Permission] = Field(default_factory=set)
     token_budget: int = Field(default=30_000, ge=0, le=1_000_000)
     max_output_tokens: int = Field(default=512, ge=1, le=4096)
+    memory_budget: int = Field(default=4000, ge=0, le=20_000)
     shared: bool = False
 
     @model_validator(mode="after")

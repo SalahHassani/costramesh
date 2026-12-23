@@ -1,7 +1,7 @@
 """Build bounded, permission-aware context for a single model reply."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
@@ -13,6 +13,7 @@ class Context:
     system: str
     messages: list[dict[str, str]]
     evidence: list[dict[str, str | int]]
+    memory: list[dict[str, str]] = field(default_factory=list)
 
     def allowance(self, max_output):
         # A local byte estimate with framing margin. Provider-reported usage is authoritative.

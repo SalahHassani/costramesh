@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
 import agent_actions as actions
+import agent_memory
 import agent_messages
 import agent_runs as runs
 import generation
@@ -131,6 +132,7 @@ def work_packet(db, room, run, task, config):
         or mission.get("output_language"),
         "dependency_results": dependencies,
         "shared_evidence": evidence_context,
+        "memory": agent_memory.recall(db, room, run, task, config),
         "recent_checkpoints": run["checkpoint"].get("journal", [])[-6:],
         "messages": run["checkpoint"].get("inbox", []),
         "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
@@ -165,6 +167,7 @@ def build_context(db, room, run, task, config):
         system,
         [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         evidence,
+        payload["memory"],
     )
 
 
@@ -337,6 +340,7 @@ def prepare_step(db, room, run, item, config):
     fence = uuid4()
     number = run["step_count"] + 1
     runs.transition(db, room, run, "running")
+    agent_memory.used(db, room, run, context.memory)
     db.execute(
         """update agent_runs set fence=%s,deadline=clock_timestamp()+interval '150 seconds',
         step_count=%s where room=%s and id=%s""",
@@ -681,6 +685,7 @@ def apply_action(db, room, run, principal, policy, output, refs):
         if teamwork.packet(db, room, run["task"]):
             raise ValueError("A review task needs a verdict.")
         submit(db, room, run, action, refs)
+        agent_memory.remember(db, room, run, principal[7], action.remember)
         return
     if isinstance(action, actions.Finding):
         if not run["settings"]["publish_findings"] or not policy.check(

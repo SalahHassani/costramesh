@@ -25,6 +25,7 @@ from starlette.concurrency import run_in_threadpool
 
 import access_control as acl
 import agent_actions
+import agent_memory
 import agent_runs as runs
 import agent_runtime
 import capabilities
@@ -185,6 +186,7 @@ class Report(Model):
     handoff: HandOff | None = None
     messages: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
     reviewers: list[Short] = Field(default_factory=list, max_length=3)
+    remember: list[agent_actions.NewMemory] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode="after")
     def check_outcome(self):
@@ -470,6 +472,7 @@ def start(caller, instance, worker, run, item, config):
             ),
         ),
     )
+    agent_memory.used(db, room, run, payload["memory"])
     ledger.begin(db, room, run, number, instance, lease, worker[1])
     desk = open_workspace(db, room, run)
     return {
@@ -668,6 +671,7 @@ def finish(caller, rid, lease, body, policy):
     refs = publish_findings(caller, run, principal, policy, report.findings)
     for number, message in enumerate(report.messages):
         tell(caller, run, principal, message, number)
+    agent_memory.remember(db, room, run, principal[7], report.remember)
     if report.outcome in ("ask", "handoff"):
         cooperate(caller, run, principal, report)
     elif report.outcome == "blocked":

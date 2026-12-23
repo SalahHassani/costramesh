@@ -65,6 +65,16 @@ RIGHTS = {
         "Sends messages inside this sandbox.",
         "Nothing leaves the sandbox.",
     ),
+    "memory.recall": Contract(
+        "Use its memory",
+        "Gets its own and the team's memories that fit the task.",
+        "Only approved ones, within its memory budget.",
+    ),
+    "memory.keep": Contract(
+        "Keep memories",
+        "Proposes what to remember, and gets a note on how each run ended.",
+        "It cannot verify. Rules, preferences and team memories wait for a person.",
+    ),
     "knowledge.read": Contract(
         "Read shared knowledge",
         "Gets matching findings with their sources.",

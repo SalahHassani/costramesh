@@ -106,7 +106,7 @@
    alternatives.value=profile?.alternative_models?.join(', ')||''
    const permissions=element('fieldset')
    permissions.append(element('legend','Agent permissions'))
-   for(const permission of ['conversation.reply','knowledge.read','knowledge.publish','task.execute','task.plan','agent.message','task.delegate','task.review']){
+   for(const permission of ['conversation.reply','knowledge.read','knowledge.publish','task.execute','task.plan','agent.message','task.delegate','task.review','memory.recall','memory.keep']){
     const label=element('label',' '+permission),box=element('input')
     box.type='checkbox';box.value=permission;box.checked=profile?.permissions.includes(permission)||false
     label.prepend(box);permissions.append(label)
@@ -128,7 +128,7 @@
      max_output_tokens:output.valueAsNumber,
      runtime_tools:toolRows.filter(tool=>tool.allowed.checked).map(tool=>tool.id),
      review_tools:toolRows.filter(tool=>tool.review.checked).map(tool=>tool.id),
-     ...(profile?{revision:profile.revision,tool:profile.tool||'',model_languages:profile.model_languages||{},
+     ...(profile?{revision:profile.revision,tool:profile.tool||'',memory_budget:profile.memory_budget??4000,model_languages:profile.model_languages||{},
       model_specs:Object.fromEntries(Object.entries(profile.model_specs||{}).filter(([id])=>[model.value,...split(alternatives.value)].includes(id)))}:{})
     })
     await refresh()

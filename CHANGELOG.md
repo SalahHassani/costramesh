@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M56 · Agent memory (preview)
+
+- Agents can keep what they learned between tasks: facts, ways to work, preferences, notes for one task, and memories for the whole team. The server adds how each run ended. Two new permissions, off by default. [Agent memory](docs/memory.md)
+- Every memory has a source, a certainty, versions and, where it fits, an end. An agent can never mark one as verified.
+- Rules, preferences and team memories from an agent are not used until a person agrees. So is anything that contradicts what a person checked.
+- People can correct, verify, reject, export and delete memories in the office. Schema revision 28.
+
 ### M55 · One contract for capabilities (preview)
 
 - Every agent, on every runtime, answers the same five questions for each capability: declared, possible for its program, allowed here, available now, and verified. [What an agent can do](docs/capabilities.md)

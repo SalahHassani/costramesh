@@ -6,7 +6,7 @@ What CostraMesh keeps, for how long, and how to back it up. `lifecycle.py` holds
 |---|---|---|
 | Active state | Tasks, agents, members, leases, grants, usage limits | As long as the sandbox |
 | Temporary | Request keys of workers, used nonces, failed wakeups, old heartbeats | Request keys 1 day, failed wakeups 7 days, the rest until they expire |
-| Mission history | Messages, runs, tool calls, code drafts | As long as the sandbox. You can archive tool calls and code drafts of accepted missions, see below |
+| Mission history | Messages, runs, tool calls, code drafts, [agent memory](memory.md) | As long as the sandbox. Agent memories with an end go 30 days after it. You can archive tool calls and code drafts of accepted missions, see below |
 | Audit and security | Audit log, mission events, reviews, credentials (as digests), approvals | As long as the sandbox. Never removed on their own |
 | Deliverable | Files, approved code versions, knowledge | As long as the sandbox. Never removed on their own |
 | Analytics | Usage of each step, daily table sizes | Usage as long as the sandbox, sizes 400 days |
