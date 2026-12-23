@@ -1,11 +1,11 @@
 // What happened: the timeline of a mission, every event, and the complete record of one task.
 const officeTrail=ui=>{
- const {typed,row,list,empty,action,field,request,source,navigate,time,download,panel,state,number,current,may}=ui
+ const {typed,row,empty,action,field,request,source,navigate,time,download,panel,state,number,current,may}=ui
  const groups={'':'Everything',progress:'Progress',context:'Context and memory',tools:'Tools',decisions:'Decisions of people',files:'File changes',tests:'Tests',teamwork:'Teamwork',workers:'Workers',problems:'Problems and recovery'}
  // Plain words for the events that people look for. Others keep their name.
  const words={
   'task.created':'Task created','task.edited':'Task changed','task.scheduled':'Assigned by the scheduler','task.started':'Task started','task.completed':'Task completed','task.failed':'Task failed','task.blocked':'Task blocked',
-  'agent.run.ready':'Waiting for the agent','agent.run.running':'Agent took the task','agent.run.verifying':'Result submitted','agent.run.completed':'Result accepted, run completed','agent.run.failed':'Run failed','agent.run.cancelled':'Run cancelled','agent.run.waiting_for_human':'Asked a person','agent.run.waiting_for_tool':'Waiting for a tool','agent.run.recovery':'Attempt lost, another one may start','agent.run.indeterminate':'Outcome unknown','agent.run.progress':'Progress',
+  'agent.run.decision':'A person decided','agent.run.ready':'Waiting for the agent','agent.run.running':'Agent took the task','agent.run.verifying':'Result submitted','agent.run.completed':'Result accepted, run completed','agent.run.failed':'Run failed','agent.run.cancelled':'Run cancelled','agent.run.waiting_for_human':'Asked a person','agent.run.waiting_for_tool':'Waiting for a tool','agent.run.recovery':'Attempt lost, another one may start','agent.run.indeterminate':'Outcome unknown','agent.run.progress':'Progress',
   'agent.context.provided':'Context provided','memory.retrieved':'Shared memory given','agent.tool.queued':'Tool requested, already allowed','agent.tool.review_requested':'Tool requested, waits for a person','agent.tool.approved':'Tool approved','agent.tool.rejected':'Tool rejected','agent.tool.refused':'Tool refused by the server','agent.tool.completed':'Tool finished','agent.tool.failed':'Tool failed',
   'agent.artifact.added':'File returned','workspace.opened':'Workspace opened','workspace.changed':'Code changed','workspace.approve':'Code approved','workspace.reject':'Code rejected',
   'workspace.check.running':'Test started','workspace.check.passed':'Test passed','workspace.check.failed':'Test failed','artifact.check.running':'File check started','artifact.check.passed':'File check passed','artifact.check.failed':'File check failed',
@@ -71,7 +71,7 @@ const officeTrail=ui=>{
    const box=typed('div'),used=run.tokens
    box.append(facts([['Program',[run.runtime.id,run.runtime.version].filter(Boolean).join(' ')],['Model',run.model.answered.join(', ')||run.model.requested||'Not reported'],['Tokens',number(used.input_tokens)+' in, '+number(used.output_tokens)+' out'],['Cost',money(run)],['Reason',run.reason]]),
     table(['Attempt','Outcome','Started','Seconds','Isolation'],run.attempts.each.map(one=>[one.attempt,state(one.state)+(one.reason?': '+one.reason:''),clock(one.started),one.elapsed_ms===null?'':(one.elapsed_ms/1000).toFixed(1),one.isolation||''])),
-    action('Open the run',()=>navigate('Execution',run.run)))
+    action('Open the run',()=>navigate('Tasks',{run:run.run})))
    parts.push(section('Run of '+run.agent.name,run.attempts.count+' attempts',box))
   }
   if(item.tools.length)parts.push(section('Tool receipts',item.tools.length,table(['Tool','Permission','Outcome','Seconds','Input'],item.tools.map(call=>{
@@ -125,6 +125,8 @@ const officeTrail=ui=>{
   for(const [kind,text] of [['bar','Attempt'],['problems','Problem'],['decisions','Decision'],['tests','Test'],['files','File'],['teamwork','Teamwork']]){const key=typed('span');key.append(typed('i','',kind==='bar'?'trailBar':'trailMark '+kind),text);legend.append(key)}
   node.append(scale,legend);return node
  }
+ // The activity page and the overview tell the same events in the same words.
+ ui.trail={title,entry,groups,know:found=>{agents=found}}
  return async function(view,selection){
   const proof=typed('p','','officeMuted'),buttons=row(),lines=typed('section'),filters=row(),split=typed('div','','officeSplit'),left=typed('div','','officeColumn'),right=typed('section','','officeDetail'),events=typed('ol','','trailEvents')
   proof.setAttribute('role','status');right.setAttribute('aria-label','Selected task');right.tabIndex=-1

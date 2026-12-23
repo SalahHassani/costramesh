@@ -6,6 +6,7 @@ import re
 
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
 from examples.office_work_browser import archive
 
 SETUP = """async (project) => {
@@ -51,9 +52,8 @@ def main():
         page.evaluate(SETUP, list(archive()))
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        nav = office.get_by_role("navigation", name="Office sections")
 
-        nav.get_by_role("button", name="Mission", exact=True).click()
+        go(page, "Missions")
         office.get_by_role("button", name="Mission templates").click()
         card = office.locator("article", has_text="Find the cause first")
         card.get_by_text("Use Fix a bug").click()
@@ -71,13 +71,16 @@ def main():
         expect(
             office.get_by_text("Created 2 tasks. No agent has started.")
         ).to_be_visible()
+        go(page, "Tasks")
+        office.locator("button", has_text="Fix it with a test").click()
         expect(
-            office.locator("article", has_text="Fix it with a test")
-        ).to_contain_text("The result must have · The fix with a test · passed tests")
-        nav.get_by_role("button", name="Projects", exact=True).click()
+            office.get_by_text("The result must have · The fix with a test")
+        ).to_be_visible()
+        go(page, "Files and Artifacts")
+        office.get_by_role("tab", name="Code").click()
         expect(office.get_by_text("calculator · fix · revision 0")).to_be_visible()
 
-        nav.get_by_role("button", name="Mission", exact=True).click()
+        go(page, "Missions")
         office.get_by_role("button", name="Mission templates").click()
         office.get_by_text("Make a template").click()
         office.get_by_label("Name", exact=True).fill("Our bug fix")
@@ -96,7 +99,8 @@ def main():
         expect(mine).to_have_count(0)
 
         page.evaluate(RUN)
-        nav.get_by_role("button", name="Execution", exact=True).click()
+        go(page, "Tasks")
+        office.locator("button", has_text="Write a note").click()
         run = office.locator("article", has_text="Ready for review")
         expect(run).to_contain_text("Missing · The file note.md")
         run.get_by_role("button", name="Accept result").click()

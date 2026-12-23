@@ -4,6 +4,8 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
+
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
 FACT = "Browsers and external workers sign in with JWT."
 
@@ -34,7 +36,7 @@ def main():
         )
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        office.get_by_role("button", name="Shared Memory", exact=True).click()
+        go(page, "Shared Memory")
         detail = office.get_by_role("region", name="Selected record")
         expect(office.get_by_text("3 records")).to_be_visible()
         expect(office.get_by_text("1 need a decision")).to_be_visible()

@@ -1,7 +1,11 @@
 (()=>{
  const modal=$('virtualOffice'), rail=$('officeRail'), panel=$('officePanel'), error=$('officeError')
- const pages=['Overview','Mission','Agents','Conversations','Shared Memory','Knowledge','Files','Tools','Projects','Execution','Activity','Audit Trail','Analytics','Usage','Settings']
  const labels={ready:'Queued',running:'Running',waiting_for_tool:'Awaiting tool',waiting_for_human:'Awaiting answer',verifying:'Ready for review',indeterminate:'Needs reconciliation'}
+ const groups={Workspace:['Overview','Missions','Tasks','Agents','Conversations','Shared Memory','Knowledge','Files and Artifacts'],
+  Operations:['Execution Monitor','Activity Timeline','Approvals','Audit Trail','Workers and Infrastructure'],
+  Management:['Usage and Costs','Agent Capabilities','Permissions','Integrations','Settings']}
+ // These pages show work that moves without a message to the browser.
+ const live=['Overview','Missions','Tasks','Agents','Conversations','Files and Artifacts','Execution Monitor','Approvals','Workers and Infrastructure','Usage and Costs','Agent Capabilities','Integrations']
  let tab='Overview', turn=0, refresh=null, debounce, sequence=0
  const drafts=new Map()
  const expanded=new Set()
@@ -43,6 +47,46 @@
   caption.append(input);parent.append(caption)
   return input
  }
+ const badge=(text,look)=>typed('span',text,'officeBadge state-'+(look||'none'))
+ function facts(pairs){
+  const node=typed('dl','','officeFacts')
+  for(const [name,value] of pairs)if(value||value===0){const text=typed('dd');text.append(value);node.append(typed('dt',name),text)}
+  return node
+ }
+ // On a narrow screen each cell names its column, so a wide table becomes a list.
+ function table(names,rows){
+  const box=typed('div','','officeTable'),node=typed('table'),head=typed('tr'),top=typed('thead'),body=typed('tbody')
+  head.append(...names.map(name=>{const cell=typed('th',name);cell.scope='col';return cell}));top.append(head)
+  for(const cells of rows){const line=typed('tr');cells.forEach((cell,index)=>{const place=typed('td');place.dataset.name=names[index];place.append(cell??'');line.append(place)});body.append(line)}
+  node.append(top,body);box.append(node);return box
+ }
+ // The large numbers of a page. A number with a page behind it is a button.
+ function numbers(items){
+  const node=typed('div','','officeMetrics')
+  for(const [label,value,tone,open,note] of items){
+   const item=open?action('',open):typed('div');item.className='officeMetric '+(tone||'')
+   item.append(typed('strong',value),typed('span',label));if(note)item.append(typed('small',note));node.append(item)
+  }
+  return node
+ }
+ function tabs(names,chosen,open){
+  const node=typed('div','','officeTabs');node.setAttribute('role','tablist')
+  for(const name of names){
+   const tab=action(name,async()=>{await open(name);panel.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true})});tab.setAttribute('role','tab');tab.setAttribute('aria-selected',name===chosen?'true':'false');tab.tabIndex=name===chosen?0:-1;node.append(tab)
+  }
+  node.onkeydown=event=>{
+   const all=[...node.children],at=all.indexOf(document.activeElement),to={ArrowRight:at+1,ArrowLeft:at-1,Home:0,End:all.length-1}[event.key]
+   if(at<0||to===undefined)return
+   event.preventDefault();all[(to+all.length)%all.length].focus()
+  }
+  return node
+ }
+ // Replace what is shown and keep the keyboard on the control that it was on.
+ function swap(target,parts){
+  const held=target.contains(document.activeElement)&&document.activeElement,label=held&&(held.dataset.key||held.dataset.task||held.textContent)
+  target.replaceChildren(...parts)
+  if(held&&!held.isConnected)[...target.querySelectorAll('button')].find(item=>(item.dataset.key||item.dataset.task||item.textContent)===label)?.focus({preventScroll:true})
+ }
  function write(target,items,render,fallback){
   target.replaceChildren(...(items.length?items.map(render):[empty(fallback)]))
  }
@@ -62,225 +106,29 @@
   modal.close();$(id).click()
   if(subnav)[...$(subnav).children].find(control=>control.textContent===subtab)?.click()
  }
- function eventCard(event){
-  const node=card(event.kind.replaceAll('.',' ').replaceAll('_',' '))
-  node.append(typed('p',[event.task,event.actor,time(event.created)].filter(Boolean).join(' · '),'officeMuted'))
-  if(event.payload?.reason)node.append(typed('p',event.payload.reason))
-  return node
- }
- async function overview(view){
-  const hero=typed('section','','officeHero'),metrics=typed('div','','officeMetrics'),blockers=list(),activity=list()
-  panel.append(hero,metrics,typed('h3','Needs attention'),blockers,typed('h3','Recent activity'),activity)
-  await source(view,()=>Promise.all([
-   request('/plan/mission'),request('/plan/tasks'),request('/runtime/runs'),request('/plan/events?after='+Math.max(0,missionCursor-100)),
-   manageMission?request('/operations/state'):null,
-  ]),([mission,tasks,runs,events,operations])=>{
-   const decisions=runs.filter(run=>['waiting_for_human','verifying','indeterminate'].includes(run.state)||
-    (run.state==='waiting_for_tool'&&run.checkpoint.tool_review&&!run.checkpoint.tool_approved))
-   const active=runs.filter(run=>['ready','running','waiting_for_tool'].includes(run.state)).length
-   const complete=tasks.filter(task=>task.status==='completed').length
-   const links=row()
-   links.append(action('View mission',()=>navigate('Mission'),true),action('View runs',()=>navigate('Execution')))
-   hero.replaceChildren(typed('small',mission?'Mission revision '+mission.revision:'Primary mission'),typed('h3',mission?.objective||'Set a workspace objective'))
-   if(mission?.constraints)hero.append(typed('p',mission.constraints))
-   if(mission&&operations){
-    links.append(action(operations.halted?'Resume mission':'Stop mission',async()=>{
-     if(!operations.halted&&!confirm('Stop new agent steps and tool calls in this mission?'))return
-     await request('/operations/stop','PUT',{halted:!operations.halted});await refresh?.()
-    }))
-    const finished=tasks.length&&tasks.every(task=>['completed','cancelled'].includes(task.status))
-    if(finished&&!operations.mission_accepted)links.append(action('Accept mission',async()=>{
-     await request('/operations/accept','POST',{revision:mission.revision});await refresh?.()
-    }))
-    if(operations.halted)hero.append(typed('p','The mission is stopped. No new agent steps will start.'))
-    if(operations.mission_accepted)hero.append(typed('p','Accepted by '+operations.accepted_by+'.'))
-   }
-   hero.append(links)
-   metrics.replaceChildren(...[
-    ['Tasks completed',complete+' / '+tasks.length],['Active runs',active],['Human decisions',decisions.length],
-   ].map(([label,value])=>{
-    const item=typed('div','','officeMetric')
-    item.append(typed('strong',value),typed('span',label));return item
-   }))
-   write(blockers,decisions,run=>{
-    const node=card(run.task,run.state)
-    if(run.checkpoint.reason)node.append(typed('p',run.checkpoint.reason))
-    node.append(action('Inspect run',()=>navigate('Execution',run.id)));return node
-   },'No pending decisions.')
-   write(activity,events.slice(-5).reverse(),eventCard,'No mission events yet.')
-  })
- }
- async function mission(view,selection){
-  if(selection==='templates')return templates(view)
-  const controls=row(), tasks=list()
-  controls.append(action('Objective and task editor',()=>openLegacy('openMissionWorkspace')))
-  controls.append(action('Mission templates',()=>navigate('Mission','templates')))
-  if(manageMission)controls.append(action('Plan with an agent',()=>plannerForm(controls,view),true),action('Proposal inbox',()=>openLegacy('openMissionWorkspace','missionWorkspaceNav','Inbox')))
-  panel.append(controls,tasks)
-  await source(view,()=>request('/plan/tasks'),items=>write(tasks,items,task=>{
-   const node=card(task.title,task.status)
-   node.append(typed('p',task.instructions),typed('p','Completion criteria · '+task.criteria))
-   if(task.depends_on.length)node.append(typed('p','Depends on '+task.depends_on.join(', '),'officeMuted'))
-   if(task.requires?.length)node.append(typed('p','Needs '+task.requires.map(need=>need.capability+(need.verified?' (verified)':'')).join(', '),'officeMuted'))
-   if(task.contract)node.append(contractText(task.contract))
-   if(task.result)node.append(typed('p',task.result,'officeResult'))
-   if(task.status==='completed'&&!task.accepted){
-    node.append(typed('p','Finished by a worker. Nobody has accepted the result yet.'))
-    if(manageMission)node.append(action('Accept result',async()=>{await request('/plan/tasks/'+encodeURIComponent(task.key)+'/accept','POST',{revision:task.revision});await refresh?.()},true))
-   }
-   if(manageMission&&task.assignee&&task.status==='waiting')node.append(action('Run assigned agent',()=>navigate('Execution',{task:task.key})))
-   return node
-  },'No mission tasks.'))
- }
- function contractText(contract){
-  const needs=[contract.output,contract.format&&'format '+contract.format,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',
-   ...(contract.conditions||[]),...(contract.failures||[]).map(item=>'must not happen: '+item),contract.verification&&'checked by '+contract.verification,
-   contract.other_model&&'a reviewer with another tool or model',contract.second_person&&'acceptance by a second person'].filter(Boolean)
-  return typed('p','The result must have · '+(needs.join(' · ')||'nothing more'),'officeMuted')
- }
- async function templates(view){
-  const cards=list(),controls=row()
-  controls.append(action('Back to the mission',()=>navigate('Mission')))
-  panel.append(controls,typed('p','A template is a mission that you can use again. It names the goal, the roles, the tasks and what each result must prove. It never starts an agent and never gives one a permission.','officeMuted'))
-  if(manageMission)panel.append(await templateEditor(view))
-  if(view!==turn)return
-  panel.append(cards)
-  const [items,agents,projects,runtimes]=await Promise.all([request('/templates'),request('/agents'),request('/projects'),request('/projects/runtimes')])
-  if(view!==turn)return
-  const staff=agents.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.execute'))
-  write(cards,items,item=>templateCard(item,staff,projects,runtimes),'No templates.')
- }
- function templateCard(item,staff,projects,runtimes){
-  const node=card(item.title,item.builtin?'built in':'version '+item.version)
-  node.append(typed('p',item.description))
-  const steps=typed('ol')
-  for(const task of item.tasks){
-   const line=typed('li',task.title+' '),who=item.roles.find(role=>role.name===task.role)
-   line.append(typed('small',[who?.title||'Anyone',task.depends_on.length&&'after '+task.depends_on.join(', '),task.reviews&&task.reviews+' independent review'+(task.reviews>1?'s':''),task.contract?.tests&&'passed tests',task.contract?.files?.length&&'files '+task.contract.files.join(', ')].filter(Boolean).join(' · ')))
-   steps.append(line)
-  }
-  node.append(steps)
-  const tools=row()
-  tools.append(action('Export',()=>{
-   const {title,description,objective,constraints,mode,blanks,roles,tasks}=item
-   const url=URL.createObjectURL(new Blob([JSON.stringify({title,description,objective,constraints,mode,blanks,roles,tasks},null,1)],{type:'application/json'})),link=typed('a')
-   link.href=url;link.download=item.key+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
-  }))
-  if(manageMission&&!item.builtin)tools.append(action('Delete',async()=>{
-   if(!confirm('Delete this template with all its versions? Missions made from it stay.'))return
-   await request('/templates/'+item.key,'DELETE');await navigate('Mission','templates')
-  }))
-  node.append(tools)
-  if(!manageMission)return node
-  const form=typed('details');form.append(typed('summary','Use '+item.title))
-  const values=item.blanks.map(blank=>{
-   const input=field(form,blank.label+(blank.required?'':' (optional)'),{type:'textarea',value:blank.default})
-   input.maxLength=2000;return [blank.name,input]
-  })
-  const able=role=>staff.filter(agent=>role.permissions.every(name=>agent.permissions.includes(name)))
-  const roles=item.roles.map(role=>[role.name,field(form,'Who is the '+role.title,{type:'select',options:[['','Decide later'],...able(role).map(agent=>[agent.id,agent.name+' · '+runtimeName(agent.runtime)])]})])
-  for(const role of item.roles)if(!able(role).length)form.append(typed('p','None of your shared agents may be the '+role.title+'. It needs: '+['task.execute',...role.permissions].map(name=>permissionNames[name]||name).join(', ')+'.','officeMuted'))
-  const coded=item.tasks.some(task=>task.code)
-  const project=coded&&field(form,'Project for the code',{type:'select',options:[['','Decide later'],...projects.map(entry=>[entry.id,entry.name])]})
-  const profile=coded&&field(form,'Test command',{type:'select',options:runtimes.map(entry=>[entry.id,entry.id+' · '+entry.command+(entry.configured?'':' · not set up')])})
-  const place=field(form,'Where it goes',{type:'select',options:[['new','A new mission'],['add','More tasks in the current mission']]})
-  const shown=typed('div','','officeCard');shown.hidden=true;shown.setAttribute('role','status')
-  const answers=()=>({version:item.version,values:Object.fromEntries(values.map(([name,input])=>[name,input.value])),roles:Object.fromEntries(roles.map(([name,input])=>[name,input.value||null]))})
-  let key=crypto.randomUUID()
-  form.oninput=()=>{key=crypto.randomUUID();shown.hidden=true}
-  form.append(action('Show the mission',async()=>{
-   const plan=await request('/templates/'+item.key+'/preview','POST',answers()),tasks=typed('ol')
-   for(const task of plan.tasks){const line=typed('li',task.title);line.append(typed('p',task.instructions),typed('p','Completion criteria · '+task.criteria));if(task.contract)line.append(contractText(task.contract));tasks.append(line)}
-   shown.replaceChildren(typed('h4',place.value==='new'?plan.objective:'Tasks for the current mission'),tasks,action('Create these tasks',async()=>{
-    const mission=await request('/plan/mission')
-    const made=await request('/templates/'+item.key+'/start','POST',{...answers(),key,revision:mission?.revision||0,place:place.value,...(project&&project.value?{project:project.value,profile:profile.value}:{})})
-    await navigate('Mission')
-    const left=[made.without_agent.length&&'Without an agent: '+made.without_agent.join(', '),made.without_workspace.length&&'Without a code workspace: '+made.without_workspace.join(', ')].filter(Boolean)
-    panel.prepend(typed('p',['Created '+made.tasks.length+' tasks. No agent has started.',...left,'Go to Execution to start them.'].join(' '),'officeWorker'))
-   },true));shown.hidden=false
-  },true),shown)
-  node.append(form)
-  return node
- }
- async function templateEditor(view){
-  const node=typed('details','','officeCard');node.append(typed('summary','Make a template'))
-  const tasks=(await request('/plan/tasks')).filter(task=>task.status!=='cancelled')
-  if(view!==turn)return node
-  const title=field(node,'Name'),about=field(node,'What it is for')
-  title.maxLength=48;about.maxLength=1000
-  const from=typed('fieldset');from.append(typed('legend','Tasks of this mission to keep'))
-  const boxes=tasks.slice(0,40).map(task=>[task.key,field(from,task.title,{type:'checkbox',value:true})])
-  if(boxes.length)node.append(from)
-  const text=field(node,'Template as JSON',{type:'textarea'}),file=field(node,'Or open an exported template',{type:'file'})
-  file.accept='.json';text.rows=12
-  file.onchange=()=>file.files[0]?.text().then(value=>{text.value=value;try{title.value||=JSON.parse(value).title.slice(0,48)}catch{/* Saving reports what is wrong. */}})
-  if(boxes.length)node.append(action('Fill in from this mission',async()=>{
-   const chosen=boxes.filter(([,box])=>box.checked).map(([key])=>key)
-   if(!title.value.trim()||!chosen.length)throw Error('Enter a name and choose at least one task.')
-   text.value=JSON.stringify(await request('/templates/draft','POST',{title:title.value,description:about.value,tasks:chosen}),null,1)
-  }))
-  node.append(typed('p','Write {{name}} where the text changes each time, and list the name under "blanks" with a label. Read the text before you save it, because it is shown to everyone who uses the template.','officeMuted'),action('Save template',async()=>{
-   let template
-   try{template=JSON.parse(text.value)}catch{throw Error('This is not a valid template file.')}
-   const key=title.value.trim().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
-   if(!key)throw Error('Enter a name with letters or numbers.')
-   const known=(await request('/templates')).find(item=>item.key===key)
-   if(known&&!known.builtin&&!confirm('Save this as a new version of '+known.title+'?'))return
-   await request('/templates/'+key,'PUT',{version:known&&!known.builtin?known.version:0,template})
-   await navigate('Mission','templates')
-  },true))
-  return node
- }
- async function plannerForm(anchor,view){
-  if(anchor.nextElementSibling?.classList.contains('officePlanner'))return
-  const agents=(await request('/agents')).filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.plan')&&agent.provider!=='external')
-  if(view!==turn)return
-  const form=typed('section','','officeCard officePlanner')
-  anchor.after(form)
-  if(!agents.length){
-   form.append(empty('Configure a shared agent with planning permission in Team tools.'))
-   return
-  }
-  const planner=field(form,'Planner',{type:'select',options:agents.map(agent=>[agent.id,agent.name])})
-  const consent=field(form,'Authorize the configured model service',{type:'checkbox'})
-  const automatic=field(form,'Accept validated proposals in automatic mode',{type:'checkbox'})
-  const result=typed('p','','officeMuted')
-  result.setAttribute('role','status')
-  form.append(action('Request plan',async()=>{
-   const key=crypto.randomUUID()
-   await request('/runtime/plans','POST',{planner:planner.value,key,allow_provider:consent.checked,auto_accept:automatic.checked})
-   result.textContent='Plan queued.'
-   for(let tries=0;tries<100;tries++){
-    await new Promise(resolve=>setTimeout(resolve,750))
-    if(view!==turn)return
-    const plan=await request('/runtime/plans/'+key)
-    const phase=plan.generation.state
-    result.textContent=phase==='completed'?(plan.auto_accept?'Plan accepted.':'Plan is ready in the proposal inbox.'):'Planning · '+state(phase)
-    if(!['queued','running'].includes(phase)){await refresh?.();return}
-   }
-   result.textContent='The planner is still working. Check mission activity for its result.'
-  },true),result)
- }
  const permissionNames={'task.execute':'Work on tasks','agent.message':'Message, question and hand over to teammates','task.delegate':'Split its work into subtasks',
   'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations','memory.recall':'Use its memory','memory.keep':'Keep and share memories','memory.verify':'Check shared memory'}
  const finished=['completed','failed','cancelled']
+ const presence={available:'available',busy:'running',online:'none',disconnected:'superseded',blocked:'proposed',revoked:'rejected'}
  async function agents(view,selection){
-  if(typeof selection==='string')return agentDetail(view,selection)
-  const grid=list()
+  if(selection?.agent&&selection.connect)expanded.add(selection.agent)
+  if(typeof selection==='string'||selection?.agent)return agentDetail(view,selection.agent||selection)
+  const grid=typed('div','','officeCards officeWide')
   if(manageMission)panel.append(registration())
   panel.append(grid)
   let previous=''
-  await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs'),manageMission?request('/gateway'):[]]),([profiles,roles,runs,links])=>{
+  await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs'),manageMission?request('/gateway'):[],request('/agent-contracts')]),([profiles,roles,runs,links,contracts])=>{
    if(grid.contains(document.activeElement)&&document.activeElement.matches('input,select'))return
-   const revision=JSON.stringify([profiles,roles,runs.map(run=>[run.id,run.version]),links.map(link=>[link.paused,link.credentials,link.workers.map(({heartbeat,...worker})=>worker)])])
+   const revision=JSON.stringify([profiles,roles,runs.map(run=>[run.id,run.version]),links.map(link=>[link.paused,link.credentials,link.workers.map(({heartbeat,...worker})=>worker)]),contracts.map(item=>item.availability)])
    if(revision===previous)return
    previous=revision
    write(grid,profiles,profile=>{
-    const node=card(profile.name,profile.paused?'paused':profile.status)
+    const node=card(profile.name),now=contracts.find(item=>item.identity.agent===profile.id)?.availability
+    if(now){node.firstChild.append(badge(state(now.state),presence[now.state]));node.append(typed('p',now.reason))}
     const role=roles.find(role=>role.agent===profile.id)
     node.append(typed('p',[runtimeName(profile.runtime),role?.role,...profile.capabilities,...profile.languages].filter(Boolean).join(' · '),'officeMuted'))
     if(profile.description)node.append(typed('p',profile.description))
-    for(const run of runs.filter(item=>item.agent===profile.id&&!finished.includes(item.state)).slice(0,3))node.append(action(run.task+' · '+state(run.state),()=>navigate('Execution',run.id)))
+    for(const run of runs.filter(item=>item.agent===profile.id&&!finished.includes(item.state)).slice(0,3))node.append(action(run.task+' · '+state(run.state),()=>navigate('Tasks',{run:run.id})))
     const link=links.find(item=>item.agent===profile.id)
     if(link)node.append(connection(profile,link))
     node.append(action('Open '+profile.name,()=>navigate('Agents',profile.id)))
@@ -329,28 +177,32 @@
   panel.append(action('All agents',()=>navigate('Agents')),body)
   let previous=''
   await source(view,()=>Promise.all([request('/agents'),request('/plan/tasks'),request('/runtime/runs?limit=100'),request('/runtime/messages?newest=true&limit=100'),
-   manageMission?request('/gateway'):[],manageMission?request('/analytics?days=30'):null,manageMission?request('/runtime/capabilities'):[]]),([profiles,tasks,runs,messages,links,data,registry])=>{
+   manageMission?request('/gateway'):[],manageMission?request('/analytics?days=30'):null,manageMission?request('/runtime/capabilities'):[],request('/office/agents/'+aid),request('/agents/'+aid+'/contract')]),([profiles,tasks,runs,messages,links,data,registry,record,terms])=>{
    const profile=profiles.find(item=>item.id===aid)
    if(!profile){body.replaceChildren(empty('This agent is not available.'));return}
    if(body.contains(document.activeElement)&&document.activeElement.matches('input,select,textarea'))return
    const own=runs.filter(run=>run.agent===aid),link=links.find(item=>item.agent===aid),known=registry.find(item=>item.agent===aid)
    const said=messages.filter(item=>item.author.id===aid||item.recipients.some(target=>target.agent===aid))
    const steps=(data?.timeline||[]).filter(item=>item.agent===aid),assigned=tasks.filter(task=>task.assignee===aid&&!['completed','cancelled'].includes(task.status))
-   const revision=JSON.stringify([profile,own,said,known?.online,link?.credentials,link?.workers.map(({heartbeat,...worker})=>worker),steps.map(({ended,...step})=>step),assigned])
+   const revision=JSON.stringify([profile,own,said,known?.online,link?.credentials,link?.workers.map(({heartbeat,...worker})=>worker),steps.map(({ended,...step})=>step),assigned,record,terms.availability,terms.health.state])
    if(revision===previous)return
    previous=revision
-   const head=card(profile.name,profile.paused?'paused':profile.status),facts=typed('dl')
+   const head=card(profile.name)
+   head.firstChild.append(badge(state(terms.availability.state),presence[terms.availability.state]));head.append(typed('p',terms.availability.reason))
    if(profile.description)head.append(typed('p',profile.description))
    const spent=steps.reduce((sum,item)=>sum+(Date.parse(item.ended)-Date.parse(item.started))/1000,0)
    const permissions=profile.permissions||known?.permissions||[]
-   for(const [label,value] of [
-    ['Runs on',runtimeName(profile.runtime)+(profile.model?' · '+profile.model:'')],['Owner',profile.owner],
+   const usd=[record.reported_usd!==null&&'$'+Number(record.reported_usd).toFixed(4)+' reported',record.estimated_usd!==null&&'$'+Number(record.estimated_usd).toFixed(4)+' estimated',record.unknown&&number(record.unknown)+' tries of unknown cost'].filter(Boolean).join(', ')
+   head.append(facts([
+    ['Identity',aid.slice(0,8)+', the same whatever program or model runs it'],['Owner',profile.owner],
+    ['Runs on',[runtimeName(profile.runtime),terms.runtime.version,terms.runtime.model].filter(Boolean).join(' · ')],
+    ['Recent health',{unknown:'No tries yet',healthy:'Healthy',degraded:'Some tries were lost',failing:'The last tries were lost'}[terms.health.state]],
+    ['Works on',own.filter(run=>!finished.includes(run.state)).map(run=>run.task+' ('+state(run.state).toLowerCase()+')').join(', ')||'Nothing now'],
     ['Capabilities',[...profile.capabilities,...profile.languages].join(', ')],
-    ['Unfinished runs',own.filter(run=>!finished.includes(run.state)).length],
-    ['Accepted and failed runs',known?known.completed_runs+' and '+known.failed_runs:''],
-    ['Working time in 30 days',spent?officeCharts.span(spent):''],
-   ])if(value!=='')facts.append(typed('dt',label),typed('dd',value))
-   head.append(facts)
+   ]))
+   const past=numbers([['Accepted runs',record.accepted,''],['Failed runs',record.failed,''],['Success rate',record.success===null?'–':Math.round(record.success*100)+'%','',null,record.success===null?'nothing finished yet':'of '+(record.accepted+record.failed)+' finished'],
+    ['Average try',record.seconds===null?'–':officeCharts.span(record.seconds),''],['Lost tries',record.lost,'',null,'of '+record.attempts],['Tokens',officeCharts.amount(record.tokens),'',null,usd]])
+   if(spent)head.append(typed('p','Working time in the last 30 days: '+officeCharts.span(spent)+'.','officeMuted'))
    if(permissions.length)head.append(typed('p','Allowed: '+permissions.map(item=>(permissionNames[item]||item).toLowerCase()).join(', ')+'.','officeMuted'))
    const controls=row()
    if(manageMission&&profile.shared)controls.append(action(profile.paused?'Resume agent':'Pause agent',async()=>{
@@ -360,35 +212,33 @@
    head.append(controls)
    if(profile.paused)head.append(typed('p','A paused agent gets no new work. Pause a current run under its task.','officeMuted'))
    if(link)head.append(connection(profile,link))
-   const parts=[head,contract(aid)]
+   const parts=[head,past,contract(aid)]
    if(manageMission&&profile.owner===nameTag)parts.push(memories(aid))
    const problems=own.filter(run=>['failed','indeterminate'].includes(run.state)&&run.checkpoint.reason).slice(0,3)
    if(problems.length){
     parts.push(typed('h3','Needs attention'))
     for(const run of problems){
      const node=card(run.task,run.state)
-     node.append(typed('p',run.checkpoint.reason),action('Inspect run',()=>navigate('Execution',run.id)));parts.push(node)
+     node.append(typed('p',run.checkpoint.reason),action('Inspect run',()=>navigate('Tasks',{run:run.id})));parts.push(node)
     }
    }
    if(steps.length)parts.push(chart('Activity in 30 days','',officeCharts.timeline(spans(steps),Object.values(kinds),moment)))
    parts.push(typed('h3','Assignments'))
    for(const task of assigned){
     const node=card(task.title,task.status),run=own.find(item=>item.task===task.key&&!finished.includes(item.state))
-    if(run)node.append(action('Inspect run',()=>navigate('Execution',run.id)))
-    else if(manageMission&&task.status==='waiting')node.append(action('Queue this task',()=>navigate('Execution',{task:task.key})))
+    if(run)node.append(action('Inspect run',()=>navigate('Tasks',{run:run.id})))
+    else if(manageMission&&task.status==='waiting')node.append(action('Queue this task',()=>navigate('Tasks',{task:task.key,start:true})))
     parts.push(node)
    }
    if(!assigned.length)parts.push(empty('No open tasks.'))
    parts.push(typed('h3','Messages'),...said.slice(0,20).map(messageCard))
    if(!said.length)parts.push(empty('No messages yet.'))
-   parts.push(typed('h3','Run history'))
-   for(const run of own.slice(0,20)){
-    const node=card(run.task,run.state)
-    node.append(typed('p',time(run.created)+' · '+run.step_count+' steps','officeMuted'))
-    if(run.checkpoint.submission)node.append(typed('p',run.checkpoint.submission.summary))
-    node.append(action('Open run',()=>navigate('Execution',run.id)));parts.push(node)
+   parts.push(typed('h3','Recent tasks'),record.tasks.length?table(['Task','State','Tries','Time','Started','Reason'],record.tasks.map(run=>[action(run.title,()=>navigate('Tasks',{run:run.run})),state(run.state),run.attempts,run.seconds?officeCharts.span(run.seconds):'',time(run.created),run.reason||''])):empty('No runs yet.'))
+   if(record.memory.length)parts.push(typed('h3','What it added to shared memory'),table(['Record','Title','State','Added'],record.memory.map(item=>[action(item.id,()=>navigate('Shared Memory',item.id)),item.title,state(item.state),time(item.created)])))
+   if(record.events.length){
+    const events=typed('ol','','trailEvents');ui.trail.know(Object.fromEntries(profiles.map(item=>[item.id,item.name])))
+    events.append(...record.events.map(event=>ui.trail.entry(event,key=>navigate('Audit Trail',key))));parts.push(typed('h3','Latest activity'),events)
    }
-   if(!own.length)parts.push(empty('No runs yet.'))
    body.replaceChildren(...parts)
   })
  }
@@ -504,7 +354,7 @@
   },true),steps)
   return node
  }
- async function agentMessages(view){
+ async function agentMessages(view,keys){
   const feed=list()
   panel.append(typed('h3','Agent messages'))
   if(manageMission){
@@ -542,7 +392,7 @@
    panel.append(compose)
   }
   panel.append(feed)
-  await source(view,()=>request('/runtime/messages?newest=true&limit=50'),items=>write(feed,items,messageCard,'Agents have not exchanged any messages yet.'))
+  await source(view,()=>request('/runtime/messages?newest=true&limit='+(keys?100:50)),items=>write(feed,keys?items.filter(item=>!item.task||keys.has(item.task)):items,messageCard,'Agents have not exchanged any messages yet.'))
  }
  function messageCard(message){
    const node=card(message.author.name,message.kind)
@@ -551,85 +401,6 @@
    node.append(typed('p','To '+(names.join(', ')||'the coordinator'),'officeMuted'))
    node.append(typed('p',[message.task,message.reply_to&&'Reply to message '+message.reply_to,message.evidence.length&&message.evidence.length+' cited findings',time(message.created)].filter(Boolean).join(' · '),'officeMuted'))
    return node
- }
- async function tools(view){
-  const approvals=list(),catalog=list(),receipts=list()
-  const profiles=await request('/agents')
-  if(view!==turn)return
-  const mine=profiles.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions?.includes('task.execute'))
-  const names=new Map(profiles.map(agent=>[agent.id,agent.name]))
-  const named=agent=>names.get(agent)||'Another agent'
-  const connections=row()
-  panel.append(typed('p','A tool runs only when it is enabled, granted to the agent and selected for the run. Tools that change something also ask for approval.','officeMuted'),
-   connections,typed('h3','Waiting for approval'),approvals,typed('h3','Available tools'),catalog,typed('h3','Tool receipts'),receipts)
-  function toolCard(tool){
-   const node=card(tool.name,tool.available?(tool.enabled?'enabled':'disabled'):'unavailable')
-   node.append(typed('p',tool.description),typed('p',[tool.server,tool.risk,tool.requires_approval?'needs approval':'no approval needed'].join(' · '),'officeMuted'))
-   const path='/tools/registry/'+encodeURIComponent(tool.id)
-   for(const grant of tool.grants){
-    const line=row()
-    line.append(typed('span',named(grant.agent)+(grant.version!==tool.version?' · outdated grant':'')+(grant.skip_approval?' · runs without approval in automatic missions':'')))
-    if(manageMission)line.append(action('Remove '+named(grant.agent),async()=>{await request(path+'/grants/'+grant.agent,'DELETE');await refresh?.()}))
-    node.append(line)
-   }
-   if(!manageMission)return node
-   const change=typed('details')
-   change.open=expanded.has(tool.id)
-   change.addEventListener('toggle',()=>{if(change.isConnected){if(change.open)expanded.add(tool.id);else expanded.delete(tool.id)}})
-   change.append(typed('summary','Change access'))
-   if(tool.server!=='built-in'){
-    const effect=field(change,'This tool can change something outside CostraMesh',{type:'checkbox',value:tool.side_effect})
-    const set=enabled=>request(path,'PUT',{enabled,version:tool.version,side_effect:effect.checked}).then(()=>refresh?.())
-    change.append(action(tool.enabled?'Save setting':'Enable tool',()=>set(true),!tool.enabled))
-    if(tool.enabled)change.append(action('Disable and remove access',()=>set(false)))
-   }
-   if(tool.enabled&&tool.available){
-    const open=mine.filter(agent=>!tool.grants.some(grant=>grant.agent===agent.id&&grant.version===tool.version))
-    if(open.length){
-     const agent=field(change,'Agent',{type:'select',options:open.map(item=>[item.id,item.name])})
-     const skip=tool.side_effect?field(change,'Run without approval in automatic missions',{type:'checkbox'}):null
-     change.append(action('Allow agent',async()=>{
-      await request(path+'/grants','PUT',{agent:agent.value,version:tool.version,skip_approval:!!skip?.checked});await refresh?.()
-     },true))
-    }else change.append(typed('p',mine.length?'All your shared agents can use this tool.':'Share an agent with the task.execute permission first.','officeMuted'))
-   }
-   node.append(change);return node
-  }
-  let previous=''
-  await source(view,()=>Promise.all([request('/tools/registry'),request('/tools/executions'),request('/runtime/runs')]),([registry,executions,runs])=>{
-   if(panel.contains(document.activeElement)&&document.activeElement.matches('select,input'))return
-   const revision=JSON.stringify([registry,executions,runs.map(run=>[run.id,run.version])])
-   if(revision===previous)return
-   previous=revision
-   connections.replaceChildren()
-   if(manageMission){
-    if(!registry.servers.length)connections.append(typed('p','No MCP server is connected. The operator adds one when starting CostraMesh.','officeMuted'))
-    for(const server of registry.servers)connections.append(action('Find tools on '+server,async()=>{await request('/tools/servers/'+server+'/discover','POST');await refresh?.()}))
-   }
-   const waiting=runs.filter(run=>run.state==='waiting_for_tool'&&run.checkpoint.tool_review&&!run.checkpoint.tool_approved)
-   write(approvals,waiting,run=>{
-    const node=card(run.checkpoint.pending_tool.tool,'waiting')
-    node.append(typed('p',named(run.agent)+' · '+run.task,'officeMuted'),typed('pre',JSON.stringify(run.checkpoint.pending_tool.arguments??run.checkpoint.pending_tool,null,2)))
-    if(manageMission){
-     const decide=command=>request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version}).then(()=>refresh?.())
-     const controls=row()
-     controls.append(action('Approve request',()=>decide('approve_tool'),true),action('Reject request',()=>decide('reject_tool')))
-     node.append(controls)
-    }
-    return node
-   },'No tool request is waiting.')
-   write(catalog,registry.tools,toolCard,'No tools.')
-   write(receipts,executions,item=>{
-    const node=card(item.tool,item.state)
-    node.append(typed('p',[named(item.agent),item.task,item.approver&&'approved by '+item.approver,time(item.finished||item.created)].filter(Boolean).join(' · '),'officeMuted'))
-    if(item.error)node.append(typed('p',item.error))
-    const detail=typed('details')
-    detail.open=expanded.has(item.id)
-    detail.addEventListener('toggle',()=>{if(detail.isConnected){if(detail.open)expanded.add(item.id);else expanded.delete(item.id)}})
-    detail.append(typed('summary','Request and result'),typed('pre',JSON.stringify({input:item.input,output:item.output},null,2)))
-    node.append(detail);return node
-   },'No tool has run yet.')
-  })
  }
  async function download(path,name){
   const blob=await (await api(path)).blob(),url=URL.createObjectURL(blob),link=typed('a')
@@ -677,7 +448,7 @@
       const profile=field(start,'Test command',{type:'select',options:runtimes.map(item=>[item.id,item.id+' · '+item.command+(item.configured?'':' · not set up')])})
       start.append(action('Open workspace',async()=>{
        const made=await request('/projects/'+project.id+'/workspaces','POST',{task:task.value,agent:agent.value,profile:profile.value})
-       await navigate('Projects',made.id)
+       await navigate('Files and Artifacts',made.id)
       },true))
      }
      node.append(start)
@@ -687,7 +458,7 @@
    write(desks,open,item=>{
     const node=card(names.get(item.agent)||'Another agent',item.state)
     const project=items.find(entry=>entry.id===item.project)
-    node.append(typed('p',[project?.name,item.task,'revision '+item.revision].filter(Boolean).join(' · '),'officeMuted'),action('Review workspace',()=>navigate('Projects',item.id)))
+    node.append(typed('p',[project?.name,item.task,'revision '+item.revision].filter(Boolean).join(' · '),'officeMuted'),action('Review workspace',()=>navigate('Files and Artifacts',item.id)))
     return node
    },'No agent has a workspace yet.')
   })
@@ -696,7 +467,7 @@
   const summary=list(),controls=typed('section','','officeCard'),changes=list(),checks=list(),history=list()
   const path='/projects/workspaces/'+wid
   let current,merged,alone
-  panel.append(action('Back to projects',()=>navigate('Projects')),summary)
+  panel.append(action('Back to projects',()=>navigate('Files and Artifacts','Code')),summary)
   if(manageMission){
    const note=field(controls,'Review note',{type:'textarea',value:drafts.get(wid)||''}),buttons=row()
    note.maxLength=2000;note.oninput=()=>drafts.set(wid,note.value)
@@ -818,13 +589,19 @@
   if(!$('openStudio').hidden)controls.append(action('Publish knowledge',()=>openLegacy('openStudio','studioNav','Knowledge')))
   panel.append(controls,claims,documents);await load()
  }
+ async function artifacts(view,selection){
+  if(selection&&selection!=='Code')return projects(view,selection)
+  const chosen=selection||'Files'
+  panel.append(tabs(['Files','Code'],chosen,name=>navigate('Files and Artifacts',name)))
+  await (chosen==='Code'?projects(view):files(view))
+ }
  async function files(view){
-  const versions=await request('/files')
+  const [versions,agents]=await Promise.all([request('/files'),request('/agents')]),known=new Map(agents.map(agent=>['agent:'+agent.id,agent.name]))
   if(view!==turn)return
-  const cards=list()
+  const cards=typed('div','','officeCards officeWide')
   write(cards,versions,file=>{
    const node=card(file.name,'v'+file.version)
-   node.append(typed('p',number(file.size)+' bytes · '+file.author,'officeMuted'))
+   node.append(typed('p',number(file.size)+' bytes · '+(known.get(file.author)||(file.author.startsWith('agent:')?'Removed agent':file.author)),'officeMuted'))
    if(file.readable)node.append(action('Download',async()=>{
     const blob=await (await api('/files/'+file.id+'/'+file.version)).blob()
     const url=URL.createObjectURL(blob),link=typed('a')
@@ -837,276 +614,8 @@
   if(canWrite)panel.append(action('Upload a file',()=>openLegacy('upload')))
   panel.append(cards)
  }
- function delegationCard(item){
-  const node=typed('section','','officeResult')
-  node.append(typed('strong','Proposed split of work'),typed('p',item.rationale))
-  for(const task of item.tasks)node.append(typed('p',task.title+' · '+task.criteria))
-  const controls=row(), decide=choice=>request('/runtime/delegations/'+item.id,'POST',{action:choice}).then(()=>refresh?.())
-  controls.append(action('Approve split',()=>decide('accept'),true),action('Reject split',()=>decide('reject')))
-  node.append(controls);return node
- }
- function reviewCard(item){
-  const node=typed('section','','officeResult')
-  node.append(typed('strong','Agent review · '+(item.verdict?item.verdict+', '+item.confidence+' confidence':'in progress')))
-  if(item.findings)node.append(typed('p',item.findings))
-  for(const point of item.disagreements||[])node.append(typed('p','Disagrees: '+point))
-  if(item.verdict&&item.checks){
-   const said=new Map(item.checks.map(entry=>[entry.id,entry])),words={met:'Checked',not_met:'Not met',not_checked:'Not checked'},lines=typed('ul')
-   for(const need of item.requirements){const entry=said.get(need.id);lines.append(typed('li',words[entry?.result||'not_checked']+' · '+need.text+(entry?.how?' · '+entry.how:'')))}
-   node.append(lines)
-   if(item.limitations)node.append(typed('p','Could not check · '+item.limitations,'officeMuted'))
-   if(item.verdict==='supports'&&!item.explicit)node.append(typed('p','This review names no check of its own that supports the result, so it does not count as a required review.'))
-  }
-  if(item.resolution)node.append(typed('p','Resolved by '+item.resolver+' · '+item.resolution+(item.note?' · '+item.note:'')))
-  else if(manageMission&&item.current&&item.verdict&&(item.verdict!=='supports'||item.checks?.some(entry=>entry.result==='not_met'))){
-   const note=field(node,'Reason for overruling',{type:'textarea',value:drafts.get(item.id)||''})
-   note.oninput=()=>drafts.set(item.id,note.value)
-   node.append(action('Overrule review',async()=>{
-    if(!note.value.trim())throw Error('Enter a reason.')
-    await request('/runtime/reviews/'+item.id+'/resolve','POST',{resolution:'overruled',note:note.value})
-    drafts.delete(item.id);await refresh?.()
-   }))
-  }
-  return node
- }
- function renderRun(run,team={delegations:[],reviews:[],reviewers:[]}){
-  const pending=team.delegations.find(item=>item.id===run.checkpoint.delegation&&item.state==='pending')
-  const node=card(run.task,run.state),checkpoint=run.checkpoint
-  const controls=row()
-  const worker=team.agents?.find(agent=>agent.id===run.agent)
-  node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+' model steps',time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
-  if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
-  if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
-  if(run.directive)node.append(typed('p','Pending control · '+run.directive,'officeMuted'))
-  if(checkpoint.handover){
-   const taken=typed('details'),from=checkpoint.handover
-   taken.append(typed('summary','Taken over from '+from.from),typed('p',from.reason))
-   if(from.goal)taken.append(typed('p','Goal · '+from.goal.objective),typed('p','Needed · '+from.goal.requirements.map(item=>item).join(' · '),'officeMuted'))
-   for(const [part,label] of [['done','Done'],['remaining','Remaining'],['warnings','Watch for'],['last_result','Last result'],['last_progress','Last progress']])if(from[part])taken.append(typed('p',label+' · '+from[part]))
-   if(from.code)taken.append(typed('p','Code · revision '+from.code.revision+' on version '+from.code.base+' · '+(from.code.changed.join(', ')||'no changes')+' · tests '+(from.code.tests.state?from.code.tests.state+(from.code.tests.of_this_revision?'':', of an earlier revision'):from.code.tests)))
-   for(const item of from.memory||[])taken.append(action(item.id+' · '+item.title,()=>navigate('Shared Memory',item.id)))
-   if(from.not_said)taken.append(typed('p','The earlier agent did not say: '+from.not_said.map(part=>({done:'what is done',remaining:'what remains',warnings:'what to watch for'}[part])).join(', ')+'.','officeMuted'))
-   for(const item of from.files||[])taken.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
-   node.append(taken)
-  }
-  if(checkpoint.submission){
-   const result=typed('div','','officeResult')
-   result.append(typed('p',checkpoint.submission.summary))
-   if(checkpoint.submission.limitations)result.append(typed('p',checkpoint.submission.limitations))
-   for(const item of checkpoint.submission.artifacts||[])result.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
-   if(checkpoint.submission.workspace)result.append(action('Review code changes',()=>navigate('Projects',checkpoint.submission.workspace.id)))
-   if(checkpoint.submission.evidence.length)result.append(typed('small',checkpoint.submission.evidence.length+' cited findings'))
-   node.append(result)
-  }
-  for(const review of team.reviews.filter(item=>item.run===run.id))node.append(reviewCard(review))
-  if(checkpoint.journal?.length){
-   const trace=typed('details')
-   trace.open=expanded.has(run.id)
-   trace.addEventListener('toggle',()=>{if(trace.isConnected){if(trace.open)expanded.add(run.id);else expanded.delete(run.id)}})
-   trace.append(typed('summary','Recent checkpoints'))
-   for(const item of checkpoint.journal.slice(-8)){
-    trace.append(typed('p',item.kind.replaceAll('_',' ')+' · '+(item.text||item.title||item.tool||item.request?.tool||'')))
-   }
-   node.append(trace)
-  }
-  if(!manageMission)return node
-  let vouch=null
-  async function send(command,message='',charged=null){
-   await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged,confirmed:!!vouch?.checked})
-   drafts.delete(run.id);await refresh?.()
-  }
-  if(['ready','running','waiting_for_tool'].includes(run.state)&&!run.directive)controls.append(action('Pause',()=>send('pause')))
-  if(run.state==='paused')controls.append(action('Resume',()=>send('resume'),true))
-  if(run.state==='failed')controls.append(action('Retry',()=>send('retry')))
-  if(!['completed','failed','cancelled'].includes(run.state)&&run.directive!=='cancel')controls.append(action('Cancel run',async()=>{
-   if(confirm('Cancel this run?'))await send('cancel')
-  }))
-  if(run.state==='waiting_for_human'&&pending)node.append(delegationCard(pending))
-  else if(['waiting_for_human','verifying'].includes(run.state)){
-   const planned=team.tasks?.find(item=>item.key===run.task)
-   const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(run.id)||''})
-   response.oninput=()=>drafts.set(run.id,response.value)
-   if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
-   else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))
-   let lacking=false
-   if(run.state==='verifying'&&planned?.contract){
-    const points=typed('ul');node.append(contractText(planned.contract),points)
-    request('/runtime/runs/'+run.id).then(found=>{
-     points.replaceChildren(...found.contract.map(item=>typed('li',(item.met?'Found · ':item.disputed?'A reviewer disagrees · ':item.by==='judgement'?'Not checked yet · ':'Missing · ')+item.text)))
-     if(found.contract.some(item=>item.by==='judgement'&&!item.met&&!item.disputed)){
-      vouch=field(node,'I checked these conditions myself',{type:'checkbox'});node.append(controls)
-     }
-     if(found.contract.some(item=>!item.met))controls.append(action('Accept with gaps',async()=>{
-      if(!response.value.trim())throw Error('Write the reason in the text field first.')
-      await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_contract:true,without_reviews:lacking,confirmed:!!vouch?.checked})
-      drafts.delete(run.id);await refresh?.()
-     }))
-    }).catch(reportOffice)
-   }
-   const needed=planned?.reviews||0
-   const support=new Set(team.reviews.filter(item=>item.run===run.id&&item.exact&&(item.other_model||!planned?.contract?.other_model)&&((item.verdict==='supports'&&item.explicit)||item.resolution==='overruled')).map(item=>item.reviewer)).size
-   lacking=needed>support||team.reviews.some(item=>item.run===run.id&&item.current&&!item.verdict)
-   if(lacking){
-    if(needed)node.append(typed('p',support+' of '+needed+' required reviews support this result.','officeMuted'))
-    controls.append(action('Accept without reviews',async()=>{
-     if(!response.value.trim())throw Error('Write the reason in the text field first.')
-     await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_reviews:true,confirmed:!!vouch?.checked})
-     drafts.delete(run.id);await refresh?.()
-    }))
-   }
-  }
-  const reviewers=team.reviewers.filter(agent=>agent.id!==run.agent)
-  if(run.state==='verifying'&&reviewers.length&&(!team.reviews.some(item=>item.run===run.id&&item.current)||(team.tasks?.find(item=>item.key===run.task)?.reviews||0)>team.reviews.filter(item=>item.run===run.id&&item.exact).length)){
-   const reviewer=field(node,'Reviewer',{type:'select',options:reviewers.map(agent=>[agent.id,agent.name])})
-   controls.append(action('Ask for a review',async()=>{
-    await request('/runtime/reviews','POST',{run:run.id,reviewer:reviewer.value});await refresh?.()
-   }))
-  }
-  const others=(team.agents||[]).filter(agent=>agent.id!==run.agent&&agent.owner===run.actor&&agent.shared&&agent.permissions?.includes('task.execute'))
-  if(others.length&&!['completed','cancelled'].includes(run.state)&&(run.state!=='running'||worker?.runtime!=='native')){
-   const move=typed('details'),target=field(move,'Agent',{type:'select',options:others.map(agent=>[agent.id,agent.name+' · '+runtimeName(agent.runtime)])})
-   const why=field(move,'Note for the next agent')
-   move.prepend(typed('summary','Move to another agent'))
-   move.append(action('Move this task',async()=>{
-    if(!confirm('Stop this run and give the task to the selected agent? It may use its configured model service.'))return
-    await request('/runtime/runs/'+run.id+'/reassign','POST',{agent:target.value,version:run.version,allow_provider:true,note:why.value});await refresh?.()
-   }))
-   node.append(move)
-  }
-  if(run.state==='waiting_for_tool'&&checkpoint.pending_tool){
-   const tool=typed('details')
-   tool.append(typed('summary',checkpoint.pending_tool.tool),typed('pre',JSON.stringify(checkpoint.pending_tool,null,2)))
-   node.append(tool)
-   if(checkpoint.tool_review&&!checkpoint.tool_approved)controls.append(
-    action('Approve tool request',()=>send('approve_tool'),true),action('Reject tool request',()=>send('reject_tool')),
-   )
-  }
-  if(run.state==='indeterminate'){
-   const tokens=field(node,'Observed charged tokens',{type:'number',value:drafts.get(run.id)||''})
-   tokens.oninput=()=>drafts.set(run.id,tokens.value)
-   controls.append(action('Reconcile',()=>{
-    if(!Number.isInteger(tokens.valueAsNumber)||tokens.valueAsNumber<0)throw Error('Enter the observed token count.')
-    return send('reconcile','',tokens.valueAsNumber)
-   }))
-  }
-  node.append(controls)
-  return node
- }
- async function execution(view,selection){
-  const runs=list(),checks=list(), worker=typed('p','','officeWorker')
-  worker.setAttribute('role','status')
-  panel.append(worker)
-  if(manageMission){
-   const [tasks,catalog,profiles,files,registry,members]=await Promise.all([
-    request('/plan/tasks'),request('/runtime/tools'),request('/runtime/execution-profiles'),request('/files'),request('/tools/registry'),request('/agents'),
-   ])
-   const profilesById=new Map(members.map(agent=>[agent.id,agent]))
-   if(view!==turn)return
-   const queue=typed('details','','officeCard')
-   queue.open=!!selection?.task
-   queue.append(typed('summary','Queue work'))
-   const task=field(queue,'Assigned task',{type:'select',options:tasks.filter(item=>item.assignee&&item.status==='waiting').map(item=>[item.key,item.title])})
-   if(selection?.task)task.value=selection.task
-   const consent=field(queue,'Authorize the configured model service',{type:'checkbox'})
-   const publish=field(queue,'Allow shared findings',{type:'checkbox'})
-   const outside=typed('fieldset');outside.append(typed('legend','External agent'))
-   const change=field(outside,'Let it change files in its folder',{type:'checkbox',value:true})
-   const commands=field(outside,'Let it run commands on its computer. The worker must allow this too.',{type:'checkbox'})
-   const isolated=field(outside,'Only use a worker that runs it in a container. Choose this for work you do not trust.',{type:'checkbox'})
-   const tools=typed('fieldset');tools.append(typed('legend','Tools for this run'))
-   const allowed=catalog.map(item=>[item.id,field(tools,item.description,{type:'checkbox'})])
-   const connected=typed('fieldset');let granted=[]
-   const offer=()=>{
-    const agent=tasks.find(item=>item.key===task.value)?.assignee
-    outside.hidden=(profilesById.get(agent)?.runtime||'native')==='native'
-    tools.hidden=!outside.hidden
-    connected.replaceChildren(typed('legend','Granted tools for this run'))
-    granted=registry.tools.filter(tool=>tool.enabled&&tool.available&&tool.grants.some(grant=>grant.agent===agent&&grant.version===tool.version))
-     .map(tool=>[tool.id,field(connected,tool.id+' · '+tool.description,{type:'checkbox'})])
-    connected.hidden=!granted.length
-   }
-   task.onchange=offer;offer()
-   queue.append(tools,outside,connected,action('Start agent run',async()=>{
-    if(!task.value)throw Error('Choose a waiting assigned task.')
-    await request('/runtime/runs','POST',{
-     key:crypto.randomUUID(),task:task.value,allow_provider:consent.checked,publish_findings:publish.checked,
-     tools:outside.hidden?allowed.filter(([,input])=>input.checked).map(([id])=>id):[],
-     external:{access:change.checked?'write':'read',commands:commands.checked,isolated:isolated.checked},
-     connected_tools:granted.filter(([,input])=>input.checked).map(([id])=>id),
-    })
-    await refresh()
-   },true))
-   const crew=typed('details','','officeCard'),jobs=typed('fieldset'),staff=typed('fieldset')
-   crew.append(typed('summary','Start a team'))
-   jobs.append(typed('legend','Tasks'));staff.append(typed('legend','Agents'))
-   const jobBoxes=tasks.filter(item=>item.status==='waiting').slice(0,12).map(item=>[item.key,field(jobs,item.title,{type:'checkbox',value:true})])
-   const staffBoxes=members.filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.execute')).slice(0,12)
-    .map(agent=>[agent.id,field(staff,agent.name+' · '+runtimeName(agent.runtime),{type:'checkbox',value:true})])
-   crew.append(typed('p','CostraMesh gives each task to the best available agent. Once an agent has enough finished runs, their results count too. It keeps the task order and replaces a worker that is lost. The mission must be hybrid or automatic.','officeMuted'),jobs,staff)
-   const crewConsent=field(crew,'Allow the model services of these agents',{type:'checkbox'})
-   const crewCommands=field(crew,'Let external agents run commands. Each worker must allow this too.',{type:'checkbox'})
-   const crewIsolated=field(crew,'Only use workers that run external agents in a container',{type:'checkbox'})
-   const goal=field(crew,'What matters most',{type:'select',options:[['balanced','A balance'],['quality','Accepted results'],['fast','Speed'],['economy','Low cost']]})
-   const compare=typed('details'),about=field(compare,'Task to compare',{type:'select',options:tasks.filter(item=>item.status==='waiting').map(item=>[item.key,item.title])}),ranked=typed('ol')
-   compare.prepend(typed('summary','Who fits a task best'))
-   async function rank(){
-    if(!compare.open||!about.value)return
-    const found=await request('/runtime/tasks/'+encodeURIComponent(about.value)+'/candidates?goal='+goal.value)
-    ranked.replaceChildren(...found.map(item=>typed('li',item.name+' · '+(item.online?'':'not connected · ')+number(item.active_runs)+' of '+number(item.slots)+' places taken · '+item.reason)))
-    if(!found.length)ranked.append(typed('li','No agent may take this task.'))
-   }
-   compare.addEventListener('toggle',()=>rank().catch(reportOffice))
-   about.onchange=goal.onchange=()=>rank().catch(reportOffice)
-   compare.append(ranked);crew.append(compare)
-   crew.append(action('Start team',async()=>{
-    const chosen=boxes=>boxes.filter(([,box])=>box.checked).map(([id])=>id)
-    if(!chosen(jobBoxes).length||!chosen(staffBoxes).length)throw Error('Choose at least one task and one agent.')
-    await request('/runtime/team','POST',{key:crypto.randomUUID().slice(0,32),tasks:chosen(jobBoxes),agents:chosen(staffBoxes),goal:goal.value,
-     allow_provider:crewConsent.checked,external:{access:'write',commands:crewCommands.checked,isolated:crewIsolated.checked}})
-    await navigate('Execution')
-   },true))
-   const verify=typed('details','','officeCard')
-   verify.append(typed('summary','Verify a shared artifact'))
-   const checkTask=field(verify,'Task for check',{type:'select',options:tasks.map(item=>[item.key,item.title])})
-   const artifact=field(verify,'File version',{type:'select',options:files.filter(file=>!file.restricted).map(file=>[file.id+':'+file.version,file.name+' · v'+file.version])})
-   const profile=field(verify,'Check profile',{type:'select',options:profiles.filter(item=>item.configured).map(item=>[item.id,item.id])})
-   verify.append(action('Queue artifact check',async()=>{
-    if(!checkTask.value||!artifact.value||!profile.value)throw Error('Select a task, file version and check.')
-    const [file,version]=artifact.value.split(':')
-    await request('/runtime/checks','POST',{key:crypto.randomUUID(),task:checkTask.value,file,version:Number(version),profile:profile.value})
-    await refresh()
-   },true))
-   panel.append(queue,crew,verify)
-  }
-  panel.append(typed('h3','Agent runs'),runs,typed('h3','Artifact checks'),checks)
-  let previous=''
-  await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health'),
-   request('/runtime/delegations'),request('/runtime/reviews'),request('/agents'),request('/plan/tasks')]),([items,artifacts,health,delegations,reviews,agents,planned])=>{
-   const team={tasks:planned,delegations,reviews,agents,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
-   worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
-   if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
-   const revision=JSON.stringify([items.map(item=>[item.id,item.version,item.checkpoint.progress]),artifacts.map(item=>[item.id,item.state]),
-    delegations.map(item=>[item.id,item.state]),reviews.map(item=>[item.id,item.verdict,item.resolution,item.current]),team.reviewers.map(agent=>agent.id)])
-   if(previous===revision)return
-   previous=revision
-   if(typeof selection==='string')items.sort((a,b)=>Number(b.id===selection)-Number(a.id===selection))
-   write(runs,items,run=>renderRun(run,team),'No autonomous runs have been queued.')
-   write(checks,artifacts,check=>{
-    const node=card(check.task+' · '+check.profile,check.state)
-    if(check.result)node.append(typed('p',check.result.diagnostic))
-    return node
-   },'No artifact checks have been queued.')
-  })
- }
- async function activity(view){
-  const events=list();panel.append(events)
-  await source(view,()=>request('/plan/events?after='+Math.max(0,missionCursor-100)),items=>write(events,items.reverse(),eventCard,'No mission events yet.'))
- }
  const runtimeNames={native:'Native','claude-code':'Claude Code',codex:'Codex',acp:'ACP agent',mcp:'MCP client',a2a:'A2A agent',other:'Other',external:'External'}
  const runtimeName=value=>runtimeNames[value]||value
- const runtimeSeries=[['native','#257de0'],['claude-code','#f47230'],['codex','#00b894'],['other','#8496a9']].map(([key,color])=>({key,color,name:runtimeNames[key]}))
- const progressParts=[['completed','Completed','#0aac23'],['running','In progress','#257de0'],['waiting','Not started','#8496a9'],['blocked','Blocked','#f47230'],['failed','Failed','#dc3c3d']]
- const loadSeries=[{key:'running',name:'Running',color:'#257de0'},{key:'waiting',name:'Needs a person',color:'#f47230'},{key:'queued',name:'Queued',color:'#00b894'}]
  const kinds={completed:{name:'Finished',color:'#257de0'},running:{name:'Running',color:'#00b894'},stopped:{name:'Stopped early',color:'#dc3c3d'}}
  const moment=value=>new Date(value).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})
  const spans=steps=>steps.map(step=>({lane:step.name,name:step.task,kind:kinds[step.state]||(step.state==='reconciled'?kinds.completed:kinds.stopped),start:Date.parse(step.started),end:Date.parse(step.ended)})).toSorted((a,b)=>a.start-b.start)
@@ -1115,101 +624,6 @@
   if(wide)node.classList.add('wide')
   if(note)node.append(typed('p',note,'officeMuted'))
   node.append(draw||empty('Nothing recorded in this period.'));return node
- }
- async function analytics(view){
-  if(!manageMission){panel.append(empty('A coordinator can view mission analytics.'));return}
-  const grid=typed('div','','officeCharts')
-  const range=field(panel,'Period',{type:'select',options:[[1,'Last 24 hours'],[7,'Last 7 days'],[30,'Last 30 days']],value:7})
-  panel.append(grid);let previous=''
-  range.onchange=()=>refresh?.().catch(reportOffice)
-  await source(view,()=>request('/analytics?days='+range.value),data=>{
-   // Keep the charts that somebody is reading until the numbers change.
-   const revision=JSON.stringify(data)
-   if(revision===previous||(previous&&grid.contains(document.activeElement)))return
-   previous=revision
-   const open=[...grid.querySelectorAll('details')].map(item=>item.open)
-   const counted=data.progress.total-(data.progress.cancelled||0)
-   const parts=progressParts.map(([key,name,color])=>({name,color,value:data.progress[key]||0,ink:['running','failed'].includes(key)?'#fff':'#0c1826'}))
-   const periods=data.usage.map(item=>({...item,name:data.unit==='hour'?moment(item.period):new Date(item.period).toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'})}))
-   const present=runtimeSeries.filter(item=>periods.some(period=>period[item.key]))
-   const money=value=>'$'+value.toLocaleString(undefined,{maximumFractionDigits:value<1?4:2})
-   const busy=data.workload.filter(item=>item.running||item.queued||item.waiting)
-   const charts=officeCharts
-   grid.replaceChildren(
-    chart('Mission progress',counted?(data.progress.completed||0)+' of '+counted+' tasks completed':'',counted&&charts.split(parts),true),
-    chart('Workload','Unfinished runs of each agent now',busy.length&&charts.bars(busy,loadSeries)),
-    chart('Results','Accepted and failed runs',data.outcomes.length&&charts.bars(data.outcomes,[{key:'completed',name:'Accepted',color:'#0aac23'},{key:'failed',name:'Failed',color:'#dc3c3d'}])),
-    chart('Time on tasks','Agent time for each task, all attempts together',data.durations.length&&charts.bars(data.durations.map(item=>({...item,name:item.task})),[{key:'seconds',name:'Time',color:'#257de0'}],charts.span)),
-    chart('Tokens','Input and output tokens that the runtimes reported',present.length&&charts.columns(periods,present)),
-    chart('Cost','What the tools reported and what CostraMesh estimated from your prices. Not an invoice.'+(data.unpriced_steps?' '+number(data.unpriced_steps)+' steps have tokens but no cost.':''),periods.some(item=>item.cost||item.estimated)&&charts.columns(periods,[{key:'cost',name:'Reported',color:'#257de0'},{key:'estimated',name:'Estimated',color:'#0aac23'}],money)),
-    chart('Agent activity','When each agent worked. Shows the latest 200 steps.',data.timeline.length&&charts.timeline(spans(data.timeline),Object.values(kinds),moment),true),
-   )
-   grid.querySelectorAll('details').forEach((item,index)=>{item.open=!!open[index]})
-  })
- }
- async function usage(view){
-  if(!manageMission){panel.append(empty('A coordinator can view workspace spending.'));return}
-  const summary=await request('/usage')
-  if(view!==turn)return
-  const frame=card('Workspace tokens'), definition=typed('dl')
-  for(const [label,value] of [
-   ['Charged',summary.charged_tokens],['Reserved',summary.reserved_tokens],
-   ['Available',summary.remaining_tokens],['Indeterminate calls',summary.indeterminate_runs],
-  ])definition.append(typed('dt',label),typed('dd',number(value)))
-  frame.append(definition)
-  const limit=field(frame,'Workspace token ceiling',{type:'number',value:summary.token_limit})
-  frame.append(action('Save ceiling',async()=>{
-   if(!Number.isInteger(limit.valueAsNumber)||limit.valueAsNumber<0)throw Error('Enter a nonnegative token ceiling.')
-   await request('/usage/budget','PUT',{tokens:limit.valueAsNumber});await navigate('Usage')
-  },true))
-  panel.append(frame)
-  const spent=await request('/usage/spending')
-  if(view!==turn)return
-  const dollars=value=>value===null||value===undefined?'none':'$'+Number(value).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})
-  const list=(title,rows)=>{const box=card(title),lines=typed('dl');for(const [label,value] of rows)lines.append(typed('dt',label),typed('dd',value));box.append(lines);panel.append(box);return box}
-  const totals=spent.totals
-  const money=list('Cost of this mission',[
-   ['Reported by tools',dollars(totals.reported_usd)],['Estimated from your prices',dollars(totals.estimated_usd)],
-   ['Confirmed by providers',dollars(totals.confirmed_usd)],['Invoiced',dollars(totals.invoiced_usd)],
-   ['Attempts without a cost',number(totals.unpriced_attempts)],['Attempts without a usage report',number(totals.unreported_attempts)],
-  ])
-  money.append(typed('p','These are different sources for the same work, so do not add them. A tool may calculate its cost at list prices. Only an invoice shows what you pay.','officeMuted'))
-  for(const item of spent.agents)money.append(typed('p',[item.name||'Removed agent',runtimeName(item.runtime),number(item.input_tokens+item.output_tokens)+' tokens',
-   item.reported_usd!==null&&dollars(item.reported_usd)+' reported',item.estimated_usd!==null&&dollars(item.estimated_usd)+' estimated'].filter(Boolean).join(' · ')))
-  const bounds=card('Usage limits'),names=new Map(spent.agents.map(item=>[item.agent,item.name]))
-  bounds.append(typed('p','No new work starts after a limit is reached. Work in progress can pass it. Waiting runs are paused, and you resume them after raising the limit.','officeMuted'))
-  for(const item of spent.limits){
-   const line=typed('p',[item.scope==='mission'?'Whole mission':item.scope==='worker'?'Worker '+item.subject.slice(0,8):names.get(item.subject)||'Agent',
-    item.tokens!==null&&number(item.used_tokens)+' of '+number(item.tokens)+' tokens',
-    item.amount_usd!==null&&dollars(item.used_usd)+' of '+dollars(item.amount_usd),item.used_percent+'%'].filter(Boolean).join(' · '))
-   line.append(' ',action('Remove',async()=>{await request('/usage/limits','PUT',{scope:item.scope,subject:item.subject||null});await navigate('Usage')}))
-   bounds.append(line)
-  }
-  const subject=field(bounds,'Limit for',{type:'select',options:[['','Whole mission'],...[...names].filter(([id])=>id)]})
-  const most=field(bounds,'Most tokens',{type:'number'}),price=field(bounds,'Most US dollars',{type:'number'})
-  price.step='0.01'
-  const warn=field(bounds,'Warn at percent',{type:'number',value:80})
-  bounds.append(action('Save limit',async()=>{
-   if(!most.value&&!price.value)throw Error('Enter tokens, dollars or both.')
-   await request('/usage/limits','PUT',{scope:subject.value?'agent':'mission',subject:subject.value||null,
-    tokens:most.value?most.valueAsNumber:null,amount_usd:price.value||null,warn_percent:warn.valueAsNumber})
-   await navigate('Usage')
-  },true))
-  panel.append(bounds)
-  const bills=card('Provider figures')
-  bills.append(typed('p','Enter what the provider\'s console or invoice shows, and compare it with the records of the same days.','officeMuted'))
-  for(const item of spent.statements)bills.append(typed('p',[item.provider,item.starts+' to '+item.ends,(item.basis==='invoiced'?'invoiced ':'confirmed ')+dollars(item.amount_usd),
-   'tools reported '+dollars(item.recorded_reported_usd),'estimated '+dollars(item.recorded_estimated_usd)].join(' · ')))
-  const provider=field(bills,'Provider'),basis=field(bills,'Source',{type:'select',options:[['confirmed','Provider console'],['invoiced','Invoice']]})
-  const from=field(bills,'First day',{type:'date'}),until=field(bills,'Last day',{type:'date'}),amount=field(bills,'US dollars',{type:'number'})
-  amount.step='0.01'
-  let key=crypto.randomUUID()
-  bills.append(action('Add figure',async()=>{
-   if(!provider.value||!from.value||!until.value||!amount.value)throw Error('Fill in the provider, both days and the amount.')
-   await request('/usage/statements','POST',{key,basis:basis.value,provider:provider.value,starts:from.value,ends:until.value,amount_usd:amount.value})
-   key=crypto.randomUUID();await navigate('Usage')
-  }))
-  panel.append(bills)
  }
  async function settings(){
   const frame=card('Sandbox access')
@@ -1223,23 +637,43 @@
   }))
   frame.append(buttons);panel.append(frame)
  }
- const ui={typed,row,list,empty,card,action,field,write,request,source,navigate,time,download,panel,state,number,
+ function waiting(count){
+  const control=controls.get('Approvals');control.dataset.count=count||'';control.setAttribute('aria-description',count?count+' wait for a decision':'')
+ }
+ const ui={typed,row,list,empty,card,action,field,facts,badge,table,tabs,swap,numbers,write,request,source,navigate,time,download,panel,state,number,drafts,expanded,
+  permissionNames,runtimeName,chart,moment,spans,kinds,legacy:openLegacy,conversation:agentMessages,waiting,refresh:()=>refresh?.(),
   current:view=>view===turn,report:reportOffice,may:{get manage(){return manageMission}}}
- const views={'Shared Memory':officeMemory(ui),'Audit Trail':officeTrail(ui),Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
-  Execution:execution,Activity:activity,Analytics:analytics,Usage:usage,Settings:settings}
+ const auditTrail=officeTrail(ui)
+ ui.tasks=officeTasks(ui);ui.missions=officeMissions(ui)
+ const control=officeControl(ui),admin=officeAdmin(ui)
+ const views=ui.pages={Overview:control.overview,Missions:ui.missions.page,Tasks:ui.tasks.page,Agents:agents,Conversations:conversations,'Shared Memory':officeMemory(ui),Knowledge:knowledge,'Files and Artifacts':artifacts,
+  'Execution Monitor':control.monitor,'Activity Timeline':control.activity,Approvals:control.approvals,'Audit Trail':auditTrail,'Workers and Infrastructure':control.infrastructure,
+  'Usage and Costs':admin.usage,'Agent Capabilities':admin.capabilities,Permissions:admin.permissions,Integrations:admin.integrations,Settings:settings}
+ const controls=new Map()
  async function navigate(next,selection){
   const view=++turn
-  tab=next;$('officePageTitle').textContent=next;error.textContent='';refresh=null
-  panel.replaceChildren()
-  for(const control of rail.children)control.setAttribute('aria-current',control.textContent===next?'page':'false')
+  tab=next;$('officePageTitle').textContent=next;error.textContent='';refresh=null;menu(false)
+  panel.replaceChildren();$('officeContent').scrollTop=0
+  for(const [name,item] of controls)item.setAttribute('aria-current',name===next?'page':'false')
   await views[next](view,selection)
+ }
+ // On a phone the sections open from a button, so the page has the whole screen.
+ function menu(open){
+  $('officeShell').classList.toggle('menuOpen',open);$('officeMenu').setAttribute('aria-expanded',open?'true':'false')
  }
  function reportOffice(err){if(modal.open)error.textContent=err.message}
  function schedule(){
   clearTimeout(debounce)
   debounce=setTimeout(()=>{if(modal.open&&authorization&&refresh)refresh().catch(reportOffice)},150)
  }
- for(const name of pages)rail.append(action(name,()=>navigate(name)))
+ for(const [title,names] of Object.entries(groups)){
+  const group=typed('div','','officeGroup'),label=typed('h3',title);label.id='office'+title;group.setAttribute('role','group');group.setAttribute('aria-labelledby',label.id)
+  group.append(label,...names.map(name=>{const item=action(name,()=>navigate(name));controls.set(name,item);return item}));rail.append(group)
+ }
+ $('officeMenu').onclick=()=>{
+  const open=$('officeMenu').getAttribute('aria-expanded')!=='true';menu(open)
+  if(open)controls.get(tab).focus()
+ }
  $('openOffice').onclick=()=>{
   $('officeConnection').textContent=authorization?'Connected':'Reconnecting…'
   modal.showModal();navigate('Overview').catch(reportOffice)
@@ -1250,5 +684,5 @@
  window.addEventListener('mesh-room-ended',()=>{drafts.clear();issued.clear();expanded.clear();modal.close()})
  window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
- setInterval(()=>{if(modal.open&&authorization&&refresh&&['Agents','Analytics','Conversations','Tools','Projects','Execution'].includes(tab))refresh().catch(reportOffice)},4000)
+ setInterval(()=>{if(modal.open&&authorization&&refresh&&live.includes(tab))refresh().catch(reportOffice)},4000)
 })()

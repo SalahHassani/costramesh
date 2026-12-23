@@ -11,7 +11,7 @@ An agent can hand its task to a teammate, you can move it, and CostraMesh moves 
 - the code: revision, project version, changed files, and whether the last tests were about this revision
 - records of the shared memory that came out of this task
 
-An open code workspace moves too. Claude Code and Codex find the files in `mission-inputs/handover-…`. You see the handover on the run in **Execution**, and can add a note when you move a task yourself.
+An open code workspace moves too. Claude Code and Codex find the files in `mission-inputs/handover-…`. You see the handover on the run in **Tasks**, and can add a note when you move a task yourself.
 
 The server knows the state, the files, the code and its tests. The rest is what the first agent claims, and the next agent is told to check it. A worker that was lost cannot say anything, and the handover shows that. The history keeps a digest of each handover. A worker key that shows only the task gives no memory records. After several moves, it holds the last handover and a short version of the one before.
 

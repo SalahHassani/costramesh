@@ -1,6 +1,6 @@
 # Usage, cost and limits
 
-CostraMesh writes one record for each attempt of an agent, before the attempt starts. Failed, stopped and cancelled attempts count too. The office shows everything under **Usage**.
+CostraMesh writes one record for each attempt of an agent, before the attempt starts. Failed, stopped and cancelled attempts count too. The office shows everything under **Usage and Costs**.
 
 ## Where an amount comes from
 

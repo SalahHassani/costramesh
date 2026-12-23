@@ -6,6 +6,8 @@ import zipfile
 
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
+
 
 def archive():
     output = io.BytesIO()
@@ -41,9 +43,8 @@ def main():
         )
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        nav = office.get_by_role("navigation", name="Office sections")
 
-        nav.get_by_role("button", name="Conversations", exact=True).click()
+        go(page, "Conversations")
         office.get_by_text("Write to agents").click()
         office.get_by_label("Send to").select_option("selected")
         office.get_by_label("Coder").check()
@@ -52,10 +53,12 @@ def main():
         office.get_by_role("button", name="Send to agents").click()
         expect(office.get_by_text("To Coder (pending)")).to_be_visible()
 
-        nav.get_by_role("button", name="Agents", exact=True).click()
+        go(page, "Agents")
         office.get_by_role("button", name="Open Coder").click()
         office.get_by_text("What it can do").click()
-        expect(office.get_by_text("No finished runs in the last 90 days.")).to_be_visible()
+        expect(
+            office.get_by_text("No finished runs in the last 90 days.")
+        ).to_be_visible()
         skill = office.locator("details article", has_text="Work on tasks")
         expect(skill).to_contain_text("Not verified")
         skill.get_by_text("Record a check").click()
@@ -75,19 +78,20 @@ def main():
         fact.get_by_role("button", name="It is wrong").click()
         expect(fact).to_contain_text("Rejected")
 
-        nav.get_by_role("button", name="Tools", exact=True).click()
+        go(page, "Integrations")
         reader = office.locator("article", has_text="Read part of a shared text file.")
         reader.get_by_text("Change access").click()
         reader.get_by_role("button", name="Allow agent").click()
         expect(reader.get_by_role("button", name="Remove Coder")).to_be_visible()
-        nav.get_by_role("button", name="Execution", exact=True).click()
+        go(page, "Tasks")
         office.get_by_text("Queue work").click()
         expect(office.get_by_label("file.read")).to_be_visible()
-        nav.get_by_role("button", name="Tools", exact=True).click()
+        go(page, "Integrations")
         reader.get_by_role("button", name="Remove Coder").click()
         expect(reader.get_by_role("button", name="Remove Coder")).to_have_count(0)
 
-        nav.get_by_role("button", name="Projects", exact=True).click()
+        go(page, "Files and Artifacts")
+        office.get_by_role("tab", name="Code").click()
         office.get_by_text("Add a project").click()
         office.get_by_label("Project name").fill("calculator")
         office.get_by_label("Zip archive").set_input_files(

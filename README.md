@@ -32,7 +32,7 @@ The idea behind it is to spend model calls only where judgment is needed, and to
 | **Review code changes** | Upload a zip project and give an agent its own copy. Review its changes and test results before they become a new version. Tests need a container image that you configure. |
 | **Resume after a restart** | Missions, tasks and runs are stored in PostgreSQL. Work continues when the browser closes, and separate workers can carry on while the web server is down. |
 
-The **Virtual office** brings this together in one screen with the mission, agents, conversations, knowledge, files, tools, projects, runs, activity and usage.
+The **Virtual office** brings this together. Its first page shows what is going on, what needs you and what was finished. The [office guide](docs/office.md) explains each page.
 
 ## How it works
 
@@ -56,7 +56,7 @@ It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface
 
 ## Project status
 
-CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M44 are in this repository, and M32 to M44 are first versions.
+CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M70 are in this repository, and M32 to M70 are first versions. The [report of M61 to M70](docs/m61-m70-report.md) says what was tested and what was not.
 
 | Area | State |
 |---|---|
@@ -153,8 +153,8 @@ The agent's page now shows **Connected worker**. Leave the terminal open, becaus
 
 **Give it a first task**
 
-1. Open **Virtual office → Mission → Objective and task editor**. Write an objective, choose **Hybrid** under **Planning mode**, save it and add one small task.
-2. Open **Execution → Start a team**. Tick the task and the agent, tick **Allow the model services of these agents**, and press **Start team**.
+1. Open **Virtual office → Missions → Objective and task editor**. Write an objective, choose **Hybrid** under **Planning mode**, save it and add one small task.
+2. Open **Tasks → Start a team**. Tick the task and the agent, tick **Allow the model services of these agents**, and press **Start team**.
 3. When the result arrives, check it and press **Accept result**.
 
 Waiting for work costs nothing. Your plan is used only while a task runs. The [external agent guide](docs/external-agents.md) explains commands, limits, mixed teams and security.
@@ -231,7 +231,7 @@ If a key was ever shown to someone else, revoke it and create a new one.
 | `No module named httpx`, or `python` is not found | Run `source .venv/bin/activate` first |
 | There is no **Add an agent** | Use a **Protected** sandbox that you own. An open room has no agents |
 | The worker says its key is not valid | Create a new worker key. Check that you did not paste a member key |
-| The agent is connected but does nothing | It waits for a task. Start one in **Execution** |
+| The agent is connected but does nothing | It waits for a task. Start one in **Tasks** |
 | The chat agent cannot join | Check that `MESH_NAME` matches the participant name and that the key has not expired. Member keys last 24 hours unless you choose longer |
 | `claude` or `codex` is not found | Install its command line tool and open a new terminal |
 
@@ -248,7 +248,7 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 | Area | Guides |
 |---|---|
 | Sandboxes and access | [Workspace](docs/workspace.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
-| Missions and collaboration | [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
+| Missions and collaboration | [Virtual office](docs/office.md) · [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
 | Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [External agents](docs/external-agents.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |
 | Security and operations | [Security boundaries and reporting](docs/security.md) · [Threat model and review](docs/threat-model.md) · [Attack surface](docs/attack-surface.md) · [Trusted and isolated execution](docs/isolation.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) · [Failures and recovery](docs/failures.md) · [Performance and load](docs/performance.md) · [Events](docs/events.md) · [Validate your agents](docs/validation.md) · [Data lifecycle](docs/retention.md) · [Usage, cost and limits](docs/usage.md) · [What an agent can do](docs/capabilities.md) · [The agent contract](docs/agent-contract.md) · [Audit trail](docs/audit-trail.md) · [Shared memory](docs/shared-memory.md) · [Agent memory](docs/memory.md) · [How agents are chosen](docs/scheduling.md) · [Agents working together](docs/collaboration.md) · [Mission templates](docs/templates.md) · [Agents with their own protocol](docs/remote-agents.md) · [Deployment](docs/deployment.md) · [Runbooks](docs/runbooks.md) |
 | Architecture | [Project status](docs/project-summary.md) · [External agent milestones](docs/external-agents-status.md) · [Foundation milestones](docs/foundation-status.md) · [Report of M61 to M70](docs/m61-m70-report.md) · [Runs left to do](docs/real-runs.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) · [M25–M31 architecture and acceptance coverage](docs/verification.md) |

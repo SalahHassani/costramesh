@@ -6,6 +6,8 @@ from uuid import uuid4
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
+
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
 SETUP = """async () => {
   const send = async (path, data, method = 'POST') => (await api(path, {
@@ -104,7 +106,7 @@ def main():
 
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        office.get_by_role("button", name="Execution", exact=True).click()
+        go(page, "Tasks")
         office.get_by_text("Taken over from Ada").click()
         expect(office.get_by_text("did not say: what remains")).to_be_visible()
         expect(office.get_by_text("Found · A result in the format csv")).to_be_visible()

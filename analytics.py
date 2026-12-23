@@ -110,6 +110,70 @@ def report(db, room, days):
         and reported is null and estimated is null""",
         period,
     ).fetchone()[0]
+    # Accepted results are progress. Finished tasks alone are only a claim.
+    result["accepted"] = records(
+        db.execute(
+            """select p.period at time zone 'utc' as period,
+              count(e.cursor) filter(where e.kind<>'mission.completed') as results,
+              count(e.cursor) filter(where e.kind='mission.completed') as missions
+            from (select generate_series(date_trunc(%(unit)s,
+                (clock_timestamp()-%(days)s*interval '1 day') at time zone 'utc'),
+              date_trunc(%(unit)s,clock_timestamp() at time zone 'utc'),
+              ('1 '||%(unit)s)::interval) as period) p
+            left join work_events e on e.room=%(room)s
+              and date_trunc(%(unit)s,e.created at time zone 'utc')=p.period
+              and (e.kind in ('mission.completed','task.accepted')
+                or (e.kind='agent.run.decision' and e.payload->>'action'='accept'))
+            group by p.period order by p.period""",
+            {**period, "unit": unit},
+        )
+    )
+    result["attempts"] = records(
+        db.execute(
+            f"""select agent,name,count(*) filter(where state='completed') as completed,
+              count(*) filter(where state in ('failed','interrupted','indeterminate')) as lost
+            from ({STEPS}) steps group by agent,name order by name,agent""",
+            period,
+        )
+    )
+    # Kinds of cost stay in their own columns, also when they belong to one mission.
+    spent = """sum(u.amount_usd) filter(where u.basis='reported')::float8 as reported,
+      sum(u.amount_usd) filter(where u.basis='estimated')::float8 as estimated,
+      count(*) filter(where u.amount_usd is null) as unknown"""
+    recent = """u.room=%(room)s and u.state<>'released'
+      and u.created>clock_timestamp()-%(days)s*interval '1 day'"""
+    result["cost_by_agent"] = records(
+        db.execute(
+            f"""select u.agent,coalesce(a.name,'Removed agent') as name,{spent}
+            from usage_records u left join agents a on a.room=u.room and a.id=u.agent
+            where {recent} group by u.agent,a.name order by name""",
+            period,
+        )
+    )
+    result["cost_by_mission"] = records(
+        db.execute(
+            f"""select v.revision,v.content->>'objective' as objective,{spent}
+            from usage_records u join lateral (select revision,content
+              from primary_mission_versions m where m.room=u.room and m.created<=u.created
+              order by revision desc limit 1) v on true
+            where {recent} group by v.revision,v.content order by v.revision desc limit 12""",
+            period,
+        )
+    )
+    result["memory"] = records(
+        db.execute(
+            """select m.author,coalesce(a.name,m.author) as name,
+              count(*) filter(where m.state='verified') as verified,
+              count(*) filter(where m.state in ('proposed','unverified')) as open,
+              count(*) filter(where m.state in ('rejected','superseded','expired')) as replaced
+            from shared_memory_now m
+            left join agents a on a.room=m.room and m.author='agent:'||a.id
+            where m.room=%(room)s and m.state<>'erased'
+              and m.created>clock_timestamp()-%(days)s*interval '1 day'
+            group by m.author,a.name order by name limit 30""",
+            period,
+        )
+    )
     result["timeline"] = records(
         db.execute(
             f"""select run,step,state,task,agent,name,started,ended from ({STEPS}) steps

@@ -1,5 +1,7 @@
 """Bring a new, empty test database back to an earlier schema revision."""
 
+from psycopg.errors import DeadlockDetected
+
 # What each revision added. Tables with references to others come first.
 ADDED = {
     37: """drop trigger reopen_task on work_tasks; drop function reopen_task;
@@ -81,11 +83,19 @@ def upgrade(store, revision):
                 )
 
 
-def back_to(db, revision):
-    for number, statements in ADDED.items():
-        if number > revision:
-            db.execute(statements)
-    db.execute("update mesh_schema set revision=%s", (revision,))
+def back_to(db, revision, tries=5):
+    """The server of the test still runs here, and its own queries can meet these locks.
+    A real change of the schema happens while no server runs."""
+    try:
+        with db.transaction():
+            for number, statements in ADDED.items():
+                if number > revision:
+                    db.execute(statements)
+            db.execute("update mesh_schema set revision=%s", (revision,))
+    except DeadlockDetected:
+        if tries == 1:
+            raise
+        back_to(db, revision, tries - 1)
 
 
 def make_old(db):

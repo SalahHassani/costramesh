@@ -4,7 +4,7 @@
 
 ## Use a template
 
-Open **Mission**, then **Mission templates**. Choose one, fill in its blanks, and say who has each role. **Show the mission** lists every task with its full text. **Create these tasks** makes the whole mission, or nothing when one part does not fit. No agent starts. You start them in **Execution**, one by one or as a team.
+Open **Missions**, then **Mission templates**. Choose one, fill in its blanks, and say who has each role. **Show the mission** lists every task with its full text. **Create these tasks** makes the whole mission, or nothing when one part does not fit. No agent starts. You start them in **Tasks**, one by one or as a team.
 
 | Built in | What it makes |
 | --- | --- |

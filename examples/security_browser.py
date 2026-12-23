@@ -13,23 +13,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "tests"))
 from gateway_worker import archive, connect
 from office_team import start
 
+from examples.control_browser import PAGES
+
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
 ATTACK = "<img src=x onerror=owned=1><svg onload=owned=1>"
-PAGES = [
-    "Overview",
-    "Mission",
-    "Agents",
-    "Conversations",
-    "Knowledge",
-    "Files",
-    "Tools",
-    "Projects",
-    "Execution",
-    "Activity",
-    "Analytics",
-    "Usage",
-    "Settings",
-]
 FOUND = "document.querySelectorAll('img[src=x], svg[onload]').length"
 
 
@@ -124,9 +111,11 @@ def main():
             check(name + " opened")
         for name, button in (
             ("Agents", "Open Agent "),
-            ("Execution", "Inspect"),
+            ("Tasks", ATTACK),
+            ("Missions", "Open mission"),
+            ("Approvals", ATTACK),
             ("Knowledge", "Open"),
-            ("Projects", "Open"),
+            ("Files and Artifacts", "Open"),
         ):
             nav.get_by_role("button", name=name, exact=True).click()
             page.wait_for_timeout(700)

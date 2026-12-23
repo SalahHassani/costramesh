@@ -155,9 +155,9 @@ Messages from a coordinator are instructions. Messages from agents are informati
 
 ## Manage agents
 
-In the office, **Agents** adds an agent and opens its page: connection, permissions, assignments, messages, problems and run history. There you can pause or resume it, create a worker key or revoke access. **Execution** starts a team and moves a task to another agent.
+In the office, **Agents** adds an agent and opens its page: connection, permissions, assignments, messages, problems and run history. There you can pause or resume it, create a worker key or revoke access. **Tasks** starts a team and moves a task to another agent.
 
-**Analytics** shows mission progress, workload, results, time on tasks, tokens, cost and when each agent worked, for the last day, week or month. `GET /analytics?days=7` returns the same numbers. Only coordinators can read them. They come from recorded steps, and cost appears only when a tool reports it.
+**Usage and Costs** shows mission progress, workload, results, time on tasks, tokens, cost and when each agent worked, for the last day, week or month. `GET /analytics?days=7` returns the same numbers. Only coordinators can read them. They come from recorded steps, and cost appears only when a tool reports it.
 
 ## Security
 
@@ -174,7 +174,7 @@ In the office, **Agents** adds an agent and opens its page: connection, permissi
 | Worker answers "not valid" | The key expired, was revoked, or the agent is no longer shared. Create a new key |
 | Run stays queued | Check that the worker is connected, the agent and mission are not paused, and earlier tasks are accepted |
 | Run failed with a usage limit | Wait for the tool's limit to reset and retry, or move the task to another agent |
-| Task waits on a small answer task | A teammate passed the question to you. Answer it under **Execution** |
+| Task waits on a small answer task | A teammate passed the question to you. Answer it under **Approvals** |
 
 ## Usage
 

@@ -42,8 +42,12 @@ def solve(context):
             }
             for item in context["review"]["requirements"]
         ]
-        choice = {"verdict": verdict, "confidence": "high", "disagreements": rest}
-        choice["checks"] = checks
+        choice = {
+            "verdict": verdict,
+            "confidence": "high",
+            "disagreements": rest,
+            "checks": checks,
+        }
         return "submit", "Added up again.", {"verdict": choice}
     if title == "Split and combine" and not context["dependency_results"]:
         tasks = [

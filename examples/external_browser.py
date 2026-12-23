@@ -9,6 +9,8 @@ from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
+
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
 CLI = Path(__file__).parents[1] / "tests" / "scripted_cli.py"
 SETUP = """async () => {
@@ -51,8 +53,7 @@ def main():
         page.evaluate(SETUP)
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        nav = office.get_by_role("navigation", name="Office sections")
-        nav.get_by_role("button", name="Agents", exact=True).click()
+        go(page, "Agents")
         office.get_by_text("Add an agent").click()
         office.get_by_label("Name", exact=True).fill("Local Claude")
         expect(office.get_by_label("Service", exact=True)).to_be_hidden()
@@ -74,7 +75,7 @@ def main():
         with page.expect_response(re.compile("/credentials$")):
             office.get_by_role("button", name="Create worker key").click()
         expect(office.get_by_text("sees only its task")).to_be_visible()
-        nav.get_by_role("button", name="Execution", exact=True).click()
+        go(page, "Tasks")
         office.get_by_text("Queue work").click()
         expect(office.get_by_label("Let it change files")).to_be_checked()
         office.get_by_label("Authorize the configured").check()
@@ -93,7 +94,7 @@ def main():
         assert download.value.suggested_filename == "notes.md"
         run.get_by_role("button", name="Accept result").click()
         expect(office.locator("article", has_text="Completed")).to_be_visible()
-        nav.get_by_role("button", name="Agents", exact=True).click()
+        go(page, "Agents")
         expect(office.get_by_text("claude-code · 9.9.9")).to_have_count(1)
         office.get_by_role("button", name="Open Local Claude").click()
         expect(
@@ -103,7 +104,7 @@ def main():
         office.get_by_role("button", name="Pause agent").click()
         office.get_by_role("button", name="Resume agent").click()
         expect(office.get_by_role("button", name="Pause agent")).to_be_visible()
-        nav.get_by_role("button", name="Analytics", exact=True).click()
+        go(page, "Usage and Costs")
         for title in (
             "Mission progress",
             "Workload",
@@ -120,7 +121,7 @@ def main():
         office.locator(".chartLane i").first.hover()
         expect(office.locator(".chartTip")).to_contain_text("notes")
         look(page, "analytics")
-        nav.get_by_role("button", name="Usage", exact=True).click()
+        office.get_by_role("tab", name="Costs and limits").click()
         expect(office.get_by_text("Reported by tools")).to_be_visible()
         expect(office.get_by_text("$0.01 reported")).to_be_visible()
         office.get_by_label("Most US dollars").fill("0.0125")
@@ -133,7 +134,7 @@ def main():
         office.get_by_role("button", name="Add figure").click()
         expect(office.get_by_text("confirmed $0.02")).to_be_visible()
         look(page, "usage")
-        nav.get_by_role("button", name="Agents", exact=True).click()
+        go(page, "Agents")
         for left in (1, 0):
             office.get_by_role("button", name="Revoke access").first.click()
             expect(office.get_by_role("button", name="Revoke access")).to_have_count(

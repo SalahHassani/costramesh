@@ -43,7 +43,7 @@ Python source parsing and JSON validation are built in. JavaScript syntax and Ty
 
 ## Virtual office
 
-Open **Virtual office** in a protected sandbox. The overview identifies blocked work and pending human decisions. Mission links to the objective and task editor, generated plans and the proposal inbox. Execution queues assigned agents or artifact checks, shows checkpoints, and supports pausing, resuming, cancelling, answering, approving tools, reviewing results and reconciling provider usage. The browser receives mission activity through the existing WebSocket and reads snapshots after reconnect. The server worker continues when the office is closed.
+Open **Virtual office** in a protected sandbox. The [office guide](office.md) explains its pages. The browser receives mission activity through the existing WebSocket and reads snapshots after reconnect. The server worker continues when the office is closed.
 
 The browser defaults to protected, persistent creation. Existing wire clients retain their original sandbox creation defaults. The office uses the same grants and role checks as the underlying endpoints, and opens the existing tools for edits that already have dedicated screens.
 
@@ -51,7 +51,7 @@ The browser defaults to protected, persistent creation. Existing wire clients re
 
 Agent permissions `agent.message`, `task.delegate` and `task.review` are off by default and can be set in Team tools. The office can approve or reject a proposed split of work, ask for a review, overrule a disputed review, stop a mission and accept it.
 
-In **Conversations**, a coordinator can write to selected agents, a task, a role or the whole mission, and everyone can see which agents received each message. **Tools** lists every registered tool, who may use it, requests waiting for approval and the receipts of past calls. Select the granted tools for each run under **Execution**. **Projects** uploads a zip project, gives an agent its own workspace, shows its changes and test results, and records the review. Tests need a runtime image that the operator configures.
+In **Conversations**, a coordinator can write to selected agents, a task, a role or the whole mission, and everyone can see which agents received each message. **Integrations** lists every registered tool, who may use it and the receipts of past calls. Requests that wait are under **Approvals**. Select the granted tools for each run under **Tasks**. The **Code** tab of **Files and Artifacts** uploads a zip project, gives an agent its own workspace, shows its changes and test results, and records the review. Tests need a runtime image that the operator configures.
 
 | Need | API |
 |---|---|

@@ -116,7 +116,17 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/missions/{mid}` | session | `mission.manage` |
 | GET | `/office.css` | **nothing** |  |
 | GET | `/office.js` | **nothing** |  |
+| GET | `/office/agents/{agent}` | session | `read` |
+| GET | `/office/approvals` | session | `read` |
+| GET | `/office/missions` | session | `read` |
+| GET | `/office/missions/{revision}` | session | `read` |
+| GET | `/office/monitor` | session | `mission.observe` |
+| GET | `/office/overview` | session | `read` |
+| GET | `/office_admin.js` | **nothing** |  |
+| GET | `/office_control.js` | **nothing** |  |
 | GET | `/office_memory.js` | **nothing** |  |
+| GET | `/office_missions.js` | **nothing** |  |
+| GET | `/office_tasks.js` | **nothing** |  |
 | GET | `/office_trail.js` | **nothing** |  |
 | GET | `/openapi.json` | **nothing** |  |
 | POST | `/operations/accept` | session | `mission.manage` |

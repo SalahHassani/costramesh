@@ -41,6 +41,7 @@ import capabilities
 import circles
 import coding
 import collaboration
+import control_room
 import conversations
 import coordination
 import evaluation
@@ -510,6 +511,7 @@ app.include_router(agent_memory.routes(access))
 app.include_router(shared_memory.routes(access))
 app.include_router(audit_chain.routes(access))
 app.include_router(footprint.routes(access))
+app.include_router(control_room.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
@@ -550,6 +552,26 @@ def office_script():
 @app.get("/office_trail.js")
 def office_trail_script():
     return FileResponse("office_trail.js", media_type="text/javascript")
+
+
+@app.get("/office_control.js")
+def office_control_script():
+    return FileResponse("office_control.js", media_type="text/javascript")
+
+
+@app.get("/office_missions.js")
+def office_missions_script():
+    return FileResponse("office_missions.js", media_type="text/javascript")
+
+
+@app.get("/office_tasks.js")
+def office_tasks_script():
+    return FileResponse("office_tasks.js", media_type="text/javascript")
+
+
+@app.get("/office_admin.js")
+def office_admin_script():
+    return FileResponse("office_admin.js", media_type="text/javascript")
 
 
 @app.get("/office_memory.js")

@@ -8,6 +8,8 @@ from uuid import uuid4
 import httpx
 from playwright.sync_api import expect, sync_playwright
 
+from examples.office_browser import go
+
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
 SETUP = """async () => {
   const send = async (path, data, method = 'POST') => (await api(path, {
@@ -80,7 +82,7 @@ def main():
 
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        office.get_by_role("button", name="Audit Trail", exact=True).click()
+        go(page, "Audit Trail")
         expect(office.get_by_text("records fit together")).to_be_visible()
         lines = office.get_by_role("list", name="Timeline of tasks")
         expect(lines.locator(".trailBar.state-interrupted")).to_have_count(1)

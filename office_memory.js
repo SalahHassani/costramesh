@@ -21,8 +21,8 @@ const officeMemory=ui=>{
    const link=typed('a',item.id);link.href=item.id;link.target='_blank';link.rel='noopener noreferrer';return link
   }
   if(item.kind==='memory')return action('Open the record',()=>show(item.id))
-  if(item.kind==='run')return action('Open the run',()=>navigate('Execution',item.id))
-  if(item.kind==='task')return action('Task '+item.id,()=>navigate('Mission'))
+  if(item.kind==='run')return action('Open the run',()=>navigate('Tasks',{run:item.id}))
+  if(item.kind==='task')return action('Task '+item.id,()=>navigate('Tasks',{task:item.id}))
   if(item.kind==='file')return typed('span','File '+item.id+(item.version?', version '+item.version:'')+(item.sha256?' · '+item.sha256.slice(0,12):''))
   return typed('span',item.kind+' '+item.id)
  }
@@ -136,7 +136,7 @@ const officeMemory=ui=>{
    if(item.state==='superseded')parts.push(action('Replaced by '+item.by_memory,()=>show(item.by_memory)))
    parts.push(typed('p',item.content||'The content was erased.','officeText'))
    const target=item.target&&action(relations[item.relation]+' '+item.target,()=>show(item.target))
-   const run=item.run&&action('Open the run',()=>navigate('Execution',item.run))
+   const run=item.run&&action('Open the run',()=>navigate('Tasks',{run:item.run}))
    parts.push(facts([['Record',item.id],['Kind',kinds[item.category]],['Added by',item.author_name+(item.author_kind==='agent'?' (agent)':'')],['Added',time(item.created)],
     ['Basis',certainty[item.basis]+', '+item.confidence+' confidence'],['Task',item.task],['Mission revision',item.mission&&String(item.mission)],['Run',run],['Relation',target],
     ['Ends',item.expires&&time(item.expires)],['Visible to',item.visibility==='people'?'People only':'People and agents'],['Given to',item.used_by_runs?item.used_by_runs+' runs':'No run yet'],['Integrity',item.hash.slice(0,16)+'…']]))

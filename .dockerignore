@@ -9,6 +9,7 @@
 !shared_memory.py
 !audit_chain.py
 !footprint.py
+!control_room.py
 !redaction.py
 !agent_contract.py
 !capabilities.py
@@ -72,6 +73,10 @@
 !office.js
 !office_memory.js
 !office_trail.js
+!office_control.js
+!office_missions.js
+!office_tasks.js
+!office_admin.js
 !charts.js
 !grants.py
 !signing.py

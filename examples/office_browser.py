@@ -5,6 +5,16 @@ import os
 from playwright.sync_api import expect, sync_playwright
 
 
+def go(page, name):
+    """Open a page of the office. On a phone the pages are behind the menu button."""
+    menu = page.locator("#officeMenu")
+    if menu.is_visible():
+        menu.click()
+    nav = page.get_by_role("navigation", name="Office sections")
+    nav.get_by_role("button", name=name, exact=True).click()
+    expect(page.locator("#officePageTitle")).to_have_text(name)
+
+
 def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
@@ -42,26 +52,30 @@ def main():
         )
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
-        nav = office.get_by_role("navigation", name="Office sections")
         expect(
             office.get_by_role("heading", name="Review a Python sample")
         ).to_be_visible()
-        expect(nav.get_by_role("button")).to_have_count(15)
-        nav.get_by_role("button", name="Mission", exact=True).click()
-        expect(office.get_by_text("Depends on prepare", exact=True)).to_be_visible()
+        expect(page.locator("#officeRail button")).to_have_count(18)
+        go(page, "Tasks")
+        office.locator("button", has_text="Review sample").click()
+        detail = office.get_by_role("region", name="Selected task")
+        expect(office.get_by_role("button", name="Needs Prepare input")).to_be_visible()
         office.get_by_role("button", name="Run assigned agent").click()
-        expect(office.get_by_text("active worker processes", exact=False)).to_be_visible()
+        expect(
+            office.get_by_text("active worker processes", exact=False)
+        ).to_be_visible()
         office.get_by_role("button", name="Start agent run").click()
-        expect(office.get_by_text("Queued", exact=True)).to_be_visible()
+        expect(detail.get_by_text("Queued", exact=True)).to_be_visible()
         page.once("dialog", lambda dialog: dialog.accept())
         office.get_by_role("button", name="Cancel run").click()
-        expect(office.get_by_text("Cancelled", exact=True)).to_be_visible()
+        expect(detail.get_by_text("Cancelled", exact=True)).to_be_visible()
 
-        nav.get_by_role("button", name="Activity", exact=True).click()
+        go(page, "Activity Timeline")
         expect(
-            office.get_by_role("heading", name="agent run cancelled")
+            office.locator("#officeContent").get_by_text("Run cancelled", exact=True)
         ).to_be_visible()
-        nav.get_by_role("button", name="Usage", exact=True).click()
+        go(page, "Usage and Costs")
+        office.get_by_role("tab", name="Costs and limits").click()
         expect(office.get_by_label("Workspace token ceiling")).to_have_value("100000")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         browser.close()

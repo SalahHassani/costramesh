@@ -15,6 +15,7 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M67 · Shared memory](#m67--shared-memory) | Done, no real model has used it yet | `feat(m67)` |
 | [M68 · Audit trail](#m68--audit-trail) | Done | `feat(m68)` |
 | [M69 · Collaboration quality](#m69--collaboration-quality) | Done, no real model has reviewed with it yet | `feat(m69)` |
+| [M70 · The office as a control centre](#m70--the-office-as-a-control-centre) | Done, no other person has tried it yet | `feat(m70)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -42,6 +43,10 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M68 | Sensitive actions are recorded with the reason | Context is recorded as a digest and names of its parts. A copy of every prompt would be the uncontrolled collection that the specification forbids |
 | M69 | Every task defines a deliverable, a format and conditions | They are fields that a person fills in where they matter. A task without them still has its completion criteria, and still needs somebody who accepts it |
 | M69 | Self-reported success never marks a task accepted | Finished and accepted are two facts. Tasks that build on a finished one may start, and the mission waits for the acceptance. Stopping the team at every step would make people accept without looking |
+| M70 | Several active missions | A sandbox has one mission at a time, which is how tasks, limits and grants are separated since M13. Earlier objectives are listed as missions with the work done while they were valid. Parallel missions need parallel sandboxes |
+| M70 | Pages for files and for code | One page with two tabs. Both answer "what was made", and a sidebar with 18 entries is long enough |
+| M70 | Approvals | Every decision is in one inbox, also those that had their own page, such as tool calls. The inbox stores nothing. It reads the open decisions from the records, so it can never show one that is already decided |
+| M70 | Overview with contributions and performance | Counts from records, without a score or a rank. The numbers in a sandbox are too small for a fair comparison |
 
 ## Before the first change
 
@@ -183,3 +188,19 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | Whether a reviewer really looked cannot be proven, only that it says how. A worker of an older version sends no checks, and its reviews do not count as required ones |
 | Docs | [Agents working together](collaboration.md) |
 | Remaining | Whether real models review more carefully this way: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+
+## M70 · The office as a control centre
+
+**What it does.** The office answers five questions on its first page: what is going on, who works on what, what is stuck, what needs a person, and what was finished. Every detail is one step further.
+
+| | |
+| --- | --- |
+| Files | New `control_room.py`, `office_control.js`, `office_missions.js`, `office_tasks.js`, `office_admin.js`, `tests/test_control_room.py`, `examples/control_browser.py`, `docs/office.md`. `office.js` was split, and `office.css` was written anew. Changed `analytics.py`, `server.py`, `office_trail.js`, `office_memory.js`, `index.html`, image lists, the older browser checks, docs |
+| Architecture | One module reads each page in one snapshot of the database. It never changes anything. A decision in the inbox calls the same route as before, with the same checks. The browser has no build step and no new library |
+| Database | No change |
+| Tests | 10 new ones: the first page from the start of a mission to its acceptance, lost work, every kind of decision that waits, what members and agents must not see, the charts, and the time of the first page with many agents and events. Full suite: 550 passed, 7 skipped, 1 failed. In that one the test takes back a schema change while its own server still runs, and the two locked each other. The test now tries again, and it passed with every other test that goes back to an old schema The browser check seeds a mission in many states, decides in the inbox, opens the nine tabs and all 18 pages at two screen sizes, and looks for errors and for content that is too wide. The ten older browser checks were adapted and pass. The check with hostile text now covers all 18 pages |
+| Found and corrected | The template page did not open after the split. The first page showed members the names of agents that their owner had not shared. Both were found before the commit, by the browser checks and by reading the code again |
+| Security | Cost, limits, security records, applications of new members and the monitor are for coordinators. A worker key opens none of the new addresses. Text of agents is only shown as text |
+| Limits | The pages were looked at in Chromium only. Nobody has checked them with a screen reader. The lists show at most 100 to 200 entries |
+| Docs | [The virtual office](office.md) |
+| Remaining | Use by people who did not build it |

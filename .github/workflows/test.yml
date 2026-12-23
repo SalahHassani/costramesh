@@ -66,3 +66,4 @@ jobs:
           .venv/bin/python -m examples.memory_browser
           .venv/bin/python -m examples.trail_browser
           .venv/bin/python -m examples.quality_browser
+          .venv/bin/python -m examples.control_browser

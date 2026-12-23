@@ -16,7 +16,7 @@ Uses a little of your plan. Needs Linux with Docker.
 
 Uses a few cents or a little of your plan.
 
-1. In **Usage**, set a mission limit of 0.02 US dollars. Start a small Claude Code task.
+1. In **Usage and Costs → Costs and limits**, set a mission limit of 0.02 US dollars. Start a small Claude Code task.
 2. Expect that Claude Code stops itself or that the next run is paused with "The usage limit of this mission is reached".
 3. Remove the limit. Run one task with `codex --model NAME`, with that name in `MESH_MODEL_PRICES`. Expect an estimated cost and no reported cost.
 4. After a day, add the figure from the provider's console under **Provider figures** and compare it with the records of the same days. Other uses of the same key are part of the provider's figure.
@@ -30,7 +30,7 @@ Needs a second computer and a server that it reaches over HTTPS or a private tun
 1. Start a worker on the second computer and give it a task that takes a few minutes. Turn its network off for two minutes. Expect that its tool stops, and the run waits with "The worker stopped responding."
 2. Turn the network on again. Expect that the same worker takes the run as attempt 2 and finishes it.
 3. Copy the worker's folder to the first computer and start a worker there with the same key. Expect that the one on the second computer ends with "Another worker took over this identity".
-4. In **Activity**, check that each step above has an entry with its reason.
+4. In **Activity Timeline**, check that each step above has an entry with its reason.
 
 ## 4. All missions with real agents (M53, M61)
 
@@ -105,4 +105,4 @@ Uses about ten runs. Use a small project of your own with tests, and at least tw
 1. Use **Fix a bug** for a real small bug. Expect a cause with file and line, a test that fails on the old code, and a review of the exact change. Note how often you had to correct the agents.
 2. Use **Answer a question with sources** for a question whose answer you know. Check every cited finding.
 3. Use **Write a document**. Expect one Markdown file, and invented facts in none of its parts.
-4. Do one of these again without a template, with your own words. Compare the time, the cost and the number of revisions in **Analytics**. Change the templates where they did not help.
+4. Do one of these again without a template, with your own words. Compare the time, the cost and the number of revisions in **Usage and Costs**. Change the templates where they did not help.

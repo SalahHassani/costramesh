@@ -4,6 +4,17 @@
 
 - **Fixed:** when a page closed at the wrong moment, its session could stay valid until the server stopped (since M65). It now always ends with its page.
 
+### M70 · The office as a control centre (preview)
+
+- The **Virtual office** fills the window and has 18 pages in three groups: Workspace, Operations and Management. [The office](docs/office.md)
+- **Overview** shows what is going on, what needs you and what was finished. **Approvals** collects 16 kinds of decisions, each with who asks, why, and what happens either way.
+- Every **mission** has its own page with nine tabs. The **Task Graph** shows dependencies, owners, states and lost tries. Earlier objectives stay readable.
+- **Execution Monitor**, **Workers and Infrastructure**, **Agent Capabilities** and **Permissions** show limits, attempts, the agent contract and security records, which had no page before.
+- New charts: accepted results over time, success and failure, repeated tries, cost by agent and mission, memory contributions.
+- New read-only addresses under `/office`.
+- **Changed:** Execution is now **Tasks**. Tools is **Integrations**, and tool approvals are in **Approvals**. Projects is the **Code** tab of **Files and Artifacts**. Analytics and Usage are **Usage and Costs**.
+- No change of the database schema.
+
 ### M69 · Collaboration quality (preview)
 
 - A **handover** now holds the goal, constraints, requirements, state, code with its tests, related memory, and what the earlier agent did not say. [Agents working together](docs/collaboration.md)
