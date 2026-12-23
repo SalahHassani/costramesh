@@ -6,6 +6,10 @@
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.
 
+### M40 · Codex (preview)
+
+- Added Codex to the local worker, through the same gateway as Claude Code. Its commands stay in its own sandbox, without network. Both tools can work in one sandbox at the same time.
+
 ### M39 · Claude Code (preview)
 
 - Added a local worker that runs the installed Claude Code for one external agent, with its existing sign-in. It works in a folder per run, returns files or code changes, reports progress and usage, continues sessions and stops with the run. The office can create and revoke worker keys, and choose what an external agent may do.

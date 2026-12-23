@@ -177,7 +177,7 @@
    },'No visible agents.')
   })
  }
- const localTools={claude:'Claude Code'}
+ const localTools={claude:'Claude Code',codex:'Codex'}
  const issued=new Map()
  function connection(profile,link){
   const node=typed('details'),path='/gateway/agents/'+profile.id+'/credentials'

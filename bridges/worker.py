@@ -269,7 +269,11 @@ class Worker:
                 "version": self.runtime.version(),
                 "environment": {
                     "system": sys.platform,
-                    "commands": "allowed" if self.options.commands else "off",
+                    "commands": "in its own sandbox"
+                    if self.runtime.contained
+                    else "allowed"
+                    if self.options.commands
+                    else "off",
                     "model": self.options.model or "tool default",
                 },
                 "slots": self.slots,
@@ -453,7 +457,9 @@ class Worker:
 
     def execute(self, job):
         home, folder, session, before = self.prepare(job)
-        commands = self.options.commands and job.data["policy"]["commands"]
+        commands = self.runtime.contained or (
+            self.options.commands and job.data["policy"]["commands"]
+        )
         options = Options(self.options.model, commands)
         started = time.monotonic()
         seen = self.launch(job, home, folder, session, options)
@@ -532,7 +538,6 @@ class Worker:
             drain.join()
             notes.join()
             (home / "process.json").unlink(missing_ok=True)
-        self.runtime.close(home, seen)
         if not seen.report and not seen.error:
             tail = b"".join(errors).decode(errors="replace")[-300:]
             seen.error = short(f"The tool ended with code {process.returncode}. {tail}")

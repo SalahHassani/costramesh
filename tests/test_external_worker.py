@@ -39,11 +39,18 @@ class Desk:
     def worker(self, runtime="claude", name="agent", **values):
         return supervisor.Worker(
             supervisor.Gateway(self.client, self.token),
-            RUNTIMES[runtime](str(CLI)),
+            RUNTIMES[runtime](str(self.tool(runtime))),
             self.folder / name,
             values.pop("options", Options()),
             **values,
         )
+
+    def tool(self, runtime):
+        """The scripted tool behaves like the program it is named after."""
+        path = self.folder / runtime
+        if not path.is_symlink():
+            path.symlink_to(CLI)
+        return path
 
     def ask(self, key, instructions, **values):
         task(self.client, self.headers, key, self.aid, instructions=instructions)
@@ -150,6 +157,68 @@ def test_usage_limit_and_timeout_do_not_start_the_tool_again(desk):
     rid = desk.ask("slow", "HANG")
     desk.worker(timeout=1).run(once=True)
     assert desk.run(rid)["state"] == "failed"
+
+
+def test_codex_uses_the_same_gateway(desk):
+    rid = desk.ask("write", "WRITE a note")
+    desk.worker("codex").run(once=True)
+    run = desk.run(rid)
+    assert run["steps"][0]["route"]["runtime"] == "codex"
+    assert run["steps"][0]["receipt"]["cached_input_tokens"] == 40
+    assert run["checkpoint"]["submission"]["artifacts"][0]["name"] == "notes.md"
+    control(
+        desk.client, desk.headers, rid, "revise", message="Again"
+    ).raise_for_status()
+    desk.worker("codex").run(once=True)
+    assert desk.run(rid)["checkpoint"]["submission"]["summary"] == "Resumed"
+    rid = desk.ask("limit", "LIMIT")
+    desk.worker("codex").run(once=True)
+    assert desk.run(rid)["state"] == "failed"
+
+
+def test_codex_sandbox_follows_the_run(tmp_path):
+    runtime = RUNTIMES["codex"](str(CLI))
+    folder = tmp_path / "work"
+    for access, mode in (("write", "workspace-write"), ("read", "read-only")):
+        command = runtime.command(
+            {"policy": {"access": access}}, folder, None, Options()
+        )
+        assert f'sandbox_mode="{mode}"' in command
+    resumed = runtime.command({"policy": {"access": "read"}}, folder, "t-1", Options())
+    assert resumed[1:3] == ["exec", "resume"] and resumed[-2:] == ["t-1", "-"]
+    assert 'sandbox_mode="read-only"' in resumed
+
+
+def test_two_runtimes_work_at_the_same_time(desk):
+    """Both tools run before either finishes, each with its own agent and folder."""
+    client, headers = desk.client, desk.headers
+    other, link = connect(client, headers, "Reviewer")
+    first = desk.ask("one", "HANG")
+    task(client, headers, "two", other, instructions="HANG")
+    second = start(client, headers, "two", allow_provider=True)
+    claude = desk.worker("claude", "claude-agent")
+    codex = supervisor.Worker(
+        supervisor.Gateway(client, link.token),
+        RUNTIMES["codex"](str(desk.tool("codex"))),
+        desk.folder / "codex-agent",
+        Options(),
+    )
+    threads = [
+        threading.Thread(target=item.run, args=(True,)) for item in (claude, codex)
+    ]
+    for thread in threads:
+        thread.start()
+    desk.wait(
+        lambda: all(desk.run(rid)["state"] == "running" for rid in (first, second))
+    )
+    folders = [desk.folder / f"{name}-agent/runs" for name in ("claude", "codex")]
+    desk.wait(lambda: all(list(path.glob("*/work/child.pid")) for path in folders))
+    claude.stop("Stopped by the test.")
+    assert desk.run(second)["state"] == "running"
+    codex.stop("Stopped by the test.")
+    for thread in threads:
+        thread.join(20)
+    assert {desk.run(rid)["state"] for rid in (first, second)} == {"ready"}
 
 
 def test_one_folder_serves_one_worker(desk):

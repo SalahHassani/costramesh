@@ -51,6 +51,7 @@ The worker connects a command line agent on your computer. It uses the sign-in t
 | Tool | Name | Needs |
 |---|---|---|
 | Claude Code | `claude` | An installed and signed in Claude Code. The copy inside the desktop app is found too |
+| Codex | `codex` | An installed and signed in Codex command line tool |
 
 1. In **Virtual office → Agents**, open the external agent, choose the tool and create a worker key.
 2. On your computer, in the CostraMesh folder with its virtual environment active, check the tool with `python -m bridges.worker claude --check`.
@@ -85,14 +86,21 @@ What the worker does for each run:
 
 Claude Code runs with `--restricted`: your personal settings, hooks and MCP servers are not loaded, and its file tools stay inside the run's folder. A read only run has no tools that write. Permission prompts are refused, never bypassed.
 
-With commands allowed, the tool can run programs as you, outside that folder too. Allow this only for tasks you trust, on an account or computer without private data.
+Codex runs with `codex exec` in its own sandbox. Your personal Codex settings and rules are not loaded. Codex reads and edits files through commands, so it always has them, but they have no network and can write only in the run's folder. A read only run can write nothing. These commands can still read other files that you can read, so use a separate account on a computer with private data. The two settings that allow commands apply to Claude Code.
+
+With commands allowed, Claude Code can run programs as you, outside that folder too. Allow this only for tasks you trust, on an account or computer without private data.
 
 Try it with the tool you are signed in to. This uses a little of your plan:
 
 ```sh
 python -m examples.external_agents claude --model claude=haiku
+python -m examples.external_agents claude codex  # both at the same time
 ```
+
+## Several agents
+
+Give each agent its own key and folder, and both tools can work in one sandbox at the same time. A problem in one worker does not affect the other.
 
 ## Usage
 
-An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost that the runtime reports, and does not count them against the sandbox token ceiling.
+An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost that the runtime reports, and does not count them against the sandbox token ceiling. Claude Code reports its model and an estimated cost at list prices. Codex reports tokens only.

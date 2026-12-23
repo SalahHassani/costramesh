@@ -95,6 +95,30 @@ def claude(arguments):
     )
 
 
+def codex(arguments):
+    if arguments[:1] == ["--version"]:
+        print("codex-cli 8.8.8")
+        return
+    if arguments[:2] == ["login", "status"]:
+        print("Logged in")
+        return
+    assert "--dangerously-bypass-approvals-and-sandbox" not in arguments
+    assert 'approval_policy="never"' in arguments
+    prompt = sys.stdin.read()
+    say(type="thread.started", thread_id="thread-1")
+    if "LIMIT" in prompt:
+        say(type="turn.failed", error={"message": "You hit your usage limit"})
+        sys.exit(1)
+    command = {"type": "command_execution", "command": "ls"}
+    say(type="item.started", item=command)
+    result = act(prompt)
+    text = json.dumps(result)
+    say(type="item.completed", item={"type": "agent_message", "text": text})
+    usage = {"input_tokens": 50, "cached_input_tokens": 40, "output_tokens": 6}
+    say(type="turn.completed", usage=usage)
+
+
 RESUMED = "resume" in sys.argv or "--resume" in sys.argv
 if __name__ == "__main__":
-    claude(sys.argv[1:])
+    run = codex if Path(sys.argv[0]).name == "codex" else claude
+    run(sys.argv[1:])

@@ -15,6 +15,7 @@ from typing import Any, ClassVar
 
 ENVIRONMENT = [
     "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
     "HOME",
     "LANG",
     "LC_ALL",
@@ -84,8 +85,18 @@ class Execution:
     note: str = ""
     report: dict[str, Any] | None = None
     usage: dict[str, Any] = field(default_factory=dict)
+    message: str = ""
     error: str = ""
     retry: bool = True
+
+    def fail(self, reason):
+        self.error = short(reason)
+        # Trying again cannot fix a sign-in or a usage limit.
+        self.retry = not re.search(
+            r"log ?in|limit|credit|billing|quota|authenticat|unauthorized",
+            self.error,
+            re.IGNORECASE,
+        )
 
 
 @dataclass(frozen=True)
@@ -126,6 +137,7 @@ def count(value):
 class Runtime:
     name: ClassVar[str]
     program: ClassVar[str]
+    contained: ClassVar[bool] = False  # The tool always keeps commands in a sandbox.
 
     def __init__(self, configured=""):
         self.binary = self.find(configured)
@@ -169,9 +181,6 @@ class Runtime:
 
     def read(self, event, seen):
         raise NotImplementedError
-
-    def close(self, folder, seen):
-        """Collect anything the process left after its last event."""
 
 
 def environment(extra=()):
@@ -273,15 +282,76 @@ class ClaudeCode(Runtime):
                 "cost_usd": event.get("total_cost_usd"),
             }
             if event.get("is_error") or event.get("subtype") != "success":
-                seen.error = short(event.get("result") or event.get("subtype"))
-                # Trying again cannot fix a sign-in or a usage limit.
-                seen.retry = not re.search(
-                    r"log ?in|limit|credit|billing|authenticat",
-                    seen.error,
-                    re.IGNORECASE,
-                )
+                seen.fail(event.get("result") or event.get("subtype"))
             else:
                 seen.report = event.get("structured_output")
 
 
-RUNTIMES: dict[str, type[Runtime]] = {"claude": ClaudeCode}
+class Codex(Runtime):
+    """Codex runs commands in its own sandbox: no network, and writes only in the folder."""
+
+    name = "codex"
+    program = "codex"
+    contained = True
+
+    def signed_in(self):
+        return self.ask("login", "status").returncode == 0
+
+    def command(self, job, folder, session, options):
+        schema = folder.parent / "report.schema.json"
+        schema.write_text(json.dumps(REPORT))
+        mode = "workspace-write" if job["policy"]["access"] == "write" else "read-only"
+        arguments = [self.binary, "exec"]
+        if session:
+            arguments.append("resume")
+        arguments += [
+            "--json",
+            "--skip-git-repo-check",
+            "--ignore-user-config",
+            "--ignore-rules",
+            "-c",
+            f'sandbox_mode="{mode}"',
+            "-c",
+            'approval_policy="never"',
+            "--output-schema",
+            str(schema),
+        ]
+        if options.model:
+            arguments += ["--model", options.model]
+        if session:
+            arguments.append(session)
+        return [*arguments, "-"]
+
+    def read(self, event, seen):
+        kind, item = event.get("type"), event.get("item") or {}
+        if kind == "thread.started":
+            seen.session = str(event.get("thread_id", ""))
+        elif item.get("type") == "command_execution" and kind == "item.started":
+            shell = r"^(/\S+/)?(ba|z)?sh -l?c "
+            given = re.sub(shell, "", str(item.get("command", ""))).strip("'\"")
+            seen.note = short("Running " + given, 200)
+        elif item.get("type") == "file_change" and kind == "item.completed":
+            names = [Path(change["path"]).name for change in item.get("changes") or []]
+            seen.note = short("Editing " + ", ".join(names), 200)
+        elif item.get("type") == "agent_message" and kind == "item.completed":
+            seen.message = item.get("text", "")
+            if not seen.message.lstrip().startswith("{"):
+                seen.note = short(seen.message)
+        elif kind == "turn.completed":
+            used = event.get("usage") or {}
+            seen.usage = {
+                "input_tokens": count(used.get("input_tokens")),
+                "cached_input_tokens": count(used.get("cached_input_tokens")),
+                "output_tokens": count(used.get("output_tokens")),
+            }
+            seen.error = ""
+            try:
+                seen.report = json.loads(seen.message)
+            except ValueError:
+                seen.error = "The tool did not return the required report."
+        elif kind in ("turn.failed", "error"):
+            detail = event.get("error") or event
+            seen.fail(detail.get("message", "The tool failed."))
+
+
+RUNTIMES: dict[str, type[Runtime]] = {"claude": ClaudeCode, "codex": Codex}
