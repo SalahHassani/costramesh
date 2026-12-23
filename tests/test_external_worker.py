@@ -13,6 +13,7 @@ from gateway_worker import archive, connect
 from office_team import WORK, control, mission, owner, start, task
 from test_membership import create
 
+from bridges import storage
 from bridges import worker as supervisor
 from bridges.runtimes import RUNTIMES, Options, environment
 
@@ -260,7 +261,7 @@ def test_addresses_and_archives_are_checked(tmp_path):
     with zipfile.ZipFile(data, "w") as target:
         target.writestr("../escape", "x")
     with pytest.raises(ValueError):
-        supervisor.unpack(data.getvalue(), tmp_path)
+        storage.unpack(data, tmp_path)
     token = tmp_path / "token"
     token.write_text("secret")
     os.chmod(token, 0o644)

@@ -282,7 +282,9 @@ async def lifespan(app):
             local.cleanup()
 
 
-app = FastAPI(lifespan=lifespan)
+# Larger than every permitted upload. It also covers callers who are not known yet.
+MAX_BODY = 6 * 1024 * 1024
+app = FastAPI(lifespan=lifespan, max_body_size=MAX_BODY)
 
 
 @app.middleware("http")

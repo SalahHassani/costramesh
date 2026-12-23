@@ -159,6 +159,7 @@ class Execution:
     usage: dict[str, Any] = field(default_factory=dict)
     message: str = ""
     error: str = ""
+    stopped: str = ""  # The worker ended the tool, whatever it reported.
     retry: bool = True
 
     def fail(self, reason):

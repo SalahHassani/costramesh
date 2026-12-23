@@ -8,26 +8,24 @@ worker credential.
 import argparse
 import contextlib
 import fcntl
-import hashlib
 import io
 import json
 import os
 import re
-import shutil
 import signal
-import stat
 import subprocess
 import sys
 import threading
 import time
-import zipfile
-from pathlib import Path, PurePosixPath
+from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 from uuid import UUID, uuid4
 
 import httpx
 import psutil  # type: ignore[import-untyped]
 
+from bridges import storage
 from bridges.runtimes import (
     INPUTS,
     RUNTIMES,
@@ -38,21 +36,20 @@ from bridges.runtimes import (
     short,
 )
 
-IGNORED = {
-    ".git",
-    ".mypy_cache",
-    ".pytest_cache",
-    ".ruff_cache",
-    ".venv",
-    "__pycache__",
-    "node_modules",
-}
-MAX_FILE = 5 * 1024 * 1024
-MAX_FILES = 400
 SINGLE_FILES = 20
 NOTE_SECONDS = 5
 LINE = 8 * 1024 * 1024
 LOG = 5 * 1024 * 1024
+DISK_SECONDS = 10
+
+
+@dataclass(frozen=True)
+class Disk:
+    """How much of this computer the worker may fill, and for how long."""
+
+    run: int = 2048 * storage.MIB
+    total: int = 10240 * storage.MIB
+    keep_days: float = 14
 
 
 class Refused(Exception):
@@ -176,71 +173,31 @@ def group_alive(pid):
     return False
 
 
-def tree(folder, known=()):
-    """Regular files the agent left, without links, caches and oversized files."""
-    files, skipped = {}, []
-    for base, folders, names in os.walk(folder):
-        place = Path(base).relative_to(folder)
-        folders[:] = sorted(
-            name
-            for name in folders
-            if not (Path(base) / name).is_symlink()
-            and (place / name).as_posix() != INPUTS
-            and (
-                name not in IGNORED
-                or any(
-                    path.startswith((place / name).as_posix() + "/") for path in known
-                )
-            )
-        )
-        for name in sorted(names):
-            path = Path(base) / name
-            label = (place / name).as_posix()
-            details = path.lstat()
-            if not stat.S_ISREG(details.st_mode) or details.st_size > MAX_FILE:
-                skipped.append(label)
-            else:
-                files[label] = path.read_bytes()
-    return files, skipped
-
-
-def pack(files):
-    data = io.BytesIO()
-    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, content in sorted(files.items()):
-            archive.writestr(path, content)
-    return data.getvalue()
-
-
-def unpack(data, folder):
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for item in archive.infolist():
-            path = PurePosixPath(item.filename)
-            if path.is_absolute() or ".." in path.parts or item.is_dir():
-                raise ValueError("The server sent an unsafe path.")
-            target = folder / path
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.read(item))
-
-
-def digests(files):
-    return {path: hashlib.sha256(data).hexdigest() for path, data in files.items()}
-
-
 class Worker:
     def __init__(
-        self, gateway, runtime, root, options, *, slots=1, timeout=1800, extra=()
+        self,
+        gateway,
+        runtime,
+        root,
+        options,
+        *,
+        slots=1,
+        timeout=1800,
+        extra=(),
+        disk=Disk(),
     ):
         self.gateway, self.runtime, self.options = gateway, runtime, options
-        self.root, self.slots, self.timeout, self.extra = root, slots, timeout, extra
+        self.root = root = storage.prepare_root(root)
+        self.slots, self.timeout, self.extra = slots, timeout, extra
+        self.disk, self.full = disk, False
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
         self.failure = ""
         self.beating = 20
         self.lease = 90
-        root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (root / "runs").mkdir(exist_ok=True, mode=0o700)
-        self.lock = open(root / "worker.lock", "w")  # noqa: SIM115 - held until the worker ends
+        flags = os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC
+        # Held until the worker ends.
+        self.lock = os.fdopen(os.open(root / "worker.lock", flags, 0o600), "w")
         try:
             fcntl.flock(self.lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
@@ -252,9 +209,10 @@ class Worker:
         """The same folder reconnects as the same worker."""
         path = self.root / "instance"
         if path.exists():
-            return str(UUID(path.read_text().strip()))
+            with storage.opened(path) as source:
+                return str(UUID(source.read(100).decode().strip()))
         value = str(uuid4())
-        path.write_text(value)
+        storage.private(path, value)
         return value
 
     def say(self, text):
@@ -297,6 +255,22 @@ class Worker:
             except (psutil.Error, ValueError, KeyError):
                 pass
             path.unlink(missing_ok=True)
+
+    def room_for_work(self):
+        """Remove old runs. Take no new work while the folder is over its limit."""
+        used = storage.tidy(
+            self.root,
+            set(self.jobs),
+            self.disk.keep_days * 86400,
+            self.disk.total,
+        )
+        full = used > self.disk.total
+        if full and not self.full:
+            self.say(
+                "The worker folder is full. It takes no new work until a run ends."
+            )
+        self.full = full
+        return not full
 
     def stop(self, reason, failed=False):
         if failed:
@@ -343,10 +317,13 @@ class Worker:
         try:
             self.register()
             threading.Thread(target=self.pulse, daemon=True).start()
+            ready, busy = self.room_for_work(), 0
             while not self.finished.is_set():
                 threads = [thread for thread in threads if thread.is_alive()]
                 data = None
-                if len(threads) < self.slots:
+                if not ready or len(threads) != busy:
+                    ready, busy = self.room_for_work(), len(threads)
+                if ready and len(threads) < self.slots:
                     try:
                         reply = self.gateway.send(
                             "POST",
@@ -367,6 +344,7 @@ class Worker:
                     thread = threading.Thread(target=self.work, args=(job,))
                     thread.start()
                     threads.append(thread)
+                    busy = len(threads)
                     if once:
                         break
                     continue
@@ -399,6 +377,9 @@ class Worker:
             self.say(f"Could not finish {job.data['task']}. {error}")
             self.give_back(job, "The worker could not complete this attempt.")
         finally:
+            # The age of a run counts from its end.
+            with contextlib.suppress(OSError):
+                os.utime(self.root / "runs" / str(UUID(rid)))
             self.jobs.pop(rid, None)
 
     def give_back(self, job, reason, retry=True):
@@ -442,28 +423,31 @@ class Worker:
         desk = data["workspace"]
         base = [desk["id"], desk["revision"]] if desk else None
         try:
-            saved = json.loads(marker.read_text())
+            with storage.opened(marker) as source:
+                saved = json.load(source)
         except (OSError, ValueError):
             saved = None
         if data["session"] and folder.is_dir() and saved and saved["base"] == base:
             self.add_inputs(job, folder)
             return home, folder, data["session"], saved["files"]
-        shutil.rmtree(home, ignore_errors=True)
-        folder.mkdir(parents=True, mode=0o700)
+        storage.remove(home)
+        home.mkdir(mode=0o700)
+        folder.mkdir(mode=0o700)
+        files: dict[str, str] = {}
         if desk:
             reply = self.ask(job, "GET", "workspace").raise_for_status()
-            unpack(reply.content, folder)
+            files = storage.unpack(io.BytesIO(reply.content), folder)
             base = [desk["id"], int(reply.headers["X-Revision"])]
-        files = digests(tree(folder)[0])
-        marker.write_text(json.dumps({"base": base, "files": files}))
+        storage.private(marker, json.dumps({"base": base, "files": files}))
         self.add_inputs(job, folder)
         return home, folder, None, files
 
     def add_inputs(self, job, folder):
-        shutil.rmtree(folder / INPUTS, ignore_errors=True)
+        # An earlier attempt may have left a link here.
+        storage.remove(folder / INPUTS)
         if job.data["inputs"]:
             reply = self.ask(job, "GET", "inputs").raise_for_status()
-            unpack(reply.content, folder / INPUTS)
+            storage.unpack(io.BytesIO(reply.content), folder / INPUTS)
 
     def execute(self, job):
         home, folder, session, before = self.prepare(job)
@@ -500,7 +484,8 @@ class Worker:
         missing = self.deliver(job, home, folder, before)
         if missing:
             report["limitations"] = short(
-                f"{report['limitations']} Not returned: {', '.join(missing)}", 2000
+                f"{report['limitations']} Not returned: {storage.explain(missing)}",
+                2000,
             )
         reply = self.ask(
             job,
@@ -528,10 +513,12 @@ class Worker:
             start_new_session=True,
         )
         job.begin(process)
-        (home / "process.json").write_text(
-            json.dumps({"pid": process.pid, "started": started_at(process.pid)})
+        storage.private(
+            home / "process.json",
+            json.dumps({"pid": process.pid, "started": started_at(process.pid)}),
         )
-        limit = threading.Timer(self.timeout, self.expire, (job, process, seen))
+        late = f"The tool did not finish within {self.timeout} seconds."
+        limit = threading.Timer(self.timeout, self.expire, (process, seen, late))
         limit.daemon = True
         limit.start()
         errors: list[bytes] = []
@@ -539,6 +526,11 @@ class Worker:
         drain.start()
         notes = threading.Thread(target=self.report_progress, args=(job, process, seen))
         notes.start()
+        ended = threading.Event()
+        space = threading.Thread(
+            target=self.watch_disk, args=(process, home, seen, ended)
+        )
+        space.start()
         try:
             assert process.stdin and process.stdout
             with contextlib.suppress(BrokenPipeError), process.stdin as given:
@@ -548,24 +540,39 @@ class Worker:
             # A finished tool leaves nothing running behind it.
             end_group(process.pid)
             process.wait()
+            ended.set()
             limit.cancel()
             drain.join()
             notes.join()
+            space.join()
             (home / "process.json").unlink(missing_ok=True)
+        if seen.stopped:
+            seen.report, seen.error = None, seen.stopped
         if not seen.report and not seen.error:
             tail = b"".join(errors).decode(errors="replace")[-300:]
             seen.error = short(f"The tool ended with code {process.returncode}. {tail}")
         return seen
 
-    def expire(self, job, process, seen):
-        seen.error = f"The tool did not finish within {self.timeout} seconds."
+    def expire(self, process, seen, reason):
+        """End the tool for good. Its report no longer counts."""
+        seen.stopped = short(reason)
         seen.retry = False
         end_group(process.pid)
 
+    def watch_disk(self, process, home, seen, ended):
+        """Stop a tool that fills the disk. It can pass the limit between two checks."""
+        while not ended.wait(DISK_SECONDS):
+            if storage.usage(home, self.disk.run) > self.disk.run:
+                size = self.disk.run // storage.MIB
+                self.expire(
+                    process, seen, f"The run used more than {size} MiB of disk space."
+                )
+                return
+
     def read(self, process, home, seen):
         written = 0
-        with open(home / "output.jsonl", "ab") as log:
-            os.chmod(log.name, 0o600)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC
+        with os.fdopen(os.open(home / "output.jsonl", flags, 0o600), "ab") as log:
             while line := process.stdout.readline(LINE):
                 if written < LOG:
                     written += log.write(line)
@@ -599,53 +606,82 @@ class Worker:
                 pass  # The heartbeat decides whether the run continues.
 
     def deliver(self, job, home, folder, before):
-        """Return the changed code tree, or the new files of a task without a workspace."""
-        files, skipped = tree(folder, before)
-        for path in [path for path, data in files.items() if self.leaks(data)]:
-            del files[path]
-            skipped.append(path)
-        if job.data["policy"]["access"] != "write" or digests(files) == before:
-            return skipped
-        if job.data["workspace"]:
-            return skipped + self.return_tree(job, home, files)
+        """Return the changed code tree, or the new files of a task without a workspace.
+
+        The answer names what stays on this computer, with the reason.
+        """
+        code = bool(job.data["workspace"])
+        found = storage.collect(
+            folder,
+            before,
+            storage.CODE if code else storage.Limits(),
+            self.gateway.token.encode(),
+            (INPUTS,),
+        )
+        missing = dict(found.skipped)
+        if job.data["policy"]["access"] != "write" or (
+            found.files == before and not found.stopped
+        ):
+            return missing
+        if code:
+            # A tree replaces the whole revision, so an incomplete one would delete files.
+            problem = found.lost(before) or self.return_tree(
+                job, home, folder, found.files
+            )
+            return {**missing, "the code changes": problem} if problem else missing
+        if found.stopped:
+            missing["other files"] = found.stopped
         new = {
-            path: data
-            for path, data in files.items()
-            if before.get(path) != hashlib.sha256(data).hexdigest()
+            path: digest
+            for path, digest in found.files.items()
+            if before.get(path) != digest
         }
         task = re.sub(r"[^\w-]", "-", job.data["task"])[:60]
+        packed = home / "files.zip"
+        sources = {path: folder / path for path in new}
         if len(new) > SINGLE_FILES or any("/" in path for path in new):
-            new = {f"{task}-files.zip": pack(new)}
-        for name, data in new.items():
+            try:
+                storage.pack(folder, new, packed)
+            except (OSError, ValueError) as error:
+                return {**missing, f"{len(new)} files": str(error)}
+            sources = {f"{task}-files.zip": packed}
+        for name, path in sources.items():
+            with storage.opened(path) as source:
+                data = source.read(storage.Limits.file + 1)
             if not self.upload(job, name, data) and not self.upload(
                 job, f"{task}-{name}"[:150], data
             ):
-                skipped.append(name)
-        return skipped
+                missing[name] = "empty or refused by the server"
+        packed.unlink(missing_ok=True)
+        return missing
 
-    def leaks(self, data):
-        return self.gateway.token.encode() in data
-
-    def return_tree(self, job, home, files):
-        base, _ = json.loads((home / "base.json").read_text()).values()
+    def return_tree(self, job, home, folder, files):
+        """Return the whole tree. The answer is empty, or the reason it was not taken."""
+        with storage.opened(home / "base.json") as source:
+            base, _ = json.load(source).values()
+        packed = home / "tree.zip"
+        try:
+            content = storage.pack(folder, files, packed, storage.CODE).read_bytes()
+        except (OSError, ValueError) as error:
+            return str(error)
+        finally:
+            packed.unlink(missing_ok=True)
         reply = self.ask(
             job,
             "PUT",
             "workspace",
-            content=pack(files),
+            content=content,
             headers={"X-Base": str(base[1])},
         )
         if not reply.is_success:
             detail = reply.json().get("detail", "") if reply.content else ""
-            return [f"the code changes ({short(detail, 200)})"]
+            return short(detail or "refused by the server", 200)
         base[1] = reply.json()["revision"]
-        (home / "base.json").write_text(
-            json.dumps({"base": base, "files": digests(files)})
-        )
-        return []
+        storage.private(home / "base.json", json.dumps({"base": base, "files": files}))
+        return ""
 
     def upload(self, job, name, data):
-        if not data or len(data) > MAX_FILE:
+        if not data or len(data) > storage.Limits.file:
             return False
         return self.ask(
             job, "PUT", "artifacts", content=data, headers={"X-Filename": quote(name)}
@@ -661,10 +697,7 @@ def started_at(pid):
 
 def credential(path):
     if path:
-        file = Path(path).expanduser()
-        if stat.S_IMODE(file.stat().st_mode) & 0o077:
-            raise PermissionError(f"Only you should be able to read {file}.")
-        return file.read_text().strip()
+        return storage.credential_file(Path(path).expanduser())
     return os.environ.pop("MESH_WORKER_TOKEN", "").strip()
 
 
@@ -678,6 +711,15 @@ def main(arguments=None):
     parser.add_argument("--model", default="", help="model name for the tool")
     parser.add_argument("--slots", type=int, choices=range(1, 5), default=1)
     parser.add_argument("--timeout", type=int, default=1800, help="seconds for one run")
+    parser.add_argument(
+        "--max-run-mb", type=int, default=2048, help="disk space for one run"
+    )
+    parser.add_argument(
+        "--max-total-mb", type=int, default=10240, help="disk space for the folder"
+    )
+    parser.add_argument(
+        "--keep-days", type=float, default=14, help="days to keep finished runs"
+    )
     parser.add_argument("--pass-env", action="append", default=[], metavar="NAME")
     parser.add_argument(
         "--allow-commands",
@@ -687,6 +729,8 @@ def main(arguments=None):
     parser.add_argument("--once", action="store_true", help="stop after one run")
     parser.add_argument("--check", action="store_true", help="only inspect the tool")
     chosen = parser.parse_args(arguments)
+    # Everything the worker and its tool create stays private to this user.
+    os.umask(0o077)
     try:
         runtime = RUNTIMES[chosen.runtime](chosen.binary)
         ready = runtime.signed_in()
@@ -705,11 +749,16 @@ def main(arguments=None):
         worker = Worker(
             Gateway(httpx.Client(base_url=address(chosen.url), timeout=60), token),
             runtime,
-            Path(chosen.root).expanduser().resolve(),
+            Path(chosen.root).expanduser(),
             Options(chosen.model, chosen.allow_commands),
             slots=chosen.slots,
             timeout=chosen.timeout,
             extra=chosen.pass_env,
+            disk=Disk(
+                chosen.max_run_mb * storage.MIB,
+                chosen.max_total_mb * storage.MIB,
+                chosen.keep_days,
+            ),
         )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)

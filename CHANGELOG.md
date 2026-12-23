@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M46 · Worker limits and storage (preview)
+
+- The local worker reads an agent's folder in small parts within limits on files, size, depth and time, and names what it leaves out with the reason. 600 MB of files used 1.2 GB of memory before.
+- Fixed: a file that the worker could not return was deleted from the returned code. The change is now refused with the reason. Files in a project's own `node_modules` or similar folder were lost in the same way.
+- Fixed: a link left by an agent in place of its input folder was followed when the run continued.
+- The worker folder and key file must be private and must not be links. Old runs are removed after 14 days or when the folder reaches its limit, and a run that fills the disk is stopped.
+- The server refuses request bodies over 6 MiB before it knows the caller.
+
 ### M45 · Audit and narrower locks (preview)
 
 - Reads, open pages, heartbeats, empty claims and worker downloads no longer wait for other work in the sandbox. Under mixed load, reads went from 18 to 108 per second on one computer. `examples.contention` repeats the measurement.

@@ -37,6 +37,11 @@ def act(prompt):
         Path("__pycache__").mkdir(exist_ok=True)
         Path("__pycache__/app.pyc").write_bytes(b"cache")
         Path("outside").symlink_to("/etc/hostname")
+    if "GROW" in prompt:
+        Path("app.py").write_text("x" * 600_000)
+    if "FILL" in prompt:
+        Path("large.bin").write_bytes(b"1" * 8 * 1024 * 1024)
+        time.sleep(60)
     if "HANG" in prompt:
         child = subprocess.Popen(["sleep", "300"])
         Path("child.pid").write_text(str(child.pid))

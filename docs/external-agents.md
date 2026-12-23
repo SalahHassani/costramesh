@@ -73,6 +73,9 @@ The key can also come from `--token-file`, a file that only you can read. A serv
 | `--slots` | Runs at the same time, 1 to 4 |
 | `--timeout` | Seconds before a run is stopped, 1800 by default |
 | `--allow-commands` | Let runs that allow it execute commands on this computer |
+| `--max-run-mb` | Disk space for one run, 2048 by default. A run that uses more is stopped |
+| `--max-total-mb` | Disk space for the whole folder, 10240 by default. The oldest finished runs are removed first. A full folder takes no new work |
+| `--keep-days` | Days to keep finished runs, 14 by default |
 | `--pass-env NAME` | Give the tool one more environment variable, such as an API key. This can change who pays |
 | `--once` | Stop after one run |
 
@@ -81,7 +84,7 @@ What the worker does for each run:
 - It makes a new folder and puts the assigned code workspace in it. The tool works only there.
 - It starts the tool with the task on its input, a short list of environment variables and a required report format. Waiting for work never starts the tool.
 - It sends short progress notes. It keeps the raw output in the run's folder on your computer.
-- It returns the changed code as one workspace revision, or new files as shared files. Links, caches and files over the size limits are left out and named in the report.
+- It returns the changed code as one workspace revision, or new files as shared files. Links, generated folders and files over the size limits are left out and named in the report with the reason. If that would delete or lose a file of the project, no code is returned and the report says why.
 - An answer, a revision request or a retry continues the tool's own session when the same worker takes it.
 - It stops the tool and every process the tool started when the run is paused, cancelled or revoked, when it takes too long, or when the server cannot be reached for one lease.
 - A sign-in problem, usage limit or timeout fails the run at once. A crash is tried again up to the run's attempt limit.
@@ -98,6 +101,19 @@ Try it with the tool you are signed in to. This uses a little of your plan:
 python -m examples.external_agents claude --model claude=haiku
 python -m examples.external_agents claude codex  # both at the same time
 ```
+
+### Limits on your computer
+
+| Limit | Value |
+|---|---|
+| Files read from one run | 400 files, 24 folders deep, 200 characters per path, 30 seconds, 50 MiB in total |
+| Code returned to a workspace | 512 KiB per file, 5 MiB in total |
+| One returned file or archive | 5 MiB |
+| Archive received from the server | 5000 files, 64 MiB unpacked |
+
+The worker checks its folder when it starts. The folder and its key file must belong to you and must not be links. The worker closes its folder to other users, and refuses a folder that already holds other files. Cleanup removes only folders of finished runs that carry a run ID.
+
+The disk limit is checked every 10 seconds, so a fast tool can pass it for a moment.
 
 ## Mixed teams
 
