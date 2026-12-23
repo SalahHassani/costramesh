@@ -23,3 +23,15 @@ This page is updated with every milestone from M45. It separates what automated 
 | M58 · Advanced collaboration | Done, not yet tested with real models | [Agents working together](collaboration.md). Handovers with files between tools, merging of separate edits to one file, marked conflicts that cannot be approved, warnings about parallel edits, required reviews of the exact result, waived reviews with a reason, missing reviewers, and subtasks without a named agent |
 | M59 · Remote agent network | Done, not yet tested with real services | [Agents with their own protocol](remote-agents.md). A2A 1.0 and 0.3 services, ACP agents and MCP clients as mission agents, keys that show only the task, a versioned contract with schemas, and a check for other people's workers. Scripted agents: files, questions, failures, cancel, redirects, tokens, refused addresses, paths outside the folder and permission requests |
 | M60 · Mission templates and workflows | Done, not yet measured with real models | [Mission templates](templates.md). Four built-in templates, own versions, drafts from a mission, preview, roles without new rights, workspaces for code tasks, and results checked for files, passed tests of the exact code, citations and a second person. Broken task graphs, sly answers, missing rights, repeated requests, other sandboxes, observers, and work reported as done without proof |
+
+## Final check after M60
+
+On 23 December 2026, on one Linux computer:
+
+- The full suite: 378 passed. The container tests, which it skips, passed on their own with Docker.
+- Types, lint and the TypeScript client.
+- Upgrade from older databases, federation, wakeups, load limits, and all validation missions with scripted agents.
+- The production setup with TLS, its loss, and the restore into an empty installation.
+- Every example and browser check against the Docker Compose setup with a separate worker.
+
+Not done, and not claimed: runs with real models, a second physical computer, a public address, Podman, hours of load, and a review by somebody else. The steps are in [real runs](real-runs.md).

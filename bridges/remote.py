@@ -241,7 +241,12 @@ class A2A:
             parts = message.get("parts") or []
             self.files(parts, folder, left_out)
             context = str(message.get("contextId") or "")
-            tell("final", text=self.text(parts), session=mark("c", context))
+            tell(
+                "final",
+                text=self.text(parts),
+                left_out=left_out[:10],
+                session=mark("c", context),
+            )
             return
         tell("note", text="The remote agent has the task.")
         task = self.follow(task)

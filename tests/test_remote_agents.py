@@ -32,6 +32,7 @@ class Service:
         self.seen: list = []
         self.answers: list = []
         self.redirect, self.auth = "", ""
+        self.direct: list = []
         service = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -74,6 +75,9 @@ class Service:
     def answer(self, body):
         old = self.version == "0.3"
         name = body["method"].rsplit("/", 1)[-1].lower()
+        if self.direct:
+            message = {"kind": "message", "contextId": "ctx-1", "parts": self.direct}
+            return message if old else {"message": message}
         state = "working" if name.startswith("send") else self.answers[0]["state"]
         found: dict = {
             "id": "task-1",
@@ -179,6 +183,19 @@ def test_a_remote_agent_does_a_task_and_returns_files(desk, service, version):
         "a2a",
         "2.4.0",
     )
+
+
+@pytest.mark.parametrize("version", ["1.0", "0.3"])
+def test_a_remote_agent_may_answer_at_once(desk, service, version):
+    remote_agent = service(version=version)
+    link = {"url": "http://127.0.0.1/x", "filename": "big.bin"}
+    remote_agent.direct = [remote_agent.part("Hallo"), link]
+    rid = desk.ask("translate", "Translate hello")
+    url = remote_agent.url
+    worker(desk, "a2a", agent_url=url, a2a_version=version).run(once=True)
+    result = reported(desk.run(rid))
+    assert result["summary"] == "Hallo" and "big.bin" in result["limitations"]
+    assert len(remote_agent.seen) == 1
 
 
 def test_a_remote_question_continues_the_same_task(desk, service):
