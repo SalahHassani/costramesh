@@ -221,7 +221,7 @@ def test_tools_and_commands_need_the_coordinator(desk):
         assert reply.status_code in (403, 409, 422), extra
     start(client, headers, "build", allow_provider=True, external={"access": "read"})
     job = worker.claim()
-    assert job["policy"] == {"access": "read", "commands": False}
+    assert job["policy"] == {"access": "read", "commands": False, "isolated": False}
     code = archive(main_py="print(1)")
     assert worker.on(job, "workspace", "PUT", content=code).status_code in (
         403,

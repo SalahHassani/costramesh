@@ -86,8 +86,9 @@ def opened(path):
     return os.fdopen(handle, "rb")
 
 
-def fingerprint(path, limit, secret=b""):
-    """Hash a file in small parts. Return its digest, size and whether it holds the secret."""
+def fingerprint(path, limit, secrets=()):
+    """Hash a file in small parts. Return its digest, size and whether it holds a secret."""
+    longest = max(map(len, secrets), default=0)
     digest, size, tail, found = hashlib.sha256(), 0, b"", False
     with opened(path) as source:
         while part := source.read(CHUNK):
@@ -95,13 +96,13 @@ def fingerprint(path, limit, secret=b""):
             if size > limit:
                 raise TooLarge
             digest.update(part)
-            if secret:
-                found = found or secret in tail + part
-                tail = part[-len(secret) :]
+            if longest:
+                found = found or any(secret in tail + part for secret in secrets)
+                tail = part[-longest:]
     return digest.hexdigest(), size, found
 
 
-def collect(folder, known=(), limits=Limits(), secret=b"", ignore=()):
+def collect(folder, known=(), limits=Limits(), secrets=(), ignore=()):
     """Find the regular files the agent left, within every limit."""
     result = Collection()
     kept = parents(known)
@@ -151,7 +152,7 @@ def collect(folder, known=(), limits=Limits(), secret=b"", ignore=()):
             else:
                 try:
                     digest, size, leaks = fingerprint(
-                        folder / label, limits.file, secret
+                        folder / label, limits.file, secrets
                     )
                 except TooLarge:
                     result.skipped[label] = "too large"
@@ -160,7 +161,7 @@ def collect(folder, known=(), limits=Limits(), secret=b"", ignore=()):
                     result.skipped[label] = "unreadable"
                     continue
                 if leaks:
-                    result.skipped[label] = "withheld because it holds the worker key"
+                    result.skipped[label] = "withheld because it holds a worker key"
                     continue
                 total += size
                 if total > limits.total:

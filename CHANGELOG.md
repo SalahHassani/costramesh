@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M47 · Isolated execution (preview)
+
+- `bridges.worker --isolate docker` runs Claude Code or Codex in a new container for each run. It sees only that run's folder and the secrets you name, has no network except a proxy to its model service, and has limits it cannot change. `deploy/agent` builds the image.
+- A run or team can demand an isolated worker. It waits until one is connected.
+- Keys given with `--pass-env` are removed from reports and never returned in files, in both modes.
+- [Trusted and isolated execution](docs/isolation.md) explains the modes. A model call from inside the container is not yet tested for real.
+
 ### M46 · Worker limits and storage (preview)
 
 - The local worker reads an agent's folder in small parts within limits on files, size, depth and time, and names what it leaves out with the reason. 600 MB of files used 1.2 GB of memory before.

@@ -161,6 +161,7 @@ class Execution:
     error: str = ""
     stopped: str = ""  # The worker ended the tool, whatever it reported.
     retry: bool = True
+    blocked: set[str] = field(default_factory=set)  # Hosts the container asked for.
 
     def fail(self, reason):
         self.error = short(reason)
@@ -178,6 +179,7 @@ class Options:
 
     model: str = ""
     commands: bool = False
+    isolated: bool = False  # The tool runs in a container that belongs to one run.
 
 
 def prompt(job, commands):
@@ -228,8 +230,12 @@ class Runtime:
     program: ClassVar[str]
     contained: ClassVar[bool] = False  # The tool always keeps commands in a sandbox.
 
-    def __init__(self, configured=""):
-        self.binary = self.find(configured)
+    hosts: ClassVar[tuple[str, ...]] = ()  # What the tool needs to reach its model.
+    keys: ClassVar[tuple[str, ...]] = ()  # Variables that can hold its sign-in.
+
+    def __init__(self, configured="", container=None):
+        self.container = container
+        self.binary = self.program if container else self.find(configured)
 
     def find(self, configured):
         if configured:
@@ -248,6 +254,8 @@ class Runtime:
         return None
 
     def ask(self, *arguments):
+        if self.container:
+            return self.container.ask(self.binary, *arguments)
         return subprocess.run(
             [self.binary, *arguments],
             env=environment(),
@@ -261,6 +269,16 @@ class Runtime:
     def version(self):
         found = re.search(r"\d+\.\d+\.\d+\S*", self.ask("--version").stdout)
         return found[0] if found else ""
+
+    def ready(self):
+        """A container has no sign-in of its own, so the operator must name a key."""
+        if self.container:
+            return any(
+                os.environ.get(name)
+                for name in self.keys
+                if name in self.container.secrets
+            )
+        return self.signed_in()
 
     def signed_in(self):
         raise NotImplementedError
@@ -282,6 +300,8 @@ def environment(extra=()):
 class ClaudeCode(Runtime):
     name = "claude-code"
     program = "claude"
+    hosts = ("api.anthropic.com",)
+    keys = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
     actions: ClassVar[dict[str, str]] = {
         "Read": "Reading",
         "Write": "Writing",
@@ -382,6 +402,8 @@ class Codex(Runtime):
     name = "codex"
     program = "codex"
     contained = True
+    hosts = ("api.openai.com",)
+    keys = ("CODEX_API_KEY",)
 
     def signed_in(self):
         return self.ask("login", "status").returncode == 0
@@ -390,6 +412,9 @@ class Codex(Runtime):
         schema = folder.parent / "report.schema.json"
         schema.write_text(json.dumps(report_schema(job)))
         mode = "workspace-write" if job["policy"]["access"] == "write" else "read-only"
+        if options.isolated:
+            # The container is the boundary. Codex cannot build its own inside it.
+            mode, schema = "danger-full-access", Path("/run/report.schema.json")
         arguments = [self.binary, "exec"]
         if session:
             arguments.append("resume")

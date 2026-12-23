@@ -291,7 +291,7 @@
   node.addEventListener('toggle',()=>{if(node.isConnected){if(node.open)expanded.add(profile.id);else expanded.delete(profile.id)}})
   const online=link.workers.filter(worker=>worker.online)
   node.append(typed('summary',online.length?'Connected worker':'Connect a worker'))
-  for(const worker of link.workers.slice(0,3))node.append(typed('p',[worker.runtime,worker.version,worker.online?'connected':'last seen '+time(worker.heartbeat)].filter(Boolean).join(' · '),'officeMuted'))
+  for(const worker of link.workers.slice(0,3))node.append(typed('p',[worker.runtime,worker.version,worker.environment?.isolation==='container'&&'in a container',worker.online?'connected':'last seen '+time(worker.heartbeat)].filter(Boolean).join(' · '),'officeMuted'))
   for(const item of link.credentials.filter(item=>item.active)){
    const line=row()
    line.append(typed('span',item.label+' · valid until '+time(item.expires)),action('Revoke access',async()=>{
@@ -760,6 +760,7 @@
    const outside=typed('fieldset');outside.append(typed('legend','External agent'))
    const change=field(outside,'Let it change files in its folder',{type:'checkbox',value:true})
    const commands=field(outside,'Let it run commands on its computer. The worker must allow this too.',{type:'checkbox'})
+   const isolated=field(outside,'Only use a worker that runs it in a container. Choose this for work you do not trust.',{type:'checkbox'})
    const tools=typed('fieldset');tools.append(typed('legend','Tools for this run'))
    const allowed=catalog.map(item=>[item.id,field(tools,item.description,{type:'checkbox'})])
    const connected=typed('fieldset');let granted=[]
@@ -778,7 +779,7 @@
     await request('/runtime/runs','POST',{
      key:crypto.randomUUID(),task:task.value,allow_provider:consent.checked,publish_findings:publish.checked,
      tools:outside.hidden?allowed.filter(([,input])=>input.checked).map(([id])=>id):[],
-     external:{access:change.checked?'write':'read',commands:commands.checked},
+     external:{access:change.checked?'write':'read',commands:commands.checked,isolated:isolated.checked},
      connected_tools:granted.filter(([,input])=>input.checked).map(([id])=>id),
     })
     await refresh()
@@ -792,11 +793,12 @@
    crew.append(typed('p','CostraMesh gives each task to the best available agent, keeps the task order and replaces a worker that is lost. The mission must be hybrid or automatic.','officeMuted'),jobs,staff)
    const crewConsent=field(crew,'Allow the model services of these agents',{type:'checkbox'})
    const crewCommands=field(crew,'Let external agents run commands. Each worker must allow this too.',{type:'checkbox'})
+   const crewIsolated=field(crew,'Only use workers that run external agents in a container',{type:'checkbox'})
    crew.append(action('Start team',async()=>{
     const chosen=boxes=>boxes.filter(([,box])=>box.checked).map(([id])=>id)
     if(!chosen(jobBoxes).length||!chosen(staffBoxes).length)throw Error('Choose at least one task and one agent.')
     await request('/runtime/team','POST',{key:crypto.randomUUID().slice(0,32),tasks:chosen(jobBoxes),agents:chosen(staffBoxes),
-     allow_provider:crewConsent.checked,external:{access:'write',commands:crewCommands.checked}})
+     allow_provider:crewConsent.checked,external:{access:'write',commands:crewCommands.checked,isolated:crewIsolated.checked}})
     await navigate('Execution')
    },true))
    const verify=typed('details','','officeCard')

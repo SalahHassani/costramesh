@@ -25,7 +25,7 @@ from uuid import UUID, uuid4
 import httpx
 import psutil  # type: ignore[import-untyped]
 
-from bridges import storage
+from bridges import isolation, storage
 from bridges.runtimes import (
     INPUTS,
     RUNTIMES,
@@ -73,13 +73,17 @@ def address(url):
 
 
 class Gateway:
-    def __init__(self, http, token):
+    def __init__(self, http, token, secrets=()):
         self.http, self.token = http, token
+        # Short values are settings, and removing them would damage ordinary text.
+        self.secrets = (token, *(item for item in secrets if len(item) >= 16))
 
     def clean(self, value):
-        """Remove the credential from anything the tool may have printed."""
+        """Remove credentials from anything the tool may have printed."""
         if isinstance(value, str):
-            return value.replace(self.token, "[removed]").replace("\0", "")
+            for secret in self.secrets:
+                value = value.replace(secret, "[removed]")
+            return value.replace("\0", "")
         if isinstance(value, dict):
             return {key: self.clean(item) for key, item in value.items()}
         if isinstance(value, list):
@@ -187,6 +191,7 @@ class Worker:
         disk=Disk(),
     ):
         self.gateway, self.runtime, self.options = gateway, runtime, options
+        self.container = runtime.container
         self.root = root = storage.prepare_root(root)
         self.slots, self.timeout, self.extra = slots, timeout, extra
         self.disk, self.full = disk, False
@@ -229,7 +234,10 @@ class Worker:
                 "version": self.runtime.version(),
                 "environment": {
                     "system": sys.platform,
-                    "commands": "in its own sandbox"
+                    "isolation": "container" if self.container else "none",
+                    "commands": "in the container"
+                    if self.container
+                    else "in its own sandbox"
                     if self.runtime.contained
                     else "allowed"
                     if self.options.commands
@@ -246,6 +254,8 @@ class Worker:
 
     def recover(self):
         """End tools that outlived an earlier worker. Their runs were released."""
+        if self.container:
+            self.container.clear(self.instance)
         for path in (self.root / "runs").glob("*/process.json"):
             try:
                 saved = json.loads(path.read_text())
@@ -450,11 +460,15 @@ class Worker:
             storage.unpack(io.BytesIO(reply.content), folder / INPUTS)
 
     def execute(self, job):
+        if job.data["policy"].get("isolated") and not self.container:
+            self.give_back(job, "This run needs an isolated worker.", False)
+            return
         home, folder, session, before = self.prepare(job)
         commands = self.runtime.contained or (
-            self.options.commands and job.data["policy"]["commands"]
+            (self.options.commands or bool(self.container))
+            and job.data["policy"]["commands"]
         )
-        options = Options(self.options.model, commands)
+        options = Options(self.options.model, commands, bool(self.container))
         started = time.monotonic()
         seen = self.launch(job, home, folder, session, options)
         if job.stopped.is_set():
@@ -481,6 +495,11 @@ class Worker:
                 for item in (seen.report.get("messages") or [])[:4]
             ],
         }
+        if seen.blocked:
+            hosts = ", ".join(sorted(seen.blocked)[:5])
+            report["limitations"] = short(
+                f"{report['limitations']} Blocked network access: {hosts}.", 2000
+            )
         missing = self.deliver(job, home, folder, before)
         if missing:
             report["limitations"] = short(
@@ -502,11 +521,25 @@ class Worker:
             self.give_back(job, "The report was refused by the server.", False)
 
     def launch(self, job, home, folder, session, options):
+        command = self.runtime.command(job.data, folder, session, options)
+        if not self.container:
+            return self.supervise(job, home, folder, options, command)
+        access = job.data["policy"]["access"]
+        with isolation.Cell(
+            self.container, job.data["run"], self.instance, home, access
+        ) as cell:
+            seen = self.supervise(job, home, folder, options, cell.command(command))
+            seen.blocked = set(cell.proxy.blocked)
+        return seen
+
+    def supervise(self, job, home, folder, options, command):
         seen = Execution()
         process = subprocess.Popen(
-            self.runtime.command(job.data, folder, session, options),
+            command,
             cwd=folder,
-            env=environment(self.extra),
+            env=self.container.environment()
+            if self.container
+            else environment(self.extra),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -615,7 +648,7 @@ class Worker:
             folder,
             before,
             storage.CODE if code else storage.Limits(),
-            self.gateway.token.encode(),
+            [item.encode() for item in self.gateway.secrets],
             (INPUTS,),
         )
         missing = dict(found.skipped)
@@ -726,17 +759,56 @@ def main(arguments=None):
         action="store_true",
         help="let runs that allow it execute commands on this computer",
     )
+    parser.add_argument(
+        "--isolate",
+        choices=isolation.ENGINES,
+        help="run the tool in a container that sees only its own run",
+    )
+    parser.add_argument("--image", default="", help="sha256 digest of the tool's image")
+    parser.add_argument(
+        "--allow-host",
+        action="append",
+        default=[],
+        metavar="HOST",
+        help="one more host that isolated runs may reach",
+    )
+    parser.add_argument("--memory-mb", type=int, default=4096)
+    parser.add_argument("--cpus", type=float, default=2)
+    parser.add_argument("--processes", type=int, default=512)
     parser.add_argument("--once", action="store_true", help="stop after one run")
     parser.add_argument("--check", action="store_true", help="only inspect the tool")
     chosen = parser.parse_args(arguments)
     # Everything the worker and its tool create stays private to this user.
     os.umask(0o077)
     try:
-        runtime = RUNTIMES[chosen.runtime](chosen.binary)
-        ready = runtime.signed_in()
+        if "MESH_WORKER_TOKEN" in chosen.pass_env:
+            parser.error("The tool never receives the worker credential.")
+        kind = RUNTIMES[chosen.runtime]
+        container = None
+        if chosen.isolate:
+            if chosen.binary:
+                parser.error("An isolated run uses the tool inside the image.")
+            container = isolation.Container.configure(
+                chosen.isolate,
+                chosen.image,
+                hosts=frozenset({*kind.hosts, *chosen.allow_host}),
+                secrets=tuple(chosen.pass_env),
+                memory=chosen.memory_mb,
+                cpus=chosen.cpus,
+                processes=chosen.processes,
+            )
+        elif chosen.image or chosen.allow_host:
+            parser.error("--image and --allow-host need --isolate.")
+        runtime = kind(chosen.binary, container)
+        ready = runtime.ready()
         print(
             f"{runtime.name} {runtime.version()} at {runtime.binary}, "
-            + ("signed in." if ready else "not signed in."),
+            + ("signed in." if ready else "not signed in.")
+            + (
+                f" Name one of {' or '.join(runtime.keys)} with --pass-env."
+                if container and not ready
+                else ""
+            ),
             file=sys.stderr,
         )
         if chosen.check or not ready:
@@ -744,10 +816,11 @@ def main(arguments=None):
         token = credential(chosen.token_file)
         if not token or not chosen.root:
             parser.error("Give --root and a credential in MESH_WORKER_TOKEN or a file.")
-        if "MESH_WORKER_TOKEN" in chosen.pass_env:
-            parser.error("The tool never receives the worker credential.")
+        secrets = [os.environ.get(name, "") for name in chosen.pass_env]
         worker = Worker(
-            Gateway(httpx.Client(base_url=address(chosen.url), timeout=60), token),
+            Gateway(
+                httpx.Client(base_url=address(chosen.url), timeout=60), token, secrets
+            ),
             runtime,
             Path(chosen.root).expanduser(),
             Options(chosen.model, chosen.allow_commands),

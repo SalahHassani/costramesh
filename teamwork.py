@@ -209,7 +209,7 @@ def dispatch(db, room, run, key, agent):
     limits = settings.get("external") or {"access": "write", "commands": False}
     small = packet(db, room, key) or question(db, room, key)
     if small:
-        limits = {"access": "read", "commands": False}
+        limits = {**limits, "access": "read", "commands": False}
     request = agent_runs.Start(
         key=f"team:{run['id']}:{key}"[:100],
         task=key,

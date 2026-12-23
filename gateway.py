@@ -331,7 +331,8 @@ def offers(caller, instance):
     """This worker and the runs it could take now. Reads only."""
     db, room = caller.db, caller.room
     worker = db.execute(
-        "select slots,runtime,version from gateway_workers where room=%s and agent=%s and instance=%s",
+        """select slots,runtime,version,coalesce(details->'environment'->>'isolation','none')
+        from gateway_workers where room=%s and agent=%s and instance=%s""",
         (room, caller.agent, instance),
     ).fetchone()
     if not worker:
@@ -348,12 +349,13 @@ def offers(caller, instance):
         join work_tasks t on t.room=a.room and t.key=a.task
         where a.room=%s and a.agent=%s and a.state='ready' and not g.paused
           and a.settings->>'runtime'='external'
+          and (%s or coalesce(a.settings->'external'->>'isolated','false')='false')
           and not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
           and (t.revision<>a.task_revision or not exists(
             select 1 from work_dependencies d join work_tasks p on p.room=d.room and p.key=d.requires
             where d.room=a.room and d.task=a.task and p.status<>'completed'))
         order by (t.body->>'priority')::int desc,a.created,a.id limit 8""",
-        (room, caller.agent),
+        (room, caller.agent, worker[3] == "container"),
     ).fetchall()
     return worker, candidates
 
@@ -429,6 +431,7 @@ def start(caller, instance, worker, run, item, config):
                     "runtime": worker[1],
                     "version": worker[2],
                     "worker": str(instance),
+                    "isolation": worker[3],
                 }
             ),
         ),

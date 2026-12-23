@@ -76,6 +76,7 @@ class External(BaseModel):
     model_config = ConfigDict(extra="forbid")
     access: Literal["read", "write"] = "write"
     commands: bool = False
+    isolated: bool = False  # Only a worker that uses containers may take the run.
 
 
 class Start(BaseModel):
@@ -305,6 +306,8 @@ def create(db, room, actor, body, **origin):
         if previous[1].get("runtime") == "external":
             settings.update(runtime="external", external=limits)
         asked = {name: item for name, item in previous[1].items() if name not in ORIGIN}
+        if "external" in asked:  # Runs from before a new limit lack its default.
+            asked["external"] = External(**asked["external"]).model_dump()
         if run["task"] != body.task or asked != settings:
             raise HTTPException(409, "The run key already names a different request.")
         return present(run)

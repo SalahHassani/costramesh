@@ -63,7 +63,7 @@ def test_unusual_entries_are_named_and_never_followed(tmp_path):
     (folder / "folder").symlink_to(outside)
     os.mkfifo(folder / "pipe")
     (folder / ("long" * 60)).write_bytes(b"1")
-    found = collect(folder, limits=Limits(depth=2), secret=b"cmw_secret")
+    found = collect(folder, limits=Limits(depth=2), secrets=(b"cmw_secret",))
     assert "ok" in found.files and "key" not in found.files
     reasons = {name[:12]: reason for name, reason in found.skipped.items()}
     assert reasons == {
@@ -73,14 +73,14 @@ def test_unusual_entries_are_named_and_never_followed(tmp_path):
         "a/b": "too deep",
         "node_modules": "a generated folder",
         "longlonglong": "named in an unusable way",
-        "key": "withheld because it holds the worker key",
+        "key": "withheld because it holds a worker key",
     }
 
 
 def test_a_key_is_found_across_two_reads(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "CHUNK", 8)
     write(tmp_path, a=b"12345cmw_secret890")
-    assert "key" in collect(tmp_path, secret=b"cmw_secret").skipped["a"]
+    assert "key" in collect(tmp_path, secrets=(b"cmw_secret",)).skipped["a"]
 
 
 def test_a_known_folder_is_kept_even_when_it_looks_generated(tmp_path):

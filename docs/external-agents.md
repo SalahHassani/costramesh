@@ -20,7 +20,7 @@ Capabilities that a worker reports are shown for information. Only the owner's p
 ## Lifecycle of a run
 
 1. A coordinator adds the agent in **Virtual office → Agents → Add an agent**, or creates a shared agent with the `external` provider and `task.execute`. The coordinator then issues a credential.
-2. The coordinator starts a run for a task assigned to that agent. `external.access` is `read` or `write`. `external.commands` allows commands and is off by default. The worker's operator must allow commands too.
+2. The coordinator starts a run for a task assigned to that agent. `external.access` is `read` or `write`. `external.commands` allows commands and is off by default. `external.isolated` accepts only a worker that uses containers. The worker's operator must allow commands too.
 3. The worker claims the run once its dependencies are accepted, and receives the task, authorized context and a lease.
 4. Heartbeats renew the 90 second lease. Progress, files and code changes name the lease.
 5. The worker sends one report. A result waits for a person, a question waits for an answer, and a block fails the run with its reason.
@@ -77,6 +77,10 @@ The key can also come from `--token-file`, a file that only you can read. A serv
 | `--max-total-mb` | Disk space for the whole folder, 10240 by default. The oldest finished runs are removed first. A full folder takes no new work |
 | `--keep-days` | Days to keep finished runs, 14 by default |
 | `--pass-env NAME` | Give the tool one more environment variable, such as an API key. This can change who pays |
+| `--isolate` | Run the tool in a `docker` or `podman` container. See [trusted and isolated execution](isolation.md) |
+| `--image` | sha256 digest of the image for isolated runs |
+| `--allow-host` | One more host that isolated runs may reach |
+| `--memory-mb`, `--cpus`, `--processes` | Limits of one isolated run |
 | `--once` | Stop after one run |
 
 What the worker does for each run:
@@ -93,7 +97,7 @@ Claude Code runs with `--restricted`: your personal settings, hooks and MCP serv
 
 Codex runs with `codex exec` in its own sandbox. Your personal Codex settings and rules are not loaded. Codex reads and edits files through commands, so it always has them, but they have no network and can write only in the run's folder. A read only run can write nothing. These commands can still read other files that you can read, so use a separate account on a computer with private data. The two settings that allow commands apply to Claude Code.
 
-With commands allowed, Claude Code can run programs as you, outside that folder too. Allow this only for tasks you trust, on an account or computer without private data.
+With commands allowed, Claude Code can run programs as you, outside that folder too. Allow this only for tasks you trust, on an account or computer without private data. For other tasks use [isolated execution](isolation.md).
 
 Try it with the tool you are signed in to. This uses a little of your plan:
 

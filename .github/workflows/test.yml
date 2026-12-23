@@ -26,6 +26,8 @@ jobs:
           .venv/bin/ruff check .
           .venv/bin/mypy --check-untyped-defs .
           .venv/bin/python -m pytest -q
+          docker build -t costramesh-test -f tests/agent_image.Dockerfile tests
+          MESH_TEST_IMAGE=$(docker image inspect --format '{{.Id}}' costramesh-test) .venv/bin/python -m pytest -q tests/test_isolation.py
           .venv/bin/python -m examples.upgrade
           .venv/bin/python -m examples.federation
           .venv/bin/python -m examples.wakeup

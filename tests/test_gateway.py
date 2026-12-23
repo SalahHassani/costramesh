@@ -51,7 +51,7 @@ def test_worker_completes_a_reviewed_task(desk):
     job = worker.claim(key="claim-key-1")
     assert job == worker.claim(key="claim-key-1")
     assert (job["run"], job["attempt"]) == (rid, 1)
-    assert job["policy"] == {"access": "write", "commands": False}
+    assert job["policy"] == {"access": "write", "commands": False, "isolated": False}
     assert job["context"]["instructions"] == "Do work"
     assert worker.claim() is None
     assert worker.beat(job).json()["runs"][0]["continue"]
