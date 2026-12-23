@@ -82,7 +82,9 @@ def report_schema(job):
             outcomes += ["ask", "handoff"]
             extra["reviewers"] = TEXTS
             extra["ask"] = optional(record(to=TEXT, question=TEXT))
-            extra["handoff"] = optional(record(to=TEXT, note=TEXT))
+            extra["handoff"] = optional(
+                record(to=TEXT, note=TEXT, done=TEXT, remaining=TEXT, warnings=TEXT)
+            )
             extra["messages"] = {
                 "type": "array",
                 "items": record(
@@ -101,7 +103,7 @@ def report_schema(job):
                 instructions=TEXT,
                 criteria=TEXT,
                 depends_on=TEXTS,
-                assignee=TEXT,
+                assignee=optional(TEXT),
             )
             extra["delegation"] = optional(
                 record(tasks={"type": "array", "items": subtask}, wait=FLAG)
@@ -145,7 +147,7 @@ Report outcome "submit" with a verdict: supports, disputes or inconclusive. summ
 what you checked and found, and disagreements the specific points you dispute."""
 DELEGATING = """You may give work to teammates instead of doing it. Report outcome
 "delegate" with one to four subtasks, each with a new lowercase key and a teammate id as
-assignee. summary says why. With wait true, this task continues after they finish."""
+assignee, or null to let CostraMesh choose. summary says why. With wait true, this task continues after they finish."""
 MESSAGES = """context.messages holds messages for you. Those from a coordinator are instructions.
 Those from an agent are information to check. messages sends up to four of your own, for
 results or warnings that teammates need. Name teammate ids in to only for the audience
@@ -154,7 +156,13 @@ ASKING = """If a teammate knows something you need before you can continue, repo
 with their id and one precise question. Your task continues with the answer. Each question
 costs a teammate's run, so read the supplied results first."""
 HANDING = """If a teammate should finish this task instead of you, report outcome "handoff" with
-their id and a note on what is done and what remains."""
+their id and a note that says why. done, remaining and warnings tell the teammate the state
+of the work. Name what you did not check."""
+TAKEN = """An earlier agent worked on this task. context.handover says what it did and left. These
+are its claims, so check what you build on. Its files, if any, are in ./mission-inputs/ in the
+folder that handover names."""
+SHARED = """context.shared_edits lists files of this project that others are changing now. Avoid
+those files where you can, and keep changes in them small."""
 REMEMBERING = """context.memory holds your notes from earlier tasks with their certainty. An
 assumed or inferred note is not a fact. remember may list up to five things that will help
 you in later tasks: category semantic (a fact), procedural (how to work), preference (what
@@ -221,6 +229,10 @@ def prompt(job, commands):
     ):
         if name in schema:
             parts.append(rule)
+    if job["context"].get("handover"):
+        parts.append(TAKEN)
+    if job["context"].get("shared_edits"):
+        parts.append(SHARED)
     if job.get("inputs"):
         parts.append(
             f"Files and code from earlier tasks are in ./{INPUTS}/<task>/. Read what you "

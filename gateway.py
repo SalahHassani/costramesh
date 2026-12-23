@@ -170,6 +170,9 @@ class Ask(Model):
 class HandOff(Model):
     to: Short
     note: str = Field(max_length=2000, pattern=r"\S")
+    done: str = Field(default="", max_length=2000)
+    remaining: str = Field(default="", max_length=2000)
+    warnings: str = Field(default="", max_length=2000)
 
 
 class Report(Model):
@@ -516,6 +519,8 @@ def sources(payload):
     found = [(item["task"], item) for item in payload["dependency_results"]]
     if payload["review"]:
         found.append((payload["review"]["task"], payload["review"]))
+    if payload.get("handover", {}).get("files"):
+        found.append((payload["handover"]["folder"], payload["handover"]))
     return [
         (name, item)
         for name, item in found
@@ -785,6 +790,7 @@ def ask_reviewer(caller, run, principal, reviewer):
                 submission["summary"],
                 submission["evidence"],
                 f"agent:{caller.agent}",
+                teamwork.delivery(submission),
             )
         note = {"kind": "review_requested", "id": str(rid), "task": key}
         if teamwork.authorized_team(db, room, run, reviewer):

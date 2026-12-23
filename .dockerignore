@@ -7,6 +7,7 @@
 !capabilities.py
 !agent_memory.py
 !scheduling.py
+!handover.py
 !index.html
 !tasks.py
 !resources.py

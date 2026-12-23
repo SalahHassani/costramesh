@@ -59,6 +59,9 @@ class HandOff(ActionModel):
     action: Literal["hand_off"]
     to: UUID
     note: str = Field(max_length=2000, pattern=r"\S")
+    done: str = Field(default="", max_length=2000)
+    remaining: str = Field(default="", max_length=2000)
+    warnings: str = Field(default="", max_length=2000)
 
 
 class NewMemory(ActionModel):
@@ -260,7 +263,7 @@ def protocol(tools, publish, permissions=(), reviewing=False, connected=()):
                     "instructions": "what to do",
                     "criteria": "measurable result",
                     "depends_on": [],
-                    "assignee": "teammate ID",
+                    "assignee": "teammate ID, or null to let CostraMesh choose",
                 }
             ],
         }
@@ -280,7 +283,10 @@ def protocol(tools, publish, permissions=(), reviewing=False, connected=()):
         descriptions["hand_off"] = {
             "action": "hand_off",
             "to": "teammate ID",
-            "note": "what is done, what remains and what to watch for",
+            "note": "why the teammate should finish this",
+            "done": "what is done and how it was checked",
+            "remaining": "what remains",
+            "warnings": "what to watch for, and what you did not check",
         }
     if connected:
         descriptions["call_tool"] = {

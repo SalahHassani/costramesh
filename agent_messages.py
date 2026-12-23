@@ -330,9 +330,19 @@ def deliver(db, room, agent, run=None, *, acknowledged=True):
 
 def teammates(db, room, agent):
     return [
-        {"id": str(aid), "name": name, "role": role, "capabilities": tags[:8]}
-        for aid, name, role, tags in db.execute(
-            f"""select g.id,g.name,coalesce(m.role,''),g.config->'capabilities' from agents g
+        {
+            "id": str(aid),
+            "name": name,
+            "role": role,
+            "capabilities": tags[:8],
+            **({"working_on": doing[:4]} if doing else {}),
+        }
+        for aid, name, role, tags, doing in db.execute(
+            f"""select g.id,g.name,coalesce(m.role,''),g.config->'capabilities',
+              array(select t.body->>'title' from agent_runs r join work_tasks t
+                on t.room=r.room and t.key=r.task where r.room=g.room and r.agent=g.id
+                and r.state in ('ready','running','waiting_for_tool') order by r.created)
+            from agents g
             left join mission_roles m on m.room=g.room and m.agent=g.id
             where g.room=%s and g.id<>%s and {ELIGIBLE} order by (m.role is null),g.name,g.id limit 12""",
             (room, agent),

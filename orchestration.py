@@ -12,6 +12,7 @@ import agent_runs
 import capabilities
 import coordination
 import generation
+import handover
 import planning
 import scheduling
 import teamwork
@@ -62,6 +63,7 @@ class Reassignment(BaseModel):
     agent: UUID
     version: int = Field(ge=1)
     allow_provider: bool = False
+    note: str = Field(default="", max_length=1000)
 
 
 def request_state(db, room, key, actor):
@@ -411,11 +413,22 @@ def enqueue_team(db, room, actor, body):
     return result
 
 
-def reassign(db, room, run, agent, reason, actor, allow_provider=False, settled=False):
+def reassign(
+    db,
+    room,
+    run,
+    agent,
+    reason,
+    actor,
+    allow_provider=False,
+    settled=False,
+    parts=None,
+):
     """Give the task to another agent of the same owner, with its open code workspace."""
     settings, outside = run["settings"], run["settings"].get("runtime") == "external"
     if run["state"] == "running" and not outside and not settled:
         raise HTTPException(409, "Pause this run before moving its task.")
+    packet = handover.pack(db, room, run, reason, parts)
     if run["state"] in agent_runs.ACTIVE:
         agent_runs.close_step(db, room, run, "cancelled", {"reason": reason})
         agent_runs.set_task_state(db, room, run, "waiting")
@@ -462,6 +475,7 @@ def reassign(db, room, run, agent, reason, actor, allow_provider=False, settled=
     moved = agent_runs.create(
         db, room, run["actor"], request, team=settings.get("team"), tried=tried
     )
+    handover.give(db, room, moved["id"], packet)
     planning.event(
         db,
         room,
@@ -633,7 +647,9 @@ def routes(access):
                 room,
                 run,
                 body.agent,
-                "Moved by a coordinator.",
+                "Moved by a coordinator. " + body.note
+                if body.note.strip()
+                else "Moved by a coordinator.",
                 actor,
                 body.allow_provider,
             )

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections import Counter
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
@@ -76,7 +77,8 @@ class Subtask(BaseModel):
     capabilities: list[Tag] = Field(default_factory=list, max_length=12)
     technologies: list[Tag] = Field(default_factory=list, max_length=8)
     requires: list[Need] = Field(default_factory=list, max_length=12)
-    assignee: UUID
+    assignee: UUID | None = None
+    reviews: int = Field(default=0, ge=0, le=3)
 
 
 class Decision(BaseModel):
@@ -157,9 +159,40 @@ def validate(db, room, run, tasks):
     return ordered
 
 
+def choose(db, room, run, tasks):
+    """Find an agent for each subtask that names none, and spread them."""
+    import orchestration
+
+    settings, given = run["settings"], Counter(item.assignee for item in tasks)
+    team = {UUID(agent) for agent in settings.get("team", [])} or None
+    for item in tasks:
+        if item.assignee:
+            continue
+        options = [
+            entry
+            for entry in orchestration.recommendations(
+                db,
+                room,
+                run["actor"],
+                item.model_dump(mode="json"),
+                team,
+                settings["allow_provider"],
+            )
+            if entry["agent"] != run["agent"]
+        ]
+        if not options:
+            raise HTTPException(422, f"No agent can take the subtask {item.key}.")
+        best = min(options, key=lambda entry: given[entry["agent"]] // entry["slots"])
+        item.assignee = best["agent"]
+        given[best["agent"]] += 1
+    return tasks
+
+
 def propose(db, room, run, action):
     """Store a delegation. Automatic missions accept it. Other modes ask a coordinator."""
-    tasks = [Subtask.model_validate(item) for item in action.tasks]
+    tasks = choose(
+        db, room, run, [Subtask.model_validate(item) for item in action.tasks]
+    )
     validate(db, room, run, tasks)
     mission = planning.mission(db, room)
     did = uuid4()
@@ -434,13 +467,25 @@ def leave_waiting(db, room, run):
     )
 
 
-def digest(claim, evidence):
-    return hashlib.sha256(
-        json.dumps([claim, evidence], sort_keys=True).encode()
-    ).hexdigest()
+def digest(claim, evidence, delivered=None):
+    """Names exactly what a review is about, with the files and code when there are some."""
+    parts = [claim, evidence, *([delivered] if delivered else [])]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
-def request_review(db, room, run, reviewer, claim, evidence, requester):
+def delivery(submission):
+    return {
+        name: submission[name]
+        for name in ("artifacts", "workspace")
+        if submission.get(name)
+    }
+
+
+def submitted(submission):
+    return digest(submission["summary"], submission["evidence"], delivery(submission))
+
+
+def request_review(db, room, run, reviewer, claim, evidence, requester, delivered=None):
     row = db.execute(
         """select config,owner from agents where room=%s and id=%s and shared and id<>%s
         and config->'permissions' ? 'task.execute' and config->'permissions' ? 'task.review'""",
@@ -484,7 +529,7 @@ def request_review(db, room, run, reviewer, claim, evidence, requester):
             key,
             claim,
             Jsonb(evidence),
-            digest(claim, evidence),
+            digest(claim, evidence, delivered),
         ),
     )
     planning.event(
@@ -559,9 +604,11 @@ def reviews(db, room, run=None):
             "note": row[14],
             "same_owner": row[15],
             "current": row[16] is None
-            or digest(row[16]["summary"], row[16]["evidence"]) == row[17]
-            if row[4].startswith("agent:") is False
-            else True,
+            or row[4].startswith("agent:")
+            # Reviews from before M58 name the text only.
+            or row[17]
+            in (submitted(row[16]), digest(row[16]["summary"], row[16]["evidence"])),
+            "exact": bool(row[16]) and row[17] == submitted(row[16]),
         }
         for row in db.execute(
             """select v.id,v.subject_run,v.author,v.reviewer,v.requester,v.task,v.claim,v.evidence,
@@ -577,13 +624,113 @@ def reviews(db, room, run=None):
     ]
 
 
-def check_acceptance(db, room, run):
+def supporters(found):
+    """Different agents that support exactly what was submitted."""
+    return {
+        item["reviewer"]
+        for item in found
+        if item["exact"]
+        and (item["verdict"] == "supports" or item["resolution"] == "overruled")
+    }
+
+
+def request_required(db, room, run):
+    """Ask for the reviews that the task needs. Prefer a reviewer with another model."""
+    import orchestration
+
+    item = agent_runs.task(db, room, run["task"])
+    needed = item.get("reviews") or 0
+    if not needed or packet(db, room, run["task"]):
+        return
+    found = [entry for entry in reviews(db, room, run["id"]) if entry["exact"]]
+    asked = {entry["reviewer"] for entry in found}
+    submission = run["checkpoint"]["submission"]
+    options = orchestration.recommendations(
+        db,
+        room,
+        run["actor"],
+        {"key": item["key"], "capabilities": [], "languages": []},
+        allow_provider=run["settings"]["allow_provider"],
+        goal="quality",
+    )
+    models = dict(
+        db.execute(
+            """select id,concat(config->>'provider','/',coalesce(config->>'tool',''),'/',
+              config->>'model') from agents where room=%s""",
+            (room,),
+        ).fetchall()
+    )
+    options = [
+        entry
+        for entry in options
+        if entry["agent"] not in asked | {run["agent"]}
+        and "task.review" in entry["permissions"]
+        and authorized_team(db, room, run, entry["agent"])
+    ]
+    options.sort(key=lambda entry: models[entry["agent"]] == models[run["agent"]])
+    for entry in options[: max(0, needed - len(asked))]:
+        try:
+            with db.transaction():
+                _, key = request_review(
+                    db,
+                    room,
+                    run,
+                    entry["agent"],
+                    submission["summary"],
+                    submission["evidence"],
+                    "system",
+                    delivery(submission),
+                )
+        except HTTPException:
+            break
+        dispatch(db, room, run, key, entry["agent"])
+        asked.add(entry["agent"])
+    if len(asked) < needed:
+        planning.event(
+            db,
+            room,
+            run["task"],
+            "system",
+            "agent.review.missing",
+            run=str(run["id"]),
+            needed=needed,
+            asked=len(asked),
+        )
+
+
+def check_acceptance(db, room, run, actor, body):
     """A person must settle open disagreement before accepting the work."""
-    for review in reviews(db, room, run["id"]):
+    found = reviews(db, room, run["id"])
+    needed = agent_runs.task(db, room, run["task"]).get("reviews") or 0
+    support = len(supporters(found))
+    waiting = any(item["current"] and not item["verdict"] for item in found)
+    if support < needed or (waiting and body.without_reviews):
+        if not body.without_reviews:
+            raise HTTPException(
+                409,
+                f"This task needs {needed} independent reviews that support this exact "
+                f"result. It has {support}.",
+            )
+        if not body.message.strip():
+            raise HTTPException(422, "Say why you accept it without the reviews.")
+        planning.event(
+            db,
+            room,
+            run["task"],
+            actor,
+            "agent.review.waived",
+            run=str(run["id"]),
+            reason=body.message,
+            needed=needed,
+            support=support,
+        )
+    for review in found:
         if (
             review["current"]
             and not review["resolution"]
             and review["verdict"] != "supports"
+            # Not waiting for a verdict is the person's choice. Ignoring one is not.
+            and (review["verdict"] or not body.without_reviews)
         ):
             raise HTTPException(
                 409, "Resolve the open or disputed review before accepting this work."
@@ -655,6 +802,7 @@ def routes(access):
                 submission["summary"],
                 submission["evidence"],
                 actor,
+                delivery(submission),
             )
             queued = (
                 dispatch(db, room, run, key, body.reviewer)

@@ -15,6 +15,7 @@ import agent_memory
 import agent_messages
 import agent_runs as runs
 import generation
+import handover
 import knowledge
 import knowledge_index
 import ledger
@@ -24,6 +25,7 @@ import teamwork
 import tool_catalog
 import tool_runtime
 import usage
+import workspaces
 from agent_registry import provider_secret
 from context_builder import Context
 
@@ -137,6 +139,8 @@ def work_packet(db, room, run, task, config):
         "messages": run["checkpoint"].get("inbox", []),
         "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
         "review": review,
+        "handover": run["checkpoint"].get("handover", {}),
+        "shared_edits": workspaces.beside(db, room, run["task"], run["agent"]),
         "model_steps_remaining": run["settings"]["max_steps"] - run["step_count"],
     }
     return payload, evidence, role, review
@@ -447,6 +451,7 @@ def submit(db, room, run, action, refs, **delivered):
             "human_review": "pending",
         },
     )
+    teamwork.request_required(db, room, run)
 
 
 def send_message(db, room, run, principal, action, position=""):
@@ -563,6 +568,7 @@ def hand_off(db, room, run, principal, action):
             action.note[:200],
             f"agent:{run['agent']}",
             settled=True,
+            parts=action.model_dump(include=set(handover.PARTS)),
         )
         return
     name = db.execute(

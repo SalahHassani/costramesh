@@ -110,6 +110,7 @@ class Control(BaseModel):
     ]
     version: int = Field(ge=1)
     message: str = Field(default="", max_length=2000)
+    without_reviews: bool = False
     charged_tokens: int | None = Field(default=None, ge=0, le=10_000_000)
 
 
@@ -536,7 +537,7 @@ def control(db, room, rid, actor, body, policy):
         from knowledge_index import current_evidence
         from teamwork import check_acceptance
 
-        check_acceptance(db, room, run)
+        check_acceptance(db, room, run, actor, body)
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
             if current_evidence(db, room, reference["id"]) != (

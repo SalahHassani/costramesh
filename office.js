@@ -594,7 +594,7 @@
     drafts.delete(wid);note.value='';await refresh?.()
    }
    buttons.append(action('Run tests',async()=>{await request(path+'/checks','POST');await refresh?.()}),action('Approve changes',decide('approve'),true),
-    action('Request changes',decide('request_changes')),action('Update to latest version',decide('rebase')),action('Reject workspace',decide('reject')))
+    action('Request changes',decide('request_changes')),action('Update to latest version',decide('rebase')),action('Let the agent merge',decide('merge')),action('Reject workspace',decide('reject')))
    controls.append(buttons);panel.append(controls)
   }
   panel.append(typed('h3','Changes'),changes,typed('h3','Test results'),checks,typed('h3','History'),history)
@@ -607,7 +607,9 @@
    const node=card(item.task,item.state)
    node.append(typed('p','Revision '+item.head+' · based on project version '+item.base+' · '+item.profile,'officeMuted'))
    if(item.state==='open')node.append(typed('p',item.verified_by?'This exact revision passed its tests.':'This revision has not passed its tests yet.'))
-   if(item.state==='open'&&item.stale)node.append(typed('p',item.conflicts.length?'The project changed in the same files: '+item.conflicts.join(', ')+'.':'The project has a newer version. Update the workspace before approving.'))
+   if(item.unresolved?.length)node.append(typed('p','Conflict marks remain in: '+item.unresolved.join(', ')+'.'))
+   for(const other of item.others||[])node.append(typed('p',other.agent+' is also changing '+other.paths.join(', ')+' for '+other.task+'.','officeMuted'))
+   if(item.state==='open'&&item.stale)node.append(typed('p',item.conflicts.length?'The project changed in the same files: '+item.conflicts.join(', ')+'. Update first. If both changed the same lines, let the agent merge.':'The project has a newer version. Update the workspace before approving.'))
    if(item.note)node.append(typed('p','Review note · '+item.note))
    summary.replaceChildren(node)
    write(changes,item.changes,change=>{
@@ -742,6 +744,13 @@
   if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
   if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
   if(run.directive)node.append(typed('p','Pending control · '+run.directive,'officeMuted'))
+  if(checkpoint.handover){
+   const taken=typed('details'),from=checkpoint.handover
+   taken.append(typed('summary','Taken over from '+from.from),typed('p',from.reason))
+   for(const [part,label] of [['done','Done'],['remaining','Remaining'],['warnings','Watch for'],['last_result','Last result'],['last_progress','Last progress']])if(from[part])taken.append(typed('p',label+' · '+from[part]))
+   for(const item of from.files||[])taken.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
+   node.append(taken)
+  }
   if(checkpoint.submission){
    const result=typed('div','','officeResult')
    result.append(typed('p',checkpoint.submission.summary))
@@ -779,9 +788,19 @@
    response.oninput=()=>drafts.set(run.id,response.value)
    if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
    else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))
+   const needed=team.tasks?.find(item=>item.key===run.task)?.reviews||0
+   const support=new Set(team.reviews.filter(item=>item.run===run.id&&item.exact&&(item.verdict==='supports'||item.resolution==='overruled')).map(item=>item.reviewer)).size
+   if(needed>support||team.reviews.some(item=>item.run===run.id&&item.current&&!item.verdict)){
+    if(needed)node.append(typed('p',support+' of '+needed+' required reviews support this result.','officeMuted'))
+    controls.append(action('Accept without reviews',async()=>{
+     if(!response.value.trim())throw Error('Write the reason in the text field first.')
+     await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_reviews:true})
+     drafts.delete(run.id);await refresh?.()
+    }))
+   }
   }
   const reviewers=team.reviewers.filter(agent=>agent.id!==run.agent)
-  if(run.state==='verifying'&&reviewers.length&&!team.reviews.some(item=>item.run===run.id&&item.current)){
+  if(run.state==='verifying'&&reviewers.length&&(!team.reviews.some(item=>item.run===run.id&&item.current)||(team.tasks?.find(item=>item.key===run.task)?.reviews||0)>team.reviews.filter(item=>item.run===run.id&&item.exact).length)){
    const reviewer=field(node,'Reviewer',{type:'select',options:reviewers.map(agent=>[agent.id,agent.name])})
    controls.append(action('Ask for a review',async()=>{
     await request('/runtime/reviews','POST',{run:run.id,reviewer:reviewer.value});await refresh?.()
@@ -790,10 +809,11 @@
   const others=(team.agents||[]).filter(agent=>agent.id!==run.agent&&agent.owner===run.actor&&agent.shared&&agent.permissions?.includes('task.execute'))
   if(others.length&&!['completed','cancelled'].includes(run.state)&&(run.state!=='running'||worker?.runtime!=='native')){
    const move=typed('details'),target=field(move,'Agent',{type:'select',options:others.map(agent=>[agent.id,agent.name+' · '+runtimeName(agent.runtime)])})
+   const why=field(move,'Note for the next agent')
    move.prepend(typed('summary','Move to another agent'))
    move.append(action('Move this task',async()=>{
     if(!confirm('Stop this run and give the task to the selected agent? It may use its configured model service.'))return
-    await request('/runtime/runs/'+run.id+'/reassign','POST',{agent:target.value,version:run.version,allow_provider:true});await refresh?.()
+    await request('/runtime/runs/'+run.id+'/reassign','POST',{agent:target.value,version:run.version,allow_provider:true,note:why.value});await refresh?.()
    }))
    node.append(move)
   }
@@ -905,8 +925,8 @@
   panel.append(typed('h3','Agent runs'),runs,typed('h3','Artifact checks'),checks)
   let previous=''
   await source(view,()=>Promise.all([request('/runtime/runs'),request('/runtime/checks'),request('/runtime/health'),
-   request('/runtime/delegations'),request('/runtime/reviews'),request('/agents')]),([items,artifacts,health,delegations,reviews,agents])=>{
-   const team={delegations,reviews,agents,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
+   request('/runtime/delegations'),request('/runtime/reviews'),request('/agents'),request('/plan/tasks')]),([items,artifacts,health,delegations,reviews,agents,planned])=>{
+   const team={tasks:planned,delegations,reviews,agents,reviewers:agents.filter(agent=>agent.permissions?.includes('task.review'))}
    worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker. Queued work will wait for one to connect.'
    if(runs.contains(document.activeElement)&&document.activeElement.matches('textarea,input'))return
    const revision=JSON.stringify([items.map(item=>[item.id,item.version,item.checkpoint.progress]),artifacts.map(item=>[item.id,item.state]),

@@ -81,6 +81,7 @@ class Task(BaseModel):
     file_checks: list[FileCheck] = Field(default_factory=list, max_length=8)
     runtimes: list[Tag] = Field(default_factory=list, max_length=8)
     requires: list[Need] = Field(default_factory=list, max_length=12)
+    reviews: int = Field(default=0, ge=0, le=3)
 
 
 class WorkResult(BaseModel):

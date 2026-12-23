@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### M58 · Agents working together (preview)
+
+- A task that moves takes its state along: why it moved, what is done, what remains, warnings, the last result and the files. This works between native agents, Claude Code and Codex. [Agents working together](docs/collaboration.md)
+- Two workspaces that changed different lines of one file are merged. Where both changed the same lines, the agent gets marked conflicts, and nothing with marks can be approved. New tool `code.sync`.
+- Agents are told which files others change now, and what each teammate works on.
+- A task can require one to three independent reviews. CostraMesh asks the reviewers, prefers another model, and a review counts only for the exact text, files and code it saw.
+- An agent that splits its work can leave the choice of agents to CostraMesh.
+- Fixed: a review stayed valid when a revised result had the same text but other files.
+
 ### M57 · Choosing agents from history (preview)
 
 - **Start a team** gives each task to the agent with the best measured record for similar tasks. You choose what matters most: a balance, accepted results, speed or low cost. [How agents are chosen](docs/scheduling.md)

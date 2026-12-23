@@ -70,3 +70,11 @@ No extra runs. Do this after an agent of each tool has at least five accepted or
 1. Open **Start a team**, then **Who fits a task best**. Compare the numbers of each agent with what you saw.
 2. Change what matters most. Expect that the first agent changes only when the numbers explain it.
 3. Start a team with two tasks. In the mission timeline, find the reason of each choice.
+
+## 9. Real teamwork (M58)
+
+Uses about eight short runs with Claude Code and Codex in one sandbox.
+
+1. Give Claude Code a task in two steps, and tell it to hand over to Codex after the first. Expect that Codex continues from the handover and does not start again.
+2. Open two workspaces of one project for the two agents, and ask both to change the same function. Approve one, choose **Let the agent merge** on the other and request a revision. Expect a file without marks, and passing tests.
+3. Create a task with one required review for Claude Code. Expect that Codex is asked, and check whether its findings are useful.

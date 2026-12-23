@@ -300,6 +300,126 @@ def conflicts(base, ours, theirs):
     )
 
 
+OURS, THEIRS = "<<<<<<< this workspace", ">>>>>>> project version"
+
+
+def merge_text(base, ours, theirs):
+    """Merge three versions of a text by lines. Return the text and whether both sides clash."""
+    with tempfile.TemporaryDirectory() as folder:
+        paths = []
+        for name, content in (("ours", ours), ("base", base), ("theirs", theirs)):
+            paths.append(Path(folder, name))
+            paths[-1].write_bytes(content)
+        try:
+            done = subprocess.run(
+                [
+                    "git",
+                    "merge-file",
+                    "-p",
+                    *("-L", OURS[8:], "-L", "base", "-L", THEIRS[8:]),
+                    *map(str, paths),
+                ],
+                capture_output=True,
+                timeout=10,
+                check=False,
+                cwd=folder,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return None, True
+    if done.returncode < 0 or done.returncode > 127:
+        return None, True  # A binary file, or git could not read it.
+    return done.stdout, done.returncode > 0
+
+
+def combine(db, room, base, ours, theirs):
+    """Bring the project's newer version into a workspace.
+
+    Returns the tree, the files merged by lines, the files with marked conflicts and those
+    that need a decision because one side deleted them or they are not text."""
+    tree = dict(theirs)
+    merged: list[str] = []
+    marked: list[str] = []
+    undecided: list[str] = []
+    for path in {*base, *ours}:
+        if ours.get(path) != base.get(path):
+            if path in ours:
+                tree[path] = ours[path]
+            else:
+                tree.pop(path, None)
+    for path in conflicts(base, ours, theirs):
+        if path not in ours or path not in theirs:
+            undecided.append(path)
+            continue
+        found = blobs(db, room, [t[path] for t in (base, ours, theirs) if path in t])
+        text, clash = merge_text(
+            found[base[path]] if path in base else b"",
+            found[ours[path]],
+            found[theirs[path]],
+        )
+        if text is None:
+            undecided.append(path)
+            continue
+        tree[path] = store_blobs(db, room, [text])[0]
+        (marked if clash else merged).append(path)
+    return tree, merged, marked, undecided
+
+
+def unresolved(db, room, item):
+    """Changed files that still hold conflict marks."""
+    changed = [
+        path for path, sha in item["tree"].items() if sha != item["base_tree"].get(path)
+    ]
+    content = blobs(db, room, [item["tree"][path] for path in changed])
+    return sorted(
+        path
+        for path in changed
+        if {OURS.encode(), THEIRS.encode()}
+        & {line.rstrip() for line in content[item["tree"][path]].splitlines()}
+    )
+
+
+def others(db, room, item):
+    """Files that other open workspaces of the same project change now."""
+    found = []
+    for agent, task, tree, base in db.execute(
+        """select a.name,w.task,r.tree,b.tree from workspaces w
+        join agents a on a.room=w.room and a.id=w.agent
+        join workspace_revisions r on r.room=w.room and r.workspace=w.id and r.number=w.head
+        join project_versions b on b.room=w.room and b.project=w.project and b.version=w.base
+        where w.room=%s and w.project=%s and w.id<>%s and w.state='open' and w.head>0
+        order by w.created limit 20""",
+        (room, item["project"], item["id"]),
+    ):
+        paths = sorted(p for p in {*tree, *base} if tree.get(p) != base.get(p))
+        if paths:
+            found.append({"agent": agent, "task": task, "paths": paths[:20]})
+    return found
+
+
+def beside(db, room, task, agent):
+    """The same for the workspace of a task, for the agent that works in it."""
+    row = db.execute(
+        """select id from workspaces where room=%s and task=%s and agent=%s and state='open'
+        order by created desc limit 1""",
+        (room, task, agent),
+    ).fetchone()
+    return others(db, room, workspace(db, room, row[0])) if row else []
+
+
+def bring_in(db, room, item, author):
+    """Move a workspace to the project's current version, with marks where both changed."""
+    current = project_tree(db, room, item["project"], item["project_version"])
+    tree, merged, marked, undecided = combine(
+        db, room, item["base_tree"], item["tree"], current
+    )
+    result = revise(db, room, item, tree, author, "Bring in the current version")
+    db.execute(
+        "update workspaces set base=%s where room=%s and id=%s",
+        (item["project_version"], room, item["id"]),
+    )
+    return {**result, "merged": merged, "conflicts": marked, "kept": undecided}
+
+
 def queue_check(db, room, item, actor, execution=None):
     settings = container(item["profile"])
     if not settings:
@@ -610,6 +730,8 @@ def tool_list(db, room, agent, args):
         "revision": item["head"],
         "files": sorted(item["tree"])[:200],
         "review_note": item["note"],
+        "outdated": item["base"] != item["project_version"],
+        "others_are_changing": others(db, room, item),
     }
 
 
@@ -630,9 +752,14 @@ def save(db, room, agent, args, item, path, text):
         tree = {name: sha for name, sha in item["tree"].items() if name != path}
         if text is not None:
             tree[path] = store_blobs(db, room, [text.encode()])[0]
-        return revise(
+        result = revise(
             db, room, item, tree, f"agent:{agent}", args.get("message", "Edit " + path)
         )
+        beside_it = [o for o in others(db, room, item) if path in o["paths"]]
+        if beside_it:
+            names = ", ".join(f"{o['agent']} ({o['task']})" for o in beside_it[:3])
+            result["warning"] = f"Also changed by {names}. Keep this change small."
+        return result
     except HTTPException as error:
         raise ValueError(str(error.detail)) from error
 
@@ -662,6 +789,18 @@ def tool_replace(db, room, agent, args):
         args["path"],
         text.replace(args["old"], args["new"]),
     )
+
+
+def tool_sync(db, room, agent, args):
+    item = assigned(db, room, agent, args)
+    if args["revision"] != item["head"]:
+        raise ValueError("The workspace changed. Read its current revision first.")
+    if item["base"] == item["project_version"]:
+        return {"revision": item["head"], "outdated": False}
+    try:
+        return bring_in(db, room, item, f"agent:{agent}")
+    except HTTPException as error:
+        raise ValueError(str(error.detail)) from error
 
 
 def tool_diff(db, room, agent, args):
@@ -726,6 +865,13 @@ tool_runtime.BUILTINS.update(
             ),
             tool_replace,
         ),
+        "code.sync": tool_runtime.Builtin(
+            "Bring the project's newest version into your workspace. Conflicts are marked.",
+            tool_runtime.schema(
+                ("workspace", "revision"), workspace=WORKSPACE, revision=REVISION
+            ),
+            tool_sync,
+        ),
         "code.diff": tool_runtime.Builtin(
             "Show all changes in a workspace against its base.",
             tool_runtime.schema(("workspace",), workspace=WORKSPACE),
@@ -750,7 +896,7 @@ class Open(BaseModel):
 
 class Review(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["approve", "reject", "request_changes", "rebase"]
+    action: Literal["approve", "reject", "request_changes", "rebase", "merge"]
     digest: str = Field(min_length=64, max_length=64)
     note: str = Field(default="", max_length=2000)
 
@@ -781,21 +927,20 @@ def review(db, room, wid, actor, body):
     result: dict = {}
     if body.action == "rebase":
         current = project_tree(db, room, item["project"], item["project_version"])
-        clash = conflicts(item["base_tree"], item["tree"], current)
-        if clash:
-            raise HTTPException(409, "Both sides changed: " + ", ".join(clash[:10]))
-        tree = dict(current)
-        for path in {*item["base_tree"], *item["tree"]}:
-            if item["tree"].get(path) != item["base_tree"].get(path):
-                if path in item["tree"]:
-                    tree[path] = item["tree"][path]
-                else:
-                    tree.pop(path, None)
-        result = revise(db, room, item, tree, actor, "Rebase on the current version")
-        db.execute(
-            "update workspaces set base=%s where room=%s and id=%s",
-            (item["project_version"], room, wid),
+        _, _, marked, undecided = combine(
+            db, room, item["base_tree"], item["tree"], current
         )
+        if clash := sorted([*marked, *undecided]):
+            raise HTTPException(
+                409, "Both sides changed the same lines: " + ", ".join(clash[:10])
+            )
+        result = bring_in(db, room, item, actor)
+    elif body.action == "merge":
+        # The agent resolves the marks. What it cannot see marked keeps its own version.
+        result = bring_in(db, room, item, actor)
+        if result["conflicts"]:
+            note = "Resolve the marked conflicts in: " + ", ".join(result["conflicts"])
+            body.note = f"{note}. {body.note}".strip()[:2000]
     elif body.action == "approve":
         if item["base"] != item["project_version"]:
             raise HTTPException(
@@ -803,6 +948,8 @@ def review(db, room, wid, actor, body):
             )
         if item["tree"] == item["base_tree"]:
             raise HTTPException(409, "The workspace has no changes.")
+        if left := unresolved(db, room, item):
+            raise HTTPException(409, "Conflicts remain in: " + ", ".join(left[:10]))
         check = verified(db, room, item)
         if not check:
             raise HTTPException(409, "This exact revision needs a passed check.")
@@ -1023,6 +1170,8 @@ def routes(access):
                 **result,
                 "stale": item["base"] != item["project_version"],
                 "conflicts": conflicts(item["base_tree"], item["tree"], current),
+                "unresolved": unresolved(db, room, item),
+                "others": others(db, room, item),
                 "verified_by": check,
                 "changes": changes(db, room, item["base_tree"], item["tree"]),
                 "history": [

@@ -109,6 +109,7 @@
    const depends=field(form,'Dependency task keys (comma-separated)')
    const technology=field(form,'Technologies (comma-separated)')
    const needs=field(form,'Needs from the agent, such as commands.run (comma-separated, ! asks for proof)')
+   const reviews=field(form,'Independent agent reviews before acceptance',{kind:'select',options:[['0','None'],['1','1'],['2','2'],['3','3']]})
    const language=languageFields(form,{})
    const assignee=field(form,'Assigned agent',{kind:'select',options:[
     ['','Unassigned'],...agents.filter(agent=>agent.shared).map(agent=>[agent.id,agent.name]),
@@ -117,7 +118,7 @@
     await request('/plan/tasks','PUT',{key:key.value,title:title.value,instructions:instructions.value,
      criteria:criteria.value,depends_on:tags(depends.value),technologies:tags(technology.value),
      requires:tags(needs.value).map(item=>({capability:item.replace(/!$/,''),verified:item.endsWith('!')})),
-     assignee:assignee.value||null,...language()})
+     reviews:Number(reviews.value),assignee:assignee.value||null,...language()})
     key.value=title.value=instructions.value=criteria.value=depends.value='';await load()
    }))
    const detail=element('details');detail.append(element('summary','New task'),form);body.append(detail)
