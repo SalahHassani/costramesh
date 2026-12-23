@@ -21,6 +21,7 @@ import knowledge_index
 import ledger
 import model_router
 import planning
+import shared_memory
 import teamwork
 import tool_catalog
 import tool_runtime
@@ -136,6 +137,9 @@ def work_packet(db, room, run, task, config):
         "dependency_results": dependencies,
         "shared_evidence": evidence_context,
         "memory": agent_memory.recall(db, room, run, task, config),
+        "shared_memory": shared_memory.recall(
+            db, room, run, task, mission["objective"], config
+        ),
         "recent_checkpoints": run["checkpoint"].get("journal", [])[-6:],
         "messages": run["checkpoint"].get("inbox", []),
         "teammates": agent_messages.teammates(db, room, run["agent"]) if team else [],
@@ -173,6 +177,7 @@ def build_context(db, room, run, task, config):
         [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         evidence,
         payload["memory"],
+        payload["shared_memory"],
     )
 
 
@@ -382,6 +387,7 @@ def prepare_step(db, room, run, item, config):
     number = run["step_count"] + 1
     runs.transition(db, room, run, "running")
     agent_memory.used(db, room, run, context.memory)
+    shared_memory.used(db, room, run, context.shared_memory)
     db.execute(
         """update agent_runs set fence=%s,deadline=clock_timestamp()+interval '150 seconds',
         step_count=%s where room=%s and id=%s""",
@@ -739,6 +745,9 @@ def apply_action(db, room, run, principal, policy, output, refs):
             raise ValueError("A review task needs a verdict.")
         submit(db, room, run, action, refs)
         agent_memory.remember(db, room, run, principal[7], action.remember)
+        shared_memory.contribute(
+            db, room, run, principal[7], action.share, action.assess
+        )
         return
     if isinstance(action, actions.Finding):
         if not run["settings"]["publish_findings"] or not policy.check(

@@ -67,13 +67,18 @@ RIGHTS = {
     ),
     "memory.recall": Contract(
         "Use its memory",
-        "Gets its own and the team's memories that fit the task.",
-        "Only approved ones, within its memory budget.",
+        "Gets its own memories and the shared ones that fit the task.",
+        "Within its memory budget, each with its state and source.",
     ),
     "memory.keep": Contract(
         "Keep memories",
-        "Proposes what to remember, and gets a note on how each run ended.",
-        "It cannot verify. Rules, preferences and team memories wait for a person.",
+        "Adds to its own and the shared memory, and gets a note on how each run ended.",
+        "It cannot verify, edit or delete. Rules and decisions wait for a person.",
+    ),
+    "memory.verify": Contract(
+        "Check shared memory",
+        "Verifies or rejects records of other agents, with evidence.",
+        "Only kinds that a person opened for it, and never its own records.",
     ),
     "knowledge.read": Contract(
         "Read shared knowledge",

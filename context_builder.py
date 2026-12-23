@@ -14,6 +14,7 @@ class Context:
     messages: list[dict[str, str]]
     evidence: list[dict[str, str | int]]
     memory: list[dict[str, str]] = field(default_factory=list)
+    shared_memory: dict = field(default_factory=dict)
 
     def allowance(self, max_output):
         # A local byte estimate with framing margin. Provider-reported usage is authoritative.

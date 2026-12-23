@@ -74,12 +74,62 @@ class NewMemory(ActionModel):
     replaces: str | None = Field(default=None, max_length=64)
 
 
+Category = Literal[
+    "fact",
+    "discovery",
+    "decision",
+    "procedure",
+    "lesson",
+    "outcome",
+    "issue",
+    "preference",
+    "reference",
+    "warning",
+]
+Written = r"^[^\x00]*[^\s\x00][^\x00]*$"
+Reference = Annotated[str, Field(max_length=64, pattern=r"^(M-\d{1,9}|[0-9a-f-]{36})$")]
+
+
+class Evidence(ActionModel):
+    """Something that can be opened. The server checks that it exists."""
+
+    kind: Literal["file", "run", "task", "knowledge", "memory", "url"]
+    id: str = Field(min_length=1, max_length=500, pattern=r"^[^\x00\s]+$")
+    version: int | None = Field(default=None, ge=1, lt=2**31)
+
+
+class Contribution(ActionModel):
+    """A new record for the shared memory. Nobody says here that it is verified."""
+
+    category: Category
+    title: str = Field(max_length=160, pattern=Written)
+    content: str = Field(max_length=4000, pattern=Written)
+    basis: Literal["observed", "inferred", "assumed"] = "observed"
+    confidence: Literal["low", "medium", "high"] = "medium"
+    evidence: list[Evidence] = Field(default_factory=list, max_length=12)
+    relation: Literal["corrects", "supersedes", "adds"] | None = None
+    target: Reference | None = None
+    related: list[Reference] = Field(default_factory=list, max_length=12)
+    days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class Assessment(ActionModel):
+    """What an agent found when it checked a record of somebody else."""
+
+    memory: Reference
+    verdict: Literal["verified", "rejected"]
+    basis: str = Field(min_length=10, max_length=1000, pattern=r"^[^\x00]*$")
+    evidence: list[Evidence] = Field(default_factory=list, max_length=12)
+
+
 class Submit(ActionModel):
     action: Literal["submit"]
     summary: Text
     evidence: list[UUID] = Field(default_factory=list, max_length=8)
     limitations: str = Field(default="", max_length=2000)
     remember: list[NewMemory] = Field(default_factory=list, max_length=5)
+    share: list[Contribution] = Field(default_factory=list, max_length=5)
+    assess: list[Assessment] = Field(default_factory=list, max_length=5)
 
 
 class Message(ActionModel):
@@ -220,13 +270,34 @@ def protocol(tools, publish, permissions=(), reviewing=False, connected=()):
     if "memory.keep" in permissions:
         entry = {
             "category": "semantic (a fact), procedural (how to work), preference (what "
-            "people want), team (for every agent) or working (for this task)",
+            "people want) or working (for this task)",
             "content": "one lasting fact that will help later tasks, without secrets",
             "basis": "observed, inferred or assumed. Be honest",
             "confidence": "low, medium or high",
             "replaces": "id of a memory that this corrects, or null",
         }
-        descriptions["submit"] |= {"remember": [entry]}
+        record = {
+            "category": "fact, discovery, decision, procedure, lesson, issue, preference, "
+            "reference or warning",
+            "title": "short title",
+            "content": "what every agent here should know, without secrets",
+            "basis": "observed, inferred or assumed. Be honest",
+            "confidence": "low, medium or high",
+            "evidence": [
+                {"kind": "file, run, task, knowledge, memory or url", "id": "its id"}
+            ],
+            "relation": "corrects, supersedes or adds, or null. Records are never edited",
+            "target": "id of the record it corrects or adds to, such as M-12, or null",
+        }
+        descriptions["submit"] |= {"remember": [entry], "share": [record]}
+    if "memory.verify" in permissions:
+        check = {
+            "memory": "id of another agent's record that you checked, such as M-12",
+            "verdict": "verified or rejected",
+            "basis": "how you checked it. That others say the same is no reason",
+            "evidence": [{"kind": "file, run, task, knowledge or url", "id": "its id"}],
+        }
+        descriptions["submit"] |= {"assess": [check]}
     if tools:
         descriptions["tool"] = {
             "action": "tool",

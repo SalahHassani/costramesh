@@ -12,6 +12,7 @@ Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16
 | [M64 · Security](#m64--security) | Done, not reviewed by another person | `feat(m64)` |
 | [M65 · Several hosts and recovery](#m65--several-hosts-and-recovery) | Done on one computer, no second physical host used yet | `feat(m65)` |
 | [M66 · Events](#m66--events) | Done | `feat(m66)` |
+| [M67 · Shared memory](#m67--shared-memory) | Done, no real model has used it yet | `feat(m67)` |
 
 The commit column has the start of the commit message, because a commit cannot contain its own hash. `git log --oneline --grep 'm61'` shows the hash.
 
@@ -30,6 +31,9 @@ The owner of the project allowed this on 23 December 2026: where another way is 
 | M65 | Encrypted backups, keys separate | Public key encryption. With one shared key, the server that makes the backups could also open them |
 | M66 | A durable mechanism that delivers events | No separate message broker. The events table is the only record, and PostgreSQL's own notices only wake readers. A broker would be a second place that can disagree with the first |
 | M66 | Actor identity | Two fields: whose work it is, and who really caused it. The database fills in the second from the session or key |
+| M67 | Verification status is a field of the record | It is a second list. A record that nobody changes cannot have a field that changes |
+| M67 | Agents verify according to policy | The policy cannot open decisions, procedures and preferences. A text that steers all agents needs a person in every sandbox |
+| M67 | Controlled deletion | The content goes, and the number, author, hash and reason stay. A complete deletion would look the same as a manipulation |
 
 ## Before the first change
 
@@ -125,3 +129,18 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Limits | Heartbeats became slower in the heaviest test, within the limit. No measurement over a real network |
 | Docs | [Events](events.md), [performance](performance.md#events) |
 | Remaining | Nothing |
+
+## M67 · Shared memory
+
+**What it does.** Each sandbox has one memory that all its agents and people add to and nobody can rewrite. Agents get what fits their task, sorted by what it is worth.
+
+| | |
+| --- | --- |
+| Files | New `shared_memory.py`, `redaction.py`, `office_memory.js`, `tests/test_shared_memory.py`, `examples/memory_browser.py`, `docs/shared-memory.md`. Changed `agent_memory.py`, `agent_actions.py`, `agent_runtime.py`, `gateway.py`, `bridges/runtimes.py`, `capabilities.py`, `office.js`, `office.css`, docs |
+| Architecture | Records and decisions about them are two lists that only grow. The state of a record is its last decision. An agent reports records with its result, in the native runtime and through the gateway alike |
+| Database | Revision 35: `shared_memories`, `shared_memory_decisions`, `shared_memory_policies`, a view with the current state, and triggers that refuse changes and calculate the hash. The team memories were copied, and their old rows stay, so going back loses only what is new |
+| Tests | 24 new ones: origin, changes in every way, corrections, repetition, rules for steering kinds, verification by agents, references, secrets, what only people see, expiry, erasing, the budget, native agents and the move of old memories. A browser check of the page. Full suite: 475 passed, 7 skipped, 1 failed. That test found a foreign key that could have blocked the removal of a sandbox. It is corrected, and the affected tests passed after it |
+| Security | A record cannot be changed through the server. Common credentials are refused. What only people may see is not given to agents, and events name only the number |
+| Limits | An agent's unverified claim reaches others before a person has looked, unless you choose otherwise. Search compares words. No real model has used it |
+| Docs | [Shared memory](shared-memory.md), [agent memory](memory.md) |
+| Remaining | A run with real models: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |

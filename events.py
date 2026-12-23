@@ -68,6 +68,7 @@ REFERENCES = {
     "workspace": "/projects/workspaces/{}",
     "agent": "/agents/{}/contract",
     "entry": "/knowledge/{}/versions",
+    "record": "/shared-memory/{}",
     "conversation": "/conversations/{}/messages",
 }
 

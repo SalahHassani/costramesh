@@ -35,7 +35,7 @@ CLASSES = {
     ACTIVE: """agents assignments circles code_leases code_projects conversation_agents
         credentials generation_jobs installations member_keys memory mission_roles mission_templates
         mesh_schema peer_links primary_missions profiles registered_tools
-        room_usage_budgets usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
+        room_usage_budgets shared_memory_policies usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
     TEMPORARY: """api_processes api_sessions request_limits gateway_requests peer_nonces wake_queue worker_heartbeats""",
     HISTORY: """agent_delegations agent_memories agent_memory_versions agent_questions agent_runs artifact_checks
@@ -48,7 +48,8 @@ CLASSES = {
         primary_mission_versions provider_statements sandbox_invites security_events work_events""",
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
-        knowledge_versions project_versions projects run_artifacts versions""",
+        knowledge_versions project_versions projects run_artifacts shared_memories
+        shared_memory_decisions versions""",
     ANALYTICS: "agent_run_steps storage_samples usage_records",
 }
 KIND = {table: kind for kind, names in CLASSES.items() for table in names.split()}
@@ -60,7 +61,7 @@ REMOVED = {
     "wake_queue": "attempts>=5 and due<clock_timestamp()-interval '7 days'",
     "worker_heartbeats": "seen<clock_timestamp()-interval '1 day'",
     "storage_samples": "day<current_date-400",
-    "agent_memories": "expires<clock_timestamp()-interval '30 days'",
+    "agent_memories": "agent is not null and expires<clock_timestamp()-interval '30 days'",
 }
 BATCH = 1000
 LOCK = 17680525

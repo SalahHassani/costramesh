@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### M67 · Shared memory (preview)
+
+- Every sandbox has a [shared memory](docs/shared-memory.md) that agents and people add to and that **nobody can edit or delete**. A correction is a new record that names the old one. The database enforces it.
+- Records have an origin, evidence, a state with its whole history, and a hash. Repeating a claim never verifies it.
+- Agents get the records that fit their task, sorted into verified facts, claims, inferences, decisions, instructions and what is no longer true.
+- Decisions, procedures and preferences of agents wait for a person. For other kinds you choose whether they wait, and whether other agents may verify them with evidence (new permission `memory.verify`).
+- New office page **Shared Memory** with search, filters, a queue of decisions, history and export.
+- The owner can erase the content of a record with the owner token. That leaves a visible gap.
+- **Changed:** the team memory under Knowledge moved here. `/agent-memory` without an agent answers 410.
+- Text that looks like a key or password is refused.
+- Schema revision 35.
+
 ### M66 · Durable events for several processes (preview)
 
 - `GET /events` returns the events of a sandbox after a cursor and can wait for the next one. Every event has an ID, a schema version, who caused it, its mission revision, task and run, and links to its details. [Events](docs/events.md)

@@ -1,4 +1,5 @@
-"""What an agent keeps between tasks, with its source, its certainty and an end.
+"""What one agent keeps for itself between tasks, with its source, certainty and an end.
+What all agents of a sandbox share is in shared_memory.py.
 
 An agent can say what it observed, inferred or assumed. Only a person verifies. Nothing
 that changes how agents behave, or that all of them read, is used before a person agrees."""
@@ -13,7 +14,8 @@ from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 import planning
-from agent_actions import NewMemory
+import shared_memory
+from agent_actions import Contribution, NewMemory
 from coding import protected
 
 SCHEMA = """
@@ -199,7 +201,10 @@ def remember(db, room, run, config, items):
             if "memory.keep" not in config["permissions"]:
                 raise ValueError("The agent may not keep memories.")
             with db.transaction():
-                kept.append(str(propose(db, room, run, author, item)))
+                if item.category == "team":
+                    share(db, room, run, author, item)
+                else:
+                    kept.append(str(propose(db, room, run, author, item)))
         except (ValueError, HTTPException) as error:
             refused.append(str(getattr(error, "detail", error))[:200])
     if kept:
@@ -216,6 +221,25 @@ def remember(db, room, run, config, items):
         agent_runs.note(
             db, room, run, {"kind": "memory_refused", "reason": " ".join(refused)[:400]}
         )
+
+
+def share(db, room, run, author, item):
+    """Workers from before the shared memory call it the memory of the team."""
+    shared_memory.add(
+        db,
+        room,
+        ("agent", author),
+        Contribution(
+            category="fact",
+            title=" ".join(item.content.split())[:120],
+            content=item.content,
+            basis=item.basis,
+            confidence=item.confidence,
+        ),
+        source={"kind": "run", "run": str(run["id"]), "task": run["task"]},
+        task=run["task"],
+        run=run["id"],
+    )
 
 
 def propose(db, room, run, author, item):
@@ -276,6 +300,7 @@ def experience(db, room, run, outcome, changes):
         if note.get("kind") == "human_instruction"
     ]
     if outcome == "completed":
+        shared_memory.outcome(db, room, run, changes["reviewer"])
         text = f"{title}: accepted by {changes['reviewer']}."
         summary = (run["checkpoint"].get("submission") or {}).get("summary", "")
         text += f" Result: {summary[:600]}" if summary else ""
@@ -318,7 +343,7 @@ def recall(db, room, run, task, config):
           exists(select 1 from agent_memories c where c.room=m.room and c.conflicts=m.id
             and c.approved is null and c.state=any(%s)) as disputed
         from agent_memories m, wanted w
-        where m.room=%s and (m.agent=%s or m.agent is null) and m.approved
+        where m.room=%s and m.agent=%s and m.approved
           and m.state=any(%s) and (m.expires is null or m.expires>clock_timestamp())
           and case when m.category='working' then m.task=%s
             when m.category in ('procedural','preference') then true
@@ -406,17 +431,16 @@ def routes(access):
     router = APIRouter(prefix="/agent-memory")
 
     def allowed(db, room, actor, agent):
-        """An agent's memory belongs to its owner. Team memory is open to every person."""
+        """An agent's memory belongs to its owner."""
         protected(db, room)
         if not member_is_human(db, room, actor):
             raise HTTPException(403, "Only people manage memories.")
-        if (
-            agent is not None
-            and not db.execute(
-                "select 1 from agents where room=%s and id=%s and owner=%s",
-                (room, agent, actor),
-            ).fetchone()
-        ):
+        if agent is None:
+            raise HTTPException(410, "Team memory is now part of /shared-memory.")
+        if not db.execute(
+            "select 1 from agents where room=%s and id=%s and owner=%s",
+            (room, agent, actor),
+        ).fetchone():
             raise HTTPException(404, "Memory unavailable.")
 
     def opened(db, room, actor, mid, version=None):
@@ -486,8 +510,8 @@ def routes(access):
     def write(body: Written, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             allowed(db, room, actor, body.agent)
-            if (body.category == "team") != (body.agent is None):
-                raise HTTPException(422, "Team memory has no agent. Others need one.")
+            if body.category == "team":
+                raise HTTPException(422, "Write to /shared-memory for every agent.")
             if (body.category == "working") != (body.task is not None):
                 raise HTTPException(422, "Working memory, and only that, needs a task.")
             sure = body.state == "verified"

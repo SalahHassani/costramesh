@@ -41,6 +41,7 @@ Uses about 31 short runs of your plan for three agents. [Validate your agents](v
 3. Repeat once. A model that is right only sometimes shows here.
 4. Do the same with a local model, such as `--agent ollama:qwen3:8b`, and once with all of them together. `chain`, `delegate`, `collaborate` and `review` then mix the programs.
 5. Copy the comparison lines into `docs/validation.md`, with the versions of the tools and models. Keep `results.json`, because it has the report of every run, also of the failed ones.
+6. Give two real agents the permissions **Use its memory** and **Keep and share memories**, and let each do three small tasks in the same project. Open **Shared Memory**. Expect records that would help a new colleague, with honest certainty and evidence that opens. Note how many were useless or wrong, and whether the second agent used what the first had found.
 
 ## 5. A public server and several hosts (M54, M65)
 

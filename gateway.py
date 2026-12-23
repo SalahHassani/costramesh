@@ -34,6 +34,7 @@ import knowledge_index
 import ledger
 import planning
 import resources
+import shared_memory
 import teamwork
 import workspaces
 from agent_registry import Tag, check_human
@@ -214,6 +215,8 @@ class Report(Model):
     messages: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
     reviewers: list[Short] = Field(default_factory=list, max_length=3)
     remember: list[agent_actions.NewMemory] = Field(default_factory=list, max_length=5)
+    share: list[agent_actions.Contribution] = Field(default_factory=list, max_length=5)
+    assess: list[agent_actions.Assessment] = Field(default_factory=list, max_length=5)
 
     @model_validator(mode="after")
     def check_outcome(self):
@@ -569,6 +572,7 @@ def start(caller, instance, worker, run, item, config, want):
         ),
     )
     agent_memory.used(db, room, run, payload["memory"])
+    shared_memory.used(db, room, run, payload["shared_memory"])
     ledger.begin(
         db,
         room,
@@ -781,6 +785,7 @@ def finish(caller, rid, lease, body, policy):
     for number, message in enumerate(report.messages):
         tell(caller, run, principal, message, number)
     agent_memory.remember(db, room, run, principal[7], report.remember)
+    shared_memory.contribute(db, room, run, principal[7], report.share, report.assess)
     if report.outcome in ("ask", "handoff"):
         cooperate(caller, run, principal, report)
     elif report.outcome == "blocked":

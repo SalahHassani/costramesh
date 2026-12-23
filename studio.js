@@ -106,7 +106,7 @@
    alternatives.value=profile?.alternative_models?.join(', ')||''
    const permissions=element('fieldset')
    permissions.append(element('legend','Agent permissions'))
-   for(const permission of ['conversation.reply','knowledge.read','knowledge.publish','task.execute','task.plan','agent.message','task.delegate','task.review','memory.recall','memory.keep']){
+   for(const permission of ['conversation.reply','knowledge.read','knowledge.publish','task.execute','task.plan','agent.message','task.delegate','task.review','memory.recall','memory.keep','memory.verify']){
     const label=element('label',' '+permission),box=element('input')
     box.type='checkbox';box.value=permission;box.checked=profile?.permissions.includes(permission)||false
     label.prepend(box);permissions.append(label)

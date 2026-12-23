@@ -67,6 +67,7 @@ import resources
 import schema
 import secret_files
 import security
+import shared_memory
 import signing
 import studio
 import task_stream
@@ -501,6 +502,7 @@ app.include_router(gateway.routes(access, store, policy))
 app.include_router(orchestration.routes(access))
 app.include_router(capabilities.routes(access))
 app.include_router(agent_memory.routes(access))
+app.include_router(shared_memory.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
@@ -536,6 +538,11 @@ def release_script():
 @app.get("/office.js")
 def office_script():
     return FileResponse("office.js", media_type="text/javascript")
+
+
+@app.get("/office_memory.js")
+def office_memory_script():
+    return FileResponse("office_memory.js", media_type="text/javascript")
 
 
 @app.get("/charts.js")
@@ -1165,12 +1172,12 @@ async def serve_socket(ws: WebSocket, address):
             # This process was silent for so long that its sessions are gone.
             await ws.close(1012)
         finally:
-            if token:
-                await asyncio.to_thread(processes.close, store.connect, token)
             pulse.pages -= Counter([j.sandbox_id])
             if incoming is not None:
                 incoming.cancel()
                 await asyncio.gather(incoming, return_exceptions=True)
+            if token:
+                await asyncio.to_thread(processes.close, store.connect, token)
     except WebSocketDisconnect:
         pass
     except api_state.TooMany:

@@ -175,3 +175,37 @@
 .officeBadge.state-working { background: #e3ebff; color: #234888; }
 .officeBadge.state-available { background: #e3f5e9; color: #215d41; }
 .officeBadge.state-error { background: #fcece6; color: #7f331f; }
+
+/* A list beside the details of the selected item. */
+.officeSplit { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; align-items: start; }
+.officeColumn { display: grid; gap: 10px; min-width: 0; }
+.officeDetail {
+ display: grid; gap: 12px; min-width: 0; padding: 16px;
+ background: #fff; border: 1px solid #d7e2ee; border-radius: 12px;
+}
+.officeDetail:focus { outline: none; }
+.officeDetail > .officeRow:first-child { justify-content: space-between; }
+.officeDetail h4, .officeDay { margin: 6px 0 0; font-size: 14px; color: #465f77; }
+.officeText { padding: 10px 12px; background: #f6f9fc; border-radius: 8px; }
+.officeAlert { padding: 10px 12px; background: #fcece6; color: #7f331f; border-radius: 8px; }
+#officePanel .officeItem {
+ display: grid; gap: 4px; width: 100%; margin: 0; padding: 10px 12px; text-align: left;
+ background: #fff; border: 1px solid #d7e2ee; border-left: 4px solid #9fb2c6; border-radius: 8px;
+}
+#officePanel .officeItem[aria-current=true] { background: #edf3fe; border-color: #2256b6; }
+#officePanel .officeItem.state-verified { border-left-color: #2c7a55; }
+#officePanel .officeItem.state-proposed { border-left-color: #b07a12; }
+#officePanel .officeItem.state-rejected { border-left-color: #a5432c; }
+.officeItem .officeRow { justify-content: space-between; }
+.officeItem strong { overflow-wrap: anywhere; min-width: 0; flex: 1; }
+.officeItem small { margin: 0; text-align: left; color: #465f77; max-width: none; }
+.officeFacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; align-items: center; }
+.officeFacts dt { color: #465f77; }
+.officeFacts dd { margin: 0; overflow-wrap: anywhere; }
+.officeFacts button { margin: 0; }
+.officeHistory { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+.officeBadge { white-space: nowrap; }
+.officeBadge.state-proposed { background: #fdf1d8; color: #6b4a08; }
+.officeBadge.state-rejected { background: #fcece6; color: #7f331f; }
+.officeBadge.state-superseded, .officeBadge.state-expired, .officeBadge.state-erased { background: #ececef; color: #51545c; }
+@media (max-width: 900px) { .officeSplit { grid-template-columns: minmax(0, 1fr); } }

@@ -41,6 +41,7 @@ Permission = Literal[
     "agent.message",
     "memory.recall",
     "memory.keep",
+    "memory.verify",
 ]
 Tag = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]
 Name = Annotated[str, Field(min_length=1, max_length=64, pattern=r"\S")]

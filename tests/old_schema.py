@@ -2,6 +2,11 @@
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    # The team memories were copied and not moved, so the earlier form still has them.
+    35: """drop view shared_memory_now;
+        drop table shared_memory_decisions,shared_memory_policies;
+        drop function shared_memory_hash; drop table shared_memories;
+        drop function shared_memory_added,shared_memory_kept""",
     34: """drop trigger stamp_event on work_events; drop function stamp_event;
         drop function tell_processes cascade;
         delete from work_events e where not exists(select 1 from primary_missions m where m.room=e.room);

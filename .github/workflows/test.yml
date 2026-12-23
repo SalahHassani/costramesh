@@ -63,3 +63,4 @@ jobs:
           .venv/bin/python -m examples.external_browser
           .venv/bin/python -m examples.templates_browser
           .venv/bin/python -m examples.security_browser
+          .venv/bin/python -m examples.memory_browser

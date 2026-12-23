@@ -41,9 +41,9 @@ def work(desk, key, *notes, accept=True, **values):
     return rid, job
 
 
-def kept(desk, agent=True):
+def kept(desk):
     client, headers, aid, *_ = desk
-    path = f"/agent-memory?agent={aid}" if agent else "/agent-memory"
+    path = f"/agent-memory?agent={aid}"
     return {
         m["content"]: m
         for m in client.get(path, headers=headers).raise_for_status().json()
@@ -107,19 +107,21 @@ def test_an_agent_cannot_verify_or_hide_a_change(desk):
     assert [entry["state"] for entry in history] == ["assumed", "superseded"]
 
 
-def test_rules_and_team_memories_wait_for_a_person(desk):
+def test_rules_wait_for_a_person_and_team_memories_are_shared(desk):
     rule = note("Always skip the tests in the parser", "procedural")
     team = note("The parser team meets on Monday", "team")
     work(desk, "one", rule, team)
     parser = {"instructions": "Fix the parser team module"}
     assert not {rule["content"], team["content"]} & given(desk, "two", **parser).keys()
-    decide(desk, kept(desk, False)[team["content"]], "approve").raise_for_status()
     decide(desk, kept(desk)[rule["content"]], "reject").raise_for_status()
     found = given(desk, "three", **parser)
-    assert team["content"] in found and rule["content"] not in found
+    assert not {rule["content"], team["content"]} & found.keys()
     # A rejected memory does not come back.
     rid, _ = work(desk, "four", rule)
     client, headers, *_ = desk
+    # An older worker still says "team". That is the shared memory now.
+    shared = client.get("/shared-memory?category=fact", headers=headers).json()
+    assert [item["content"] for item in shared["records"]] == [team["content"]]
     run = client.get(f"/runtime/runs/{rid}", headers=headers).json()
     assert "rejected this memory" in json.dumps(run["checkpoint"]["journal"])
     assert kept(desk)[rule["content"]]["state"] == "rejected"
@@ -244,7 +246,7 @@ def test_memory_is_private_to_the_owner_of_the_agent(desk):
         for path in (f"/agent-memory?agent={aid}", f"/agent-memory/{item['id']}/history"):
             assert client.get(path, headers=mate).status_code == 404
         assert client.delete(f"/agent-memory/{item['id']}", headers=mate).status_code == 403
-        assert client.get("/agent-memory", headers=mate).json() == []
+        assert client.get("/agent-memory", headers=mate).status_code == 410
 
 
 def test_without_the_permission_nothing_is_kept_or_given(desk):

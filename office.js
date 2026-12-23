@@ -1,6 +1,6 @@
 (()=>{
  const modal=$('virtualOffice'), rail=$('officeRail'), panel=$('officePanel'), error=$('officeError')
- const pages=['Overview','Mission','Agents','Conversations','Knowledge','Files','Tools','Projects','Execution','Activity','Analytics','Usage','Settings']
+ const pages=['Overview','Mission','Agents','Conversations','Shared Memory','Knowledge','Files','Tools','Projects','Execution','Activity','Analytics','Usage','Settings']
  const labels={ready:'Queued',running:'Running',waiting_for_tool:'Awaiting tool',waiting_for_human:'Awaiting answer',verifying:'Ready for review',indeterminate:'Needs reconciliation'}
  let tab='Overview', turn=0, refresh=null, debounce, sequence=0
  const drafts=new Map()
@@ -256,7 +256,7 @@
   },true),result)
  }
  const permissionNames={'task.execute':'Work on tasks','agent.message':'Message, question and hand over to teammates','task.delegate':'Split its work into subtasks',
-  'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations','memory.recall':'Use its memory','memory.keep':'Keep memories'}
+  'task.review':'Review the work of other agents','task.plan':'Propose plans','knowledge.read':'Read shared knowledge','knowledge.publish':'Publish findings','conversation.reply':'Reply in conversations','memory.recall':'Use its memory','memory.keep':'Keep and share memories','memory.verify':'Check shared memory'}
  const finished=['completed','failed','cancelled']
  async function agents(view,selection){
   if(typeof selection==='string')return agentDetail(view,selection)
@@ -416,17 +416,17 @@
   node.open=expanded.has('can:'+aid)
   return node
  }
- const kindsOfMemory={working:'For one task',episodic:'What happened',semantic:'Facts',procedural:'How to work',preference:'What people want',team:'For the whole team'}
- // Memory of one agent, or of the team when there is no agent.
+ const kindsOfMemory={working:'For one task',episodic:'What happened',semantic:'Facts',procedural:'How to work',preference:'What people want'}
+ // What one agent keeps for itself. Shared Memory holds what all of them know.
  function memories(aid){
-  const node=typed('details','','officeCard'),key='memory:'+(aid||'team'),query=aid?'?agent='+aid:'',body=list()
-  node.append(typed('summary',aid?'Memory':'Team memory'))
+  const node=typed('details','','officeCard'),key='memory:'+aid,query='?agent='+aid,body=list()
+  node.append(typed('summary','Memory'))
   const form=typed('details');form.append(typed('summary','Add a memory'))
-  const category=aid?field(form,'Kind',{type:'select',options:['semantic','procedural','preference','episodic'].map(id=>[id,kindsOfMemory[id]])}):null
+  const category=field(form,'Kind',{type:'select',options:['semantic','procedural','preference','episodic'].map(id=>[id,kindsOfMemory[id]])})
   const content=field(form,'What to remember',{type:'textarea'}),sure=field(form,'I checked this',{type:'checkbox'})
   form.append(action('Remember',async()=>{
    if(!content.value.trim())throw Error('Write what to remember.')
-   await request('/agent-memory','POST',{...(aid?{agent:aid}:{}),category:category?.value||'team',content:content.value,state:sure.checked?'verified':'assumed',confidence:sure.checked?'high':'medium'})
+   await request('/agent-memory','POST',{agent:aid,category:category.value,content:content.value,state:sure.checked?'verified':'assumed',confidence:sure.checked?'high':'medium'})
    content.value='';await load()
   },true))
   node.append(form,action('Export',()=>download('/agent-memory/export'+query,'memory.json')),body)
@@ -766,7 +766,6 @@
   },'No visible conversations.')
  }
  async function knowledge(view){
-  if(manageMission)panel.append(memories(null))
   const controls=row(), query=field(controls,'Find knowledge'), documents=list(), claims=list()
   async function load(){
    const requestId=++sequence
@@ -1187,7 +1186,9 @@
   }))
   frame.append(buttons);panel.append(frame)
  }
- const views={Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
+ const ui={typed,row,list,empty,card,action,field,write,request,source,navigate,time,download,panel,state,number,
+  current:view=>view===turn,report:reportOffice,may:{get manage(){return manageMission}}}
+ const views={'Shared Memory':officeMemory(ui),Overview:overview,Mission:mission,Agents:agents,Conversations:conversations,Knowledge:knowledge,Files:files,Tools:tools,Projects:projects,
   Execution:execution,Activity:activity,Analytics:analytics,Usage:usage,Settings:settings}
  async function navigate(next,selection){
   const view=++turn

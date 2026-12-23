@@ -107,6 +107,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/missions/{mid}` | session | `mission.manage` |
 | GET | `/office.css` | **nothing** |  |
 | GET | `/office.js` | **nothing** |  |
+| GET | `/office_memory.js` | **nothing** |  |
 | GET | `/openapi.json` | **nothing** |  |
 | POST | `/operations/accept` | session | `mission.manage` |
 | GET | `/operations/state` | session | `mission.observe` |
@@ -182,6 +183,14 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/runtime/worker/messages/receive` | session | `studio.write` |
 | POST | `/sandboxes` | creation code, if the operator set one |  |
 | GET | `/security/events` | session | `mission.observe` |
+| GET | `/shared-memory` | session | `read` |
+| POST | `/shared-memory` | session | `studio.write` |
+| GET | `/shared-memory/export` | session | `read` |
+| GET | `/shared-memory/policy` | session | `read` |
+| PUT | `/shared-memory/policy` | session | `mission.manage` |
+| GET | `/shared-memory/{reference}` | session | `read` |
+| POST | `/shared-memory/{reference}/decisions` | session | `mission.manage` |
+| POST | `/shared-memory/{reference}/erase` | session and owner token | `mission.manage` |
 | WebSocket | `/stream` | sandbox ID, name and member key |  |
 | GET | `/studio.js` | **nothing** |  |
 | GET | `/studio/circles` | session | `studio.read` |
