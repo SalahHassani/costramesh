@@ -69,6 +69,9 @@ def deliverables(db, room, task):
 def work_packet(db, room, run, task, config):
     """Collect what an agent may know about its task, whatever runtime it uses."""
     mission = planning.mission(db, room)
+    asked = teamwork.question(db, room, task["key"])
+    # Whoever answers sees the results that the question is about.
+    subject = asked["task"] if asked else task["key"]
     role = db.execute(
         "select role,instructions from mission_roles where room=%s and agent=%s",
         (room, run["agent"]),
@@ -82,8 +85,9 @@ def work_packet(db, room, run, task, config):
         for name, result in db.execute(
             """select d.requires,t.result from work_dependencies d join work_tasks t
                  on t.room=d.room and t.key=d.requires
-            where d.room=%s and d.task=%s order by d.requires limit 6""",
-            (room, task["key"]),
+            where d.room=%s and d.task=%s and d.requires<>%s and t.status='completed'
+            order by d.requires limit 8""",
+            (room, subject, task["key"]),
         )
     ]
     match_text = task["title"] + " " + task["instructions"]
@@ -164,7 +168,14 @@ def build_context(db, room, run, task, config):
 
 
 def block_task(db, room, run, state, reason, **changes):
-    runs.set_task_state(db, room, run, "blocked")
+    # Nobody should wait forever for an answer. Lost workers can still be replaced first.
+    replaceable = changes.get("lost") and run["settings"].get("team")
+    if (
+        state != "failed"
+        or replaceable
+        or not teamwork.answer(db, room, run, f"No answer: {reason}", answered=False)
+    ):
+        runs.set_task_state(db, room, run, "blocked")
     runs.transition(db, room, run, state, reason=reason, **changes)
 
 
@@ -397,6 +408,9 @@ def claim(store, policy):
 
 
 def submit(db, room, run, action, refs, **delivered):
+    if teamwork.answer(db, room, run, action.summary):
+        runs.transition(db, room, run, "completed")
+        return
     seen = {ref["id"]: ref["version"] for ref in run["checkpoint"].get("evidence", [])}
     seen.update({ref["id"]: ref["version"] for ref in refs})
     selected = [str(eid) for eid in dict.fromkeys(action.evidence)]
@@ -430,7 +444,7 @@ def submit(db, room, run, action, refs, **delivered):
     )
 
 
-def send_message(db, room, run, principal, action):
+def send_message(db, room, run, principal, action, position=""):
     if "agent.message" not in principal[7]["permissions"]:
         raise ValueError("Messages need the agent.message permission.")
     sent = db.execute(
@@ -445,7 +459,7 @@ def send_message(db, room, run, principal, action):
         room,
         author=f"agent:{run['agent']}",
         owner=run["actor"],
-        key=f"{run['id']}:{run['step_count']}",
+        key=f"{run['id']}:{run['step_count']}{position}",
         body=body,
         sender=run["agent"],
         run=run["id"],
@@ -495,9 +509,64 @@ def ask_review(db, room, run, principal, action):
     )
     if action.wait:
         teamwork.depend(db, room, run, [key])
-    if planning.mission(db, room)["mode"] == "automatic":
+    if teamwork.authorized_team(db, room, run, action.reviewer):
         teamwork.dispatch(db, room, run, key, action.reviewer)
     return {"kind": "review_requested", "id": str(rid), "task": key}
+
+
+def ask_agent(db, room, run, principal, action):
+    if "agent.message" not in principal[7]["permissions"]:
+        raise ValueError("Questions need the agent.message permission.")
+    key = teamwork.ask(db, room, run, action.to, action.question)
+    return {
+        "kind": "question_asked",
+        "task": key,
+        "to": str(action.to),
+        "text": action.question[:400],
+    }
+
+
+def hand_off(db, room, run, principal, action):
+    """Pass the task on, with a note. A person decides unless the team is authorized."""
+    if "agent.message" not in principal[7]["permissions"]:
+        raise ValueError("Handing work over needs the agent.message permission.")
+    if teamwork.packet(db, room, run["task"]) or teamwork.question(
+        db, room, run["task"]
+    ):
+        raise ValueError("Reviews and answers cannot be handed over.")
+    from orchestration import reassign
+
+    agent_messages.send(
+        db,
+        room,
+        author=f"agent:{run['agent']}",
+        owner=run["actor"],
+        key=f"{run['id']}:{run['step_count']}:handoff",
+        body=agent_messages.Outgoing(text=action.note, to=[action.to], kind="handoff"),
+        sender=run["agent"],
+        run=run["id"],
+        task=run["task"],
+    )
+    if str(action.to) in run["settings"].get("tried", []):
+        raise ValueError("That agent already had this task.")
+    if teamwork.authorized_team(db, room, run, action.to):
+        reassign(
+            db,
+            room,
+            run,
+            action.to,
+            action.note[:200],
+            f"agent:{run['agent']}",
+            settled=True,
+        )
+        return
+    name = db.execute(
+        "select name from agents where room=%s and id=%s", (room, action.to)
+    ).fetchone()[0]
+    block_task(
+        db, room, run, "failed", f"Suggests handing over to {name}: {action.note}"[:600]
+    )
+    return
 
 
 def ask_person(db, room, run, action):
@@ -588,6 +657,12 @@ def apply_action(db, room, run, principal, policy, output, refs):
         return
     if isinstance(action, actions.Delegate):
         cooperate(db, room, run, principal, action, delegate)
+        return
+    if isinstance(action, actions.AskAgent):
+        cooperate(db, room, run, principal, action, ask_agent)
+        return
+    if isinstance(action, actions.HandOff):
+        cooperate(db, room, run, principal, action, hand_off)
         return
     if isinstance(action, actions.RequestReview):
         cooperate(db, room, run, principal, action, ask_review)

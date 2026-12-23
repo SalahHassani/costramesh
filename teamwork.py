@@ -48,6 +48,17 @@ create table agent_reviews(
  foreign key(room,author) references agents(room,id) on delete cascade,
  foreign key(room,reviewer) references agents(room,id) on delete cascade);
 """
+QUESTIONS = """
+create table agent_questions(
+ room bigint not null, task text not null, run uuid not null, asker uuid not null,
+ question bigint not null, answer bigint, answered timestamptz,
+ created timestamptz not null default clock_timestamp(), primary key(room,task),
+ foreign key(room,task) references work_tasks(room,key) on delete cascade,
+ foreign key(room,run) references agent_runs(room,id) on delete cascade,
+ foreign key(room,asker) references agents(room,id) on delete cascade);
+create index agent_question_run on agent_questions(room,run);
+"""
+MAX_QUESTIONS = 3
 MAX_DEPTH = 2
 OPEN_LIMIT = 12
 Short = Annotated[str, Field(min_length=1, max_length=2000, pattern=r"\S")]
@@ -196,7 +207,8 @@ def dispatch(db, room, run, key, agent):
     settings = run["settings"]
     outside = row[0]["provider"] == "external"
     limits = settings.get("external") or {"access": "write", "commands": False}
-    if packet(db, room, key):
+    small = packet(db, room, key) or question(db, room, key)
+    if small:
         limits = {"access": "read", "commands": False}
     request = agent_runs.Start(
         key=f"team:{run['id']}:{key}"[:100],
@@ -293,6 +305,113 @@ def decide(db, room, did, actor, action):
         )
         agent_runs.set_task_state(db, room, run, "waiting")
         agent_runs.transition(db, room, run, "ready", reason="", delegation=None)
+
+
+def authorized_team(db, room, run, agent):
+    """Work for this agent may start without another decision by a person."""
+    return planning.mission(db, room)["mode"] == "automatic" or str(agent) in run[
+        "settings"
+    ].get("team", [])
+
+
+def question(db, room, task):
+    row = db.execute(
+        """select q.run,q.asker,a.name,q.question,r.task,q.answered is not null
+        from agent_questions q join agents a on a.room=q.room and a.id=q.asker
+        join agent_runs r on r.room=q.room and r.id=q.run where q.room=%s and q.task=%s""",
+        (room, task),
+    ).fetchone()
+    names = ("run", "asker", "from", "message", "task", "answered")
+    return dict(zip(names, row)) if row else None
+
+
+def ask(db, room, run, responder, text):
+    """Ask one teammate. The answer is a small task of its own, so nothing runs unseen."""
+    if packet(db, room, run["task"]) or question(db, room, run["task"]):
+        raise ValueError("Answer or review directly instead of asking another agent.")
+    asked = db.execute(
+        "select count(*) from agent_questions where room=%s and run=%s",
+        (room, run["id"]),
+    ).fetchone()[0]
+    if asked >= MAX_QUESTIONS:
+        raise ValueError("This run has already asked its limit of questions.")
+    key = "answer-" + uuid4().hex[:16]
+    subject = agent_runs.task(db, room, run["task"])
+    planning.save_task(
+        db,
+        room,
+        run["actor"],
+        planning.Task(
+            key=key,
+            title=("Answer: " + text)[:200],
+            instructions=(
+                f"A teammate working on “{subject['title']}” asks: {text}\n"
+                "Answer from what you know and from the supplied results. Say what is uncertain."
+            ),
+            criteria="A direct answer that lets the teammate continue.",
+            assignee=responder,
+        ),
+    )
+    sent = agent_messages.send(
+        db,
+        room,
+        author=f"agent:{run['agent']}",
+        owner=run["actor"],
+        key=f"{run['id']}:{key}",
+        body=agent_messages.Outgoing(text=text, to=[responder], kind="question"),
+        sender=run["agent"],
+        run=run["id"],
+        task=run["task"],
+    )
+    db.execute(
+        "insert into agent_questions(room,task,run,asker,question) values(%s,%s,%s,%s,%s)",
+        (room, key, run["id"], run["agent"], sent["cursor"]),
+    )
+    depend(db, room, run, [key])
+    if authorized_team(db, room, run, responder):
+        dispatch(db, room, run, key, responder)
+    return key
+
+
+def answer(db, room, run, text, answered=True):
+    """Return an answer to the agent that asked. Its task then continues."""
+    asked = question(db, room, run["task"])
+    if not asked or asked["answered"]:
+        return False
+    cursor = None
+    try:
+        with db.transaction():
+            cursor = agent_messages.send(
+                db,
+                room,
+                author=f"agent:{run['agent']}",
+                owner=run["actor"],
+                key=f"{run['id']}:answer",
+                body=agent_messages.Outgoing(
+                    text=text[:2000], to=[asked["asker"]], reply_to=asked["message"]
+                ),
+                sender=run["agent"],
+                run=run["id"],
+                task=run["task"],
+            )["cursor"]
+    except HTTPException:
+        pass  # The answer still reaches the asker as the result of this task.
+    db.execute(
+        """update agent_questions set answer=%s,answered=clock_timestamp()
+        where room=%s and task=%s""",
+        (cursor, room, run["task"]),
+    )
+    agent_runs.set_task_state(db, room, run, "completed", text[:4000])
+    planning.event(
+        db,
+        room,
+        run["task"],
+        f"agent:{run['agent']}",
+        "agent.question.answered" if answered else "agent.question.unanswered",
+        asker=str(asked["asker"]),
+        run=str(asked["run"]),
+    )
+    return True
 
 
 def leave_waiting(db, room, run):

@@ -6,6 +6,10 @@
 
 - Added a gateway inside each protected sandbox, with revocable credentials that open one agent only, worker registration, heartbeats, leased runs, progress, files, code changes, reports and recovery. External results now wait for human review like native ones. Schema revision 21.
 
+### M42 · Agent communication (preview)
+
+- Agents of every runtime can message each other, ask a teammate one question and continue with the answer, and hand a task over with its code and a note. Messages arrive before the next attempt and never start an agent. Schema revision 22.
+
 ### M41 · Mixed teams (preview)
 
 - Native agents, Claude Code and Codex share one scheduler. Assignment considers runtime, connection and workload. External agents can delegate, review and be reviewed. Work of a lost worker moves to another agent of its team, and a coordinator can move work. Agents receive the files and code of the tasks they build on or review.

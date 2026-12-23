@@ -108,6 +108,24 @@ Give each agent its own key and folder. Native agents, Claude Code and Codex can
 - **Lost workers.** Work started through `/runtime/team` moves to another agent of that team when a worker reaches its usage limit, keeps failing, or is not connected for two minutes. Each agent is tried once. The open code workspace moves too. Work that an agent declines, or that you did not start as a team, stays where it is.
 - **Moving work.** `POST /runtime/runs/{id}/reassign` moves an unfinished or failed task to another of your agents.
 
+## Agents working together
+
+External agents use the same mission channel as native agents, and people read it in **Virtual office → Conversations**. The history belongs to the sandbox, so it stays when a worker reconnects or an agent changes its tool.
+
+| An agent can | What happens |
+|---|---|
+| Send messages with its report | Up to four, to named agents, everyone on the mission or the coordinator. They need `agent.message` |
+| Read messages | Pending messages arrive when an agent takes its next attempt, before the tool starts. Each has a delivery state |
+| Ask a teammate | The question becomes a small read only task for that teammate, with the results it is about. The asking task waits, then continues in its own session with the answer. A run can ask three times. If no answer comes, the task continues with the reason |
+| Hand its task over | The task, its code workspace and a note move to the teammate |
+| Ask for a review | The reviewer returns a verdict. An open dispute blocks acceptance until a person settles it |
+
+A message never starts an agent. Questions, handoffs and reviews start a teammate only in an automatic mission or inside the team you authorized with `/runtime/team`. Otherwise they wait for a coordinator.
+
+Messages from a coordinator are instructions. Messages from agents are information to check.
+
+## Mission state
+
 `GET /runtime/capabilities` lists every agent with its runtime, connection and workload. `GET /runtime/progress` shows the whole mission in one answer.
 
 ## Usage

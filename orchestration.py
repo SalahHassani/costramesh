@@ -12,6 +12,7 @@ import agent_runs
 import coordination
 import generation
 import planning
+import teamwork
 import tool_catalog
 from coding import protected
 from context_builder import Context
@@ -379,10 +380,10 @@ def enqueue_team(db, room, actor, body):
     return result
 
 
-def reassign(db, room, run, agent, reason, actor, allow_provider=False):
+def reassign(db, room, run, agent, reason, actor, allow_provider=False, settled=False):
     """Give the task to another agent of the same owner, with its open code workspace."""
     settings, outside = run["settings"], run["settings"].get("runtime") == "external"
-    if run["state"] == "running" and not outside:
+    if run["state"] == "running" and not outside and not settled:
         raise HTTPException(409, "Pause this run before moving its task.")
     if run["state"] in agent_runs.ACTIVE:
         agent_runs.close_step(db, room, run, "cancelled", {"reason": reason})
@@ -497,6 +498,8 @@ def failover(store):
             "task.reassignment_unavailable",
             reason=reason,
         )
+        if run["state"] == "failed":
+            teamwork.answer(db, room, run, f"No answer: {reason}", answered=False)
         return True
 
 

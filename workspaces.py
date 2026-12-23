@@ -552,7 +552,10 @@ RELATED = """(w.agent=%(agent)s or exists(
         and d.requires=w.task)
       or exists(select 1 from agent_reviews v join agent_runs s
         on s.room=v.room and s.id=v.subject_run
-        where v.room=r.room and v.task=r.task and s.task=w.task))))"""
+        where v.room=r.room and v.task=r.task and s.task=w.task)
+      or exists(select 1 from agent_questions q join agent_runs s
+        on s.room=q.room and s.id=q.run
+        where q.room=r.room and q.task=r.task and s.task=w.task))))"""
 
 
 def readable(db, room, agent, args):

@@ -49,6 +49,18 @@ class Finding(ActionModel):
     content: Text
 
 
+class AskAgent(ActionModel):
+    action: Literal["ask_agent"]
+    to: UUID
+    question: str = Field(max_length=2000, pattern=r"\S")
+
+
+class HandOff(ActionModel):
+    action: Literal["hand_off"]
+    to: UUID
+    note: str = Field(max_length=2000, pattern=r"\S")
+
+
 class Submit(ActionModel):
     action: Literal["submit"]
     summary: Text
@@ -105,6 +117,8 @@ Action = Annotated[
     | Delegate
     | RequestReview
     | Review
+    | AskAgent
+    | HandOff
     | Submit
     | Blocked,
     Field(discriminator="action"),
@@ -236,6 +250,16 @@ def protocol(tools, publish, permissions=(), reviewing=False, connected=()):
             "claim": "the claim to check",
             "evidence": ["UUIDs supplied as published evidence"],
             "wait": True,
+        }
+        descriptions["ask_agent"] = {
+            "action": "ask_agent",
+            "to": "teammate ID",
+            "question": "what you need to know before you can continue",
+        }
+        descriptions["hand_off"] = {
+            "action": "hand_off",
+            "to": "teammate ID",
+            "note": "what is done, what remains and what to watch for",
         }
     if connected:
         descriptions["call_tool"] = {

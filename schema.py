@@ -22,7 +22,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 21
+VERSION = 22
 
 
 def begin(db):
@@ -106,6 +106,9 @@ def migrate(db, previous):
     if previous < 21:
         db.execute(gateway.SCHEMA)
         db.execute("update mesh_schema set revision=21")
+    if previous < 22:
+        db.execute(teamwork.QUESTIONS)
+        db.execute("update mesh_schema set revision=22")
 
 
 def rollback_indexes(db):

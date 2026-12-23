@@ -149,22 +149,40 @@ class Split(Model):
     wait: bool = True
 
 
+class Ask(Model):
+    to: Short
+    question: str = Field(max_length=2000, pattern=r"\S")
+
+
+class HandOff(Model):
+    to: Short
+    note: str = Field(max_length=2000, pattern=r"\S")
+
+
 class Report(Model):
     """What the agent says it did. Every part is checked again before it has an effect."""
 
-    outcome: Literal["submit", "question", "blocked", "delegate"]
+    outcome: Literal["submit", "question", "blocked", "delegate", "ask", "handoff"]
     summary: str = Field(max_length=4000, pattern=r"\S")
     limitations: str = Field(default="", max_length=2000)
     evidence: list[str] = Field(default_factory=list, max_length=16)
     findings: list[NewFinding] = Field(default_factory=list, max_length=5)
     verdict: Verdict | None = None
     delegation: Split | None = None
+    ask: Ask | None = None
+    handoff: HandOff | None = None
+    messages: list[dict[str, Any]] = Field(default_factory=list, max_length=4)
     reviewers: list[Short] = Field(default_factory=list, max_length=3)
 
     @model_validator(mode="after")
     def check_outcome(self):
-        if self.outcome == "delegate" and not self.delegation:
-            raise ValueError("Name the subtasks to delegate.")
+        needed = {
+            "delegate": self.delegation,
+            "ask": self.ask,
+            "handoff": self.handoff,
+        }
+        if not needed.get(self.outcome, True):
+            raise ValueError(f"The outcome {self.outcome} needs its details.")
         return self
 
 
@@ -343,6 +361,7 @@ def claim(caller, body, policy):
 
 def start(caller, instance, worker, run, item, config):
     db, room = caller.db, caller.room
+    agent_runtime.receive_messages(db, room, run, config)
     payload, evidence, role, _ = agent_runtime.work_packet(db, room, run, item, config)
     previous = run["checkpoint"]
     session = (
@@ -407,6 +426,7 @@ def start(caller, instance, worker, run, item, config):
         ],
         "context": payload,
         "review": payload["review"] is not None,
+        "answering": teamwork.question(db, room, run["task"]) is not None,
         "inputs": [name for name, _ in sources(payload)],
         "workspace": {
             "id": desk["id"],
@@ -560,7 +580,11 @@ def finish(caller, rid, lease, body, policy):
     receipt = {**body.usage.model_dump(), "latency_ms": body.duration_ms}
     runs.close_step(db, room, run, "completed", receipt)
     refs = publish_findings(caller, run, principal, policy, report.findings)
-    if report.outcome == "blocked":
+    for number, message in enumerate(report.messages):
+        tell(caller, run, principal, message, number)
+    if report.outcome in ("ask", "handoff"):
+        cooperate(caller, run, principal, report)
+    elif report.outcome == "blocked":
         agent_runtime.block_task(db, room, run, "failed", report.summary)
     elif report.outcome == "question":
         agent_runtime.ask_person(
@@ -616,6 +640,45 @@ def finish(caller, rid, lease, body, policy):
     return {"state": run["state"]}
 
 
+def tell(caller, run, principal, message, number):
+    """Send one message from the report. A refusal is recorded and changes nothing else."""
+    db, room = caller.db, caller.room
+    try:
+        with db.transaction():
+            action = agent_actions.Message(**{**message, "action": "message"})
+            note = agent_runtime.send_message(
+                db, room, run, principal, action, position=f":{number}"
+            )
+    except (ValueError, HTTPException) as error:
+        reason = agent_runtime.problem(error)[:400]
+        note = {"kind": "message_rejected", "reason": reason}
+    runs.note(db, room, run, note)
+
+
+def cooperate(caller, run, principal, report):
+    """Ask a teammate or hand the task over. A refused request returns to the agent."""
+    apply = (
+        agent_runtime.ask_agent if report.outcome == "ask" else agent_runtime.hand_off
+    )
+    action: Any
+    try:
+        if report.outcome == "ask":
+            action = agent_actions.AskAgent(
+                action="ask_agent", **report.ask.model_dump()
+            )
+        else:
+            action = agent_actions.HandOff(
+                action="hand_off", **report.handoff.model_dump()
+            )
+    except ValueError as error:
+        reason = agent_runtime.problem(error)[:400]
+        note = {"kind": f"{report.outcome}_rejected", "reason": reason}
+        runs.note(caller.db, caller.room, run, note)
+        runs.transition(caller.db, caller.room, run, "ready")
+        return
+    agent_runtime.cooperate(caller.db, caller.room, run, principal, action, apply)
+
+
 def ask_reviewer(caller, run, principal, reviewer):
     """Queue an independent check of the submitted result. A refusal is only recorded."""
     db, room = caller.db, caller.room
@@ -634,8 +697,7 @@ def ask_reviewer(caller, run, principal, reviewer):
                 f"agent:{caller.agent}",
             )
         note = {"kind": "review_requested", "id": str(rid), "task": key}
-        automatic = planning.mission(db, room)["mode"] == "automatic"
-        if automatic or reviewer in run["settings"].get("team", []):
+        if teamwork.authorized_team(db, room, run, reviewer):
             teamwork.dispatch(db, room, run, key, UUID(reviewer))
     except (ValueError, HTTPException) as error:
         note = {

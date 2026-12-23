@@ -392,7 +392,7 @@ def test_revision_15_upgrade_keeps_conversations(desk):
             alter table work_questions drop column agent,drop column run,drop column details;
             drop table registered_tools,tool_grants,tool_executions,workspace_checks,
               workspace_revisions,workspaces,project_versions,projects,code_blobs cascade;
-            drop table gateway_workers,gateway_credentials,gateway_requests,run_artifacts;
+            drop table agent_questions,gateway_workers,gateway_credentials,gateway_requests,run_artifacts;
             alter table agents drop column paused;
             alter table conversations drop column purpose;
             alter table primary_missions drop column halted,drop column accepted_revision,

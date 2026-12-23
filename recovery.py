@@ -119,6 +119,7 @@ RUNTIME_TABLES = (
     "gateway_workers",
     "gateway_requests",
     "run_artifacts",
+    "agent_questions",
 )
 
 

@@ -492,6 +492,10 @@ class Worker:
                 {"title": item["title"][:180], "content": item["content"][:4000]}
                 for item in seen.report["findings"][:5]
             ],
+            "messages": [
+                {**item, "to": item["to"] if item["audience"] == "selected" else []}
+                for item in (seen.report.get("messages") or [])[:4]
+            ],
         }
         missing = self.deliver(job, home, folder, before)
         if missing:
