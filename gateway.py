@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal
 from urllib.parse import unquote
 from uuid import UUID, uuid4
 
+import psycopg
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from fastapi.encoders import jsonable_encoder
 from psycopg.types.json import Jsonb
@@ -205,32 +206,45 @@ def live(alias="c"):
     return f"{alias}.revoked is null and {alias}.expires>clock_timestamp()"
 
 
+def identify(db, digest):
+    """The agent and sandbox that a credential opens right now."""
+    row = db.execute(
+        f"""select c.room,c.agent,c.id from gateway_credentials c
+          join rooms r on r.id=c.room and r.security='key' and r.expires>now()
+          join agents g on g.room=c.room and g.id=c.agent
+          join member_keys k on k.room=g.room and k.name=g.owner and k.expires>now()
+        where c.digest=%s and {live()} and g.shared
+          and g.config->>'provider'='external' and g.config->'permissions' ? 'task.execute'""",
+        (digest,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(401, "This worker credential is not valid.")
+    return Caller(db, *row)
+
+
+def secret(authorization):
+    return acl.digest(authorization.removeprefix("Bearer "))
+
+
 @contextmanager
 def entry(store, authorization):
-    """Open one agent in one sandbox. The credential itself names both."""
-    digest = acl.digest(authorization.removeprefix("Bearer "))
+    """Change one agent's work in one sandbox. The credential itself names both."""
+    digest = secret(authorization)
     with store.connect() as db:
-        found = db.execute(
-            f"""select r.id from gateway_credentials c join rooms r on r.id=c.room
-            where c.digest=%s and {live()} and r.security='key' and r.expires>now()
-            for update of r""",
+        db.execute(
+            """select 1 from rooms where id=(select room from gateway_credentials
+            where digest=%s) for update""",
             (digest,),
-        ).fetchone()
-        # Revocation may have held the room lock while this request waited.
-        row = (
-            found
-            and db.execute(
-                f"""select c.id,c.agent from gateway_credentials c join agents g
-              on g.room=c.room and g.id=c.agent
-            join member_keys k on k.room=g.room and k.name=g.owner and k.expires>now()
-            where c.room=%s and c.digest=%s and {live()} and g.shared
-              and g.config->>'provider'='external' and g.config->'permissions' ? 'task.execute'""",
-                (found[0], digest),
-            ).fetchone()
         )
-        if not row:
-            raise HTTPException(401, "This worker credential is not valid.")
-        yield Caller(db, found[0], row[1], row[0])
+        # Revocation may have held the room lock while this request waited.
+        yield identify(db, digest)
+
+
+@contextmanager
+def view(store, authorization):
+    """Read for one agent from a single snapshot, without the sandbox lock."""
+    with store.read_transaction() as db:
+        yield identify(db, secret(authorization))
 
 
 def once(caller, key, kind, body, perform):
@@ -313,21 +327,22 @@ def open_workspace(db, room, run):
     return workspaces.workspace(db, room, row[0], run["agent"]) if row else None
 
 
-def claim(caller, body, policy):
+def offers(caller, instance):
+    """This worker and the runs it could take now. Reads only."""
     db, room = caller.db, caller.room
     worker = db.execute(
         "select slots,runtime,version from gateway_workers where room=%s and agent=%s and instance=%s",
-        (room, caller.agent, body.instance),
+        (room, caller.agent, instance),
     ).fetchone()
     if not worker:
         raise HTTPException(409, "Register this worker first.")
     busy = db.execute(
         """select count(*) from agent_runs where room=%s and agent=%s and state='running'
         and checkpoint->>'worker'=%s""",
-        (room, caller.agent, str(body.instance)),
+        (room, caller.agent, str(instance)),
     ).fetchone()[0]
     if busy >= worker[0]:
-        return None
+        return worker, []
     candidates = db.execute(
         """select a.id from agent_runs a join agents g on g.room=a.room and g.id=a.agent
         join work_tasks t on t.room=a.room and t.key=a.task
@@ -340,6 +355,21 @@ def claim(caller, body, policy):
         order by (t.body->>'priority')::int desc,a.created,a.id limit 8""",
         (room, caller.agent),
     ).fetchall()
+    return worker, candidates
+
+
+def idle(caller, body):
+    """Whether a claim would return nothing. Most claims do, so they take no lock."""
+    known = caller.db.execute(
+        "select 1 from gateway_requests where room=%s and agent=%s and key=%s",
+        (caller.room, caller.agent, body.key),
+    ).fetchone()
+    return not known and not offers(caller, body.instance)[1]
+
+
+def claim(caller, body, policy):
+    db, room = caller.db, caller.room
+    worker, candidates = offers(caller, body.instance)
     for (rid,) in candidates:
         run = runs.load(db, room, rid)
         item = runs.task(db, room, run["task"])
@@ -451,8 +481,16 @@ def sources(payload):
     ]
 
 
+def pack(files):
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path, content in files:
+            archive.writestr(path, content)
+    return output.getvalue()
+
+
 def read_inputs(caller, rid, lease):
-    """The files and code of earlier tasks, as one archive with a folder per task."""
+    """The files and code of earlier tasks, in a folder per task."""
     db, room = caller.db, caller.room
     run = held(caller, rid, lease)
     config = db.execute(
@@ -460,36 +498,36 @@ def read_inputs(caller, rid, lease):
     ).fetchone()[0]
     item = runs.task(db, room, run["task"])
     payload = agent_runtime.work_packet(db, room, run, item, config)[0]
-    output, size, omitted = io.BytesIO(), 0, []
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+    files: list[tuple[str, bytes]] = []
+    size, omitted = 0, []
 
-        def add(path, content):
-            nonlocal size
-            if size + len(content) > INPUTS:
-                omitted.append(path)
-                return
-            size += len(content)
-            archive.writestr(path, content)
+    def add(path, content):
+        nonlocal size
+        if size + len(content) > INPUTS:
+            omitted.append(path)
+            return
+        size += len(content)
+        files.append((path, content))
 
-        for name, source in sources(payload):
-            for file in source.get("files") or []:
-                row = db.execute(
-                    """select v.content from versions v join files f using(room,id)
-                    where v.room=%s and v.id=%s and v.version=%s and not f.restricted""",
-                    (room, file["file"], file["version"]),
-                ).fetchone()
-                if row:
-                    add(f"{name}/files/{file['name']}", bytes(row[0]))
-            if source.get("workspace"):
-                tree = workspaces.workspace(db, room, UUID(source["workspace"]["id"]))[
-                    "tree"
-                ]
-                content = workspaces.blobs(db, room, tree.values())
-                for path, sha in sorted(tree.items()):
-                    add(f"{name}/code/{path}", content[sha])
-        if omitted:
-            archive.writestr("OMITTED.txt", "\n".join(omitted))
-    return output.getvalue()
+    for name, source in sources(payload):
+        for file in source.get("files") or []:
+            row = db.execute(
+                """select v.content from versions v join files f using(room,id)
+                where v.room=%s and v.id=%s and v.version=%s and not f.restricted""",
+                (room, file["file"], file["version"]),
+            ).fetchone()
+            if row:
+                add(f"{name}/files/{file['name']}", bytes(row[0]))
+        if source.get("workspace"):
+            tree = workspaces.workspace(db, room, UUID(source["workspace"]["id"]))[
+                "tree"
+            ]
+            content = workspaces.blobs(db, room, tree.values())
+            for path, sha in sorted(tree.items()):
+                add(f"{name}/code/{path}", content[sha])
+    if omitted:
+        files.append(("OMITTED.txt", "\n".join(omitted).encode()))
+    return files
 
 
 def publish_findings(caller, run, principal, policy, findings):
@@ -790,7 +828,8 @@ def worker_event(db, room, agent, kind, **payload):
         )
 
 
-def beat(caller, body):
+def beat(caller, body, *, alone=False):
+    """Renew the held runs. Alone means without the sandbox lock, see `renew`."""
     db, room = caller.db, caller.room
     if not db.execute(
         """update gateway_workers set heartbeat=clock_timestamp() where room=%s and agent=%s
@@ -801,15 +840,30 @@ def beat(caller, body):
     halted = db.execute(
         "select 1 from primary_missions where room=%s and halted", (room,)
     ).fetchone()
+    if halted and body.runs and alone:
+        raise Contended
     answer = []
     for item in body.runs:
         reason = ""
         try:
+            if alone:
+                # Hold the run and its lease as they are now, or give up at once.
+                db.execute(
+                    """select 1 from agent_runs where room=%s and id=%s
+                    for no key update nowait""",
+                    (room, item.run),
+                )
             run = held(caller, item.run, item.lease)
             if halted:
                 release(db, room, run, "The mission was stopped.")
                 reason = "The mission was stopped."
             else:
+                if alone:
+                    db.execute(
+                        """select 1 from work_leases where room=%s and task=%s and token=%s
+                        for no key update nowait""",
+                        (room, run["task"], run["work_token"]),
+                    )
                 db.execute(
                     """update agent_runs set deadline=clock_timestamp()+%s*interval '1 second'
                     where room=%s and id=%s""",
@@ -824,6 +878,24 @@ def beat(caller, body):
             reason = str(error.detail)
         answer.append({"run": item.run, "continue": not reason, "reason": reason})
     return {"runs": answer}
+
+
+class Contended(Exception):
+    """A heartbeat met a change in progress and needs the sandbox lock."""
+
+
+def renew(store, authorization, body):
+    """Answer a heartbeat without waiting for unrelated work in the sandbox.
+
+    A change that holds the sandbox lock may lock a run and its lease in any order. This
+    path therefore waits for neither. When one is taken, it starts again with the lock.
+    """
+    try:
+        with store.connect() as db:
+            return beat(identify(db, secret(authorization)), body, alone=True)
+    except (Contended, psycopg.errors.LockNotAvailable):
+        with entry(store, authorization) as caller:
+            return beat(caller, body)
 
 
 def progress(caller, rid, lease, body):
@@ -906,14 +978,11 @@ def read_workspace(caller, rid, lease):
     if not desk:
         raise HTTPException(404, "This run has no workspace.")
     content = workspaces.blobs(caller.db, caller.room, desk["tree"].values())
-    output = io.BytesIO()
-    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, sha in sorted(desk["tree"].items()):
-            archive.writestr(path, content[sha])
-    return output.getvalue(), desk["head"]
+    files = [(path, content[sha]) for path, sha in sorted(desk["tree"].items())]
+    return files, desk["head"]
 
 
-def write_workspace(caller, rid, lease, base, data, policy):
+def write_workspace(caller, rid, lease, base, files, tree, policy):
     """Store the whole returned tree as one revision, so a change is never half applied."""
     db, room = caller.db, caller.room
     run = held(caller, rid, lease)
@@ -927,10 +996,6 @@ def write_workspace(caller, rid, lease, base, data, policy):
     desk = open_workspace(db, room, run)
     if not desk:
         raise HTTPException(404, "This run has no workspace.")
-    files = workspaces.unpack(data)
-    tree = {
-        path: hashlib.sha256(content).hexdigest() for path, content in files.items()
-    }
     if tree == desk["tree"]:
         return {"revision": desk["head"], "digest": desk["digest"], "changed": False}
     if desk["head"] != base:
@@ -1062,6 +1127,11 @@ def routes(access, store, policy):
             raise HTTPException(404, "External agent unavailable.")
         return row
 
+    def confirm(rid, lease, authorization):
+        """Check the lease before a body is read or unpacked. The change checks again."""
+        with view(store, authorization) as caller:
+            held(caller, rid, lease)
+
     @router.get("")
     def state(authorization: str = Header()):
         with access(authorization, "mission.observe") as (db, room, _):
@@ -1131,11 +1201,13 @@ def routes(access, store, policy):
 
     @router.post("/worker/heartbeat")
     def worker_beat(body: Beat, authorization: str = Header()):
-        with entry(store, authorization) as caller:
-            return beat(caller, body)
+        return renew(store, authorization, body)
 
     @router.post("/worker/claim")
     def worker_claim(body: Claim, authorization: str = Header()):
+        with view(store, authorization) as caller:
+            if idle(caller, body):
+                return None
         with entry(store, authorization) as caller:
             return once(
                 caller,
@@ -1149,6 +1221,9 @@ def routes(access, store, policy):
     def worker_progress(
         rid: UUID, body: Progress, x_lease: LeaseHeader, authorization: str = Header()
     ):
+        if not body.session and not body.note.strip():
+            confirm(rid, x_lease, authorization)
+            return {"recorded": True}
         with entry(store, authorization) as caller:
             return progress(caller, rid, x_lease, body)
 
@@ -1199,6 +1274,7 @@ def routes(access, store, policy):
                 return save_artifact(caller, rid, x_lease, filename, data, policy)
 
         filename = resources.simple_name(unquote(x_filename))
+        await run_in_threadpool(confirm, rid, x_lease, authorization)
         data = await body_of(request, resources.LIMIT)
         return active(await run_in_threadpool(save))
 
@@ -1206,19 +1282,19 @@ def routes(access, store, policy):
     def worker_workspace(
         rid: UUID, x_lease: LeaseHeader, authorization: str = Header()
     ):
-        with entry(store, authorization) as caller:
-            data, revision = read_workspace(caller, rid, x_lease)
+        with view(store, authorization) as caller:
+            files, revision = read_workspace(caller, rid, x_lease)
         return Response(
-            data,
+            pack(files),
             media_type="application/zip",
             headers={"X-Revision": str(revision)},
         )
 
     @router.get("/worker/runs/{rid}/inputs")
     def worker_inputs(rid: UUID, x_lease: LeaseHeader, authorization: str = Header()):
-        with entry(store, authorization) as caller:
-            data = read_inputs(caller, rid, x_lease)
-        return Response(data, media_type="application/zip")
+        with view(store, authorization) as caller:
+            files = read_inputs(caller, rid, x_lease)
+        return Response(pack(files), media_type="application/zip")
 
     @router.put("/worker/runs/{rid}/workspace")
     async def worker_changes(
@@ -1229,9 +1305,17 @@ def routes(access, store, policy):
         x_base: int = Header(ge=0),
     ):
         def save():
+            files = workspaces.unpack(data)
+            tree = {
+                path: hashlib.sha256(content).hexdigest()
+                for path, content in files.items()
+            }
             with entry(store, authorization) as caller:
-                return write_workspace(caller, rid, x_lease, x_base, data, policy)
+                return write_workspace(
+                    caller, rid, x_lease, x_base, files, tree, policy
+                )
 
+        await run_in_threadpool(confirm, rid, x_lease, authorization)
         data = await body_of(request, workspaces.MAX_TREE)
         return active(await run_in_threadpool(save))
 

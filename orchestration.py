@@ -557,7 +557,7 @@ def routes(access):
 
     @router.get("/tasks/{task}/candidates")
     def candidates(task: planning.TaskKey, authorization: str = Header()):
-        with access(authorization, "mission.manage") as (db, room, actor):
+        with access(authorization, "mission.observe") as (db, room, actor):
             protected(db, room)
             return recommendations(db, room, actor, agent_runs.task(db, room, task))
 

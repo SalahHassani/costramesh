@@ -238,9 +238,10 @@ def result(s):
     return {**s, "usage": log.usage(s), "plan": PLAN}
 
 
-def load(db, room, actor, mid, policy, *, cancel=False):
+def load(db, room, actor, mid, policy, *, cancel=False, reading=False):
     row = db.execute(
-        "select deadline<=clock_timestamp() from missions where room=%s and id=%s and owner=%s for update",
+        "select deadline<=clock_timestamp() from missions where room=%s and id=%s and owner=%s"
+        + ("" if reading else " for update"),
         (room, mid, actor),
     ).fetchone()
     if not row:
@@ -278,7 +279,7 @@ def eligible(db, room, name, ids, policy):
         raise HTTPException(403, "Reader lacks access to the second source.")
 
 
-def packet(db, room, mid, actor, policy):
+def packet(db, room, mid, actor, policy, *, reading=False):
     row = db.execute(
         """select owner from reader_jobs j join missions m on m.id=j.mission and j.room=m.room
       join member_keys k on k.room=m.room and k.name=m.owner
@@ -287,7 +288,7 @@ def packet(db, room, mid, actor, policy):
     ).fetchone()
     if not row:
         raise HTTPException(404)
-    s, _ = load(db, room, row[0], mid, policy)
+    s, _ = load(db, room, row[0], mid, policy, reading=reading)
     eligible(db, room, actor, s["sources"], policy)
     if s["stale"] or s["status"] not in ("assigned", "running"):
         raise HTTPException(409, "Assignment unavailable")
@@ -313,7 +314,7 @@ def worker_routes(router, access, policy):
             queue = []
             for (mid,) in rows:
                 try:
-                    s = packet(db, room, mid, actor, policy)
+                    s = packet(db, room, mid, actor, policy, reading=True)
                 except HTTPException as error:
                     if error.status_code not in (403, 404, 409):
                         raise
@@ -448,7 +449,7 @@ def routes(access, policy):
     @router.get("/missions/{mid}")
     def detail(mid: str, authorization: str = Header()):
         with access(authorization, "mission.read") as (db, room, actor):
-            s, _ = load(db, room, actor, mid, policy)
+            s, _ = load(db, room, actor, mid, policy, reading=True)
             events = db.execute(
                 "select revision,kind,actor,at from mission_events where room=%s and mission=%s order by revision",
                 (room, mid),

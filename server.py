@@ -144,15 +144,22 @@ class StorageBackend:
             except Empty:
                 return
 
+    def reader(self):
+        db = self.connect()
+        db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
+        db.read_only = True
+        return db
+
     @contextmanager
     def read_transaction(self):
+        """One consistent snapshot. It never waits for a writer and never delays one."""
         # Cache only idle connections. Never share a transaction or retain it during a wait.
         try:
             db = self.idle.get_nowait()
         except Empty:
-            db = self.connect()
+            db = self.reader()
         if db.closed:
-            db = self.connect()
+            db = self.reader()
         try:
             with db.transaction():
                 yield db
@@ -303,6 +310,26 @@ async def validation_error(_request: Request, exc: RequestValidationError):
 
 sessions: dict[str, Join] = {}
 
+# These actions only read. They use one snapshot instead of the sandbox lock, are not
+# audited and do not use the change limit. PostgreSQL refuses a write in them.
+READS = frozenset(
+    (
+        "read",
+        "task.read",
+        "workspace.read",
+        "resource.list",
+        "resource.read",
+        "plugin.list",
+        "outbound.list",
+        "mission.read",
+        "mission.inbox",
+        "membership.read",
+        "peer.read",
+        "studio.read",
+        "code.read",
+    )
+)
+
 
 @contextmanager
 def access(authorization, action):
@@ -335,15 +362,13 @@ def access(authorization, action):
             if action == "memory.approve"
             else "A human session is required.",
         )
-    transaction = (
-        store.read_transaction
-        if watching or action in ("read", "task.read")
-        else store.connect
-    )
+    reading = watching or action in READS
+    transaction = store.read_transaction if reading else store.connect
     with transaction() as db:
         row = db.execute(
             """select r.id,a.name,a.powers,a.role,r.security from rooms r join assignments a on r.id=a.room
-          where r.invite=%s and r.expires>now() and a.name=%s for update of r""",
+          where r.invite=%s and r.expires>now() and a.name=%s"""
+            + ("" if reading else " for update of r"),
             (j.sandbox_id, j.name),
         ).fetchone()
         if not row:
@@ -352,39 +377,20 @@ def access(authorization, action):
             raise HTTPException(401)
         if not policy.check(row[1:], action, row[0]):
             raise HTTPException(403)
-        if not watching and action not in (
-            "resource.read",
-            "resource.list",
-            "workspace.read",
-            "read",
-            "task.read",
-            "plugin.list",
-            "outbound.list",
-            "mission.read",
-            "mission.inbox",
-            "membership.read",
-            "peer.read",
-            "studio.read",
-            "code.read",
-        ):
+        if not reading:
             reason = collaboration.guard(db, row[0], j.name)
             if reason:
                 raise HTTPException(429, reason)
         yield db, row[0], j.name
-        if not watching and action not in (
-            "resource.list",
-            "workspace.read",
-            "read",
-            "task.read",
-            "plugin.list",
-            "outbound.list",
-            "mission.read",
-            "mission.inbox",
-            "membership.read",
-            "peer.read",
-            "studio.read",
-            "code.read",
-        ):
+        if not reading:
+            audit.write(db, row[0], j.name, action)
+    if action == "resource.read":
+        # A download is recorded before its content leaves, without holding the sandbox.
+        with store.connect() as db:
+            if not db.execute(
+                "select 1 from rooms where id=%s for key share", (row[0],)
+            ).fetchone():
+                raise HTTPException(404)
             audit.write(db, row[0], j.name, action)
     if action == "plan":
         from anyio import from_thread
@@ -676,10 +682,15 @@ def visible_tasks(db, room, name):
 
 
 def exchange(db, j, cursor, post=None, joining=False, previous=None):
-    # Serialize writes per room so a later cursor never commits first.
+    # Serialize writes per room so a later cursor never commits first. A poll without a
+    # command reads one snapshot, so open pages never wait for work or delay it.
+    polling = post is None and not joining
+    db.read_only = polling
+    db.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ if polling else None
     with db.transaction():
         row = db.execute(
-            "select id,board_version,security,signing_scope::text,expires='infinity' from rooms where invite=%s and expires>now() for update",
+            "select id,board_version,security,signing_scope::text,expires='infinity' from rooms where invite=%s and expires>now()"
+            + ("" if polling else " for update"),
             (j.sandbox_id,),
         ).fetchone()
         if not row:

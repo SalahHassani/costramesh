@@ -322,6 +322,7 @@ python -m examples.editor
 python -m examples.trace
 node examples/conformance.mjs
 python -m examples.load
+python -m examples.contention
 
 export PLAYWRIGHT_BROWSERS_PATH="$PWD/.venv/browsers"
 playwright install chromium

@@ -5,7 +5,7 @@ Use the [local setup and verification commands](README.md#verify) with synthetic
 [The architecture audit](docs/design/m13.md) describes the module boundaries. [Protocol specifications](README.md#documentation) document the wire contracts.
 
 - Scope access, lookups and writes to the authenticated sandbox. Recheck grants and permissions before persisting a result from external work.
-- Serialize room writes and commit state with its event. Release the database lock before network calls and waits.
+- Serialize room writes and commit state with its event. Release the database lock before network calls and waits. Reads take no lock, see [the order of locks](docs/design/m45.md#order-of-locks).
 - Keep chat, tasks, conversations, missions and peers on their own cursors. Replays read stored state. Deduplicate commands before repeating effects.
 - Keep credentials, logs, database files and recovery archives outside Git.
 

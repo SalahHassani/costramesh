@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### M45 · Audit and narrower locks (preview)
+
+- Reads, open pages, heartbeats, empty claims and worker downloads no longer wait for other work in the sandbox. Under mixed load, reads went from 18 to 108 per second on one computer. `examples.contention` repeats the measurement.
+- Worker uploads are refused before their body is read when the lease has ended.
+- The [audit](docs/design/m45.md) lists what M46 to M54 have to fix.
+
 ### Removal of sandboxes
 
 - Fixed: a sandbox with mission tasks could not be closed. After such a sandbox expired, no expired sandbox was removed any more and the server did not start again. Schema revision 23.
