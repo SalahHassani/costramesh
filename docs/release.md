@@ -53,7 +53,7 @@ The upgrade example exports only Python source from commit 9ab8ea5 into a tempor
 
 ## Backup and recovery drill
 
-Use the activated project environment, with DATABASE_URL unset, for embedded databases only. Choose unused paths. Both archive and restore target creation refuse existing directories. Stop the application first. Keep archive and target outside the source data directory.
+These commands are for an embedded database, with DATABASE_URL unset. Use the activated project environment. Choose unused paths. Both archive and restore target creation refuse existing directories. Stop the application first. Keep archive and target outside the source data directory.
 
 ```sh
 python -m recovery backup .data/postgres --archive "$HOME/mesh-drill/snapshot-01"
@@ -65,7 +65,7 @@ PG_LOCAL_DIR="$HOME/mesh-drill/restored-01" python -m uvicorn server:app --host 
 - A restore imports into an unused cluster, validates the snapshot and reconciles stale work before enabling startup. If verification fails, keep the target offline and retry from a verified archive into a different directory.
 - On M5 and later, peer enrollments are cleared and must be recreated. Invitations are removed, active file grants and outbound requests invalidated, reader jobs cancelled and expired rooms purged. Reconcile provider receipts and outstanding holds separately. Check revocations since the snapshot and rotate affected member keys before allowing traffic. An old backup can reintroduce old credentials. Preserve vault.key separately and restore it privately beside the new data directory only when necessary. Avoid sharing its parent with other installations.
 - Drill against isolated synthetic data before handling real backups. The [data lifecycle](retention.md) page has the retention rules and a backup policy. Without continuous WAL archiving, the latest usable snapshot determines potential data loss.
-- External PostgreSQL deployments require operator-managed backups, isolated restore and equivalent reconciliation. The local utility does not administer external databases. Keep one app process until sessions are shared, use a dedicated database and restrict network access. No Helm or production deployment is certified.
+- With `DATABASE_URL` set, `backup`, `rotate` and `restore` use that PostgreSQL server. A backup can run while people work. A restore needs an empty database and the same steps follow it. `rotate` makes a dated backup, proves it with a full restore into a temporary database and only then removes the oldest. [Runbooks](runbooks.md) Keep one app process until sessions are shared, use a dedicated database and restrict network access. No Helm or production deployment is certified.
 
 ## Reproduce
 

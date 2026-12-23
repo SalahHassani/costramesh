@@ -1,4 +1,50 @@
-# Worker deployment and trusted remote access
+# Deployment
+
+This page describes the production setup, the parts it consists of and their settings. What to do in an incident is in the [runbooks](runbooks.md).
+
+## Production setup
+
+`deploy/production` runs CostraMesh on one Linux host with Docker Compose. It has been exercised with a local certificate authority and with a restore into a second, empty installation on the same computer. It has **not yet been run on a public address or on a second physical host**. [Real runs](real-runs.md)
+
+```text
+internet ── 80, 443 ── proxy (Caddy, TLS) ── app ── db (PostgreSQL, no way out)
+                                             worker ─┤
+                                             backup ─┤ dated, proven backups
+                                             doctor ─┘ checks every minute, alerts
+```
+
+You need a host name that points to the host, and open ports 80 and 443. Nothing else is published. In `deploy/production`:
+
+```sh
+sudo ./secrets.sh                       # once. It never replaces anything
+echo "MESH_DOMAIN=mesh.example.org" > .env
+docker compose up -d --build --wait
+docker compose exec doctor .venv/bin/python -m doctor --url https://mesh.example.org --backups /backups
+```
+
+The last command prints "No problems found." once the first backup is there. Then copy `secrets/vault_key` to a safe place that is not where the backups go, and set up a copy of `backups` to another computer. Until that copy exists, a lost disk loses everything.
+
+| Setting in `.env` | Meaning | Default |
+|---|---|---|
+| `MESH_DOMAIN` | Public host name | required |
+| `MESH_ALERT_URL` | Address that receives `{"text": "…"}` for a new or ended problem. It never contains names or content | none |
+| `MESH_BACKUP_HOURS`, `MESH_BACKUP_KEEP` | Time between backups, and how many stay | 24, 14 |
+| `MESH_BACKUPS`, `MESH_SECRETS` | Folders on the host | `./backups`, `./secrets` |
+| `MESH_SUBNET`, `MESH_PROXY_ADDRESS` | Change both if `172.30.87.0/24` is taken | `172.30.87.0/24`, `172.30.87.2` |
+| `MESH_CADDY_IMAGE`, `MESH_POSTGRES_IMAGE` | Pin these by digest for a fixed version | `caddy:2-alpine`, `postgres:16` |
+
+What the setup does for you:
+
+- **TLS.** Caddy obtains and renews the certificate, sends plain HTTP to HTTPS and sets `Strict-Transport-Security`. It replaces the forwarded addresses that a visitor sends, and the API believes only the proxy's fixed address. Without that, all visitors would share the limit of 48 connections for one address, or could choose their own.
+- **Network.** The database is on a network without a way out, and only the proxy has open ports. Pages of other sites cannot connect.
+- **Containers.** The programs run as an ordinary account without capabilities, on a read-only file system.
+- **Secrets.** `DATABASE_URL`, `MESH_VAULT_KEY`, `MESH_PEER_SECRET`, `MESH_WAKE_SECRET` and the `token_env` of every MCP server can come from a file: set the same name with `_FILE` to its path. Setting both is an error. Each container gets only the secrets it needs. `backup` has no vault key, so an archive and its key are never in one place by accident.
+
+`python -m doctor` checks the settings, the database, the worker, stuck jobs, whether the vault key opens every saved credential, the age of the newest backup, disk space, the certificate, and what the public address answers. It ends with 1 when there is a problem. The container on the host cannot report that the host is down. Run the same check from another computer, for example every five minutes with cron. It needs no secret there:
+
+```sh
+python -m doctor --url https://mesh.example.org
+```
 
 CostraMesh runs locally with one FastAPI process and embedded PostgreSQL. That process normally starts two worker lanes. Browser sessions are process-local. Model, artifact and mission work persists in PostgreSQL and can run through separate worker processes.
 
@@ -69,17 +115,9 @@ The gateway for Claude Code and Codex is part of the API and needs no extra serv
 
 Upgrading adds schema revisions 21 and 22, which only add tables and columns, 23, which changes when seven references are checked so that a sandbox with mission tasks can be removed, 24, which adds one table and one index for [data lifecycle](retention.md), 25, which adds three tables for [usage](usage.md) and copies earlier usage into them, and 26, which adds one column that names the attempt a returned file came from. After a restore every worker key is revoked. [External agents](external-agents.md)
 
-## TLS example (not yet exercised)
+## Your own proxy
 
-Run a reverse proxy on the same host and keep port 8787 on loopback. This Caddy configuration obtains a certificate and forwards WebSockets.
-
-```
-mesh.example.org {
-    reverse_proxy 127.0.0.1:8787
-}
-```
-
-Set `MESH_BROWSER_ORIGINS=https://mesh.example.org`.
+Any proxy works that forwards WebSockets, keeps the `Host` header and replaces `X-Forwarded-For` and `X-Forwarded-Proto`. Run it on the same host, keep port 8787 on loopback, set `MESH_BROWSER_ORIGINS=https://mesh.example.org`, and name the proxy's address with `--forwarded-allow-ips` or `FORWARDED_ALLOW_IPS`. [`deploy/production/Caddyfile`](../deploy/production/Caddyfile) is an example.
 
 ## Durable and process-local state
 
@@ -89,4 +127,4 @@ Federation still covers only the existing peer links. Messages, tools, workspace
 
 ## Open production gates
 
-Not done: a real remote deployment with TLS, a second-host restore, an independent security review, several API processes, sustained load tests, and an owner recovery procedure. Do not call this version production-ready.
+Not done: a run on a public address, a restore on a second physical host, an independent review of security and operations, several API processes, hours of sustained load, and a procedure for an owner who lost the key of a sandbox. Do not call this version production-ready.

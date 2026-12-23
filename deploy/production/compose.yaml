@@ -1,0 +1,130 @@
+# One host behind TLS. See docs/deployment.md. Needs MESH_DOMAIN and the files of ./secrets.sh.
+name: ${MESH_PROJECT:-costramesh}
+
+x-program: &program
+  build: ../..
+  image: ${MESH_IMAGE:-costramesh:local}
+  init: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:mode=1777"]
+  logging: &logging
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+services:
+  proxy:
+    image: ${MESH_CADDY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    ports:
+      - "${MESH_HTTP_PORT:-80}:80"
+      - "${MESH_HTTPS_PORT:-443}:443"
+    environment:
+      MESH_DOMAIN: ${MESH_DOMAIN:?Set the public host name}
+      MESH_CADDY_OPTIONS: ${MESH_CADDY_OPTIONS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    networks:
+      outside:
+        # The API believes forwarded addresses from here only.
+        ipv4_address: ${MESH_PROXY_ADDRESS:-172.30.87.2}
+        aliases: ["${MESH_DOMAIN}"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  db:
+    image: ${MESH_POSTGRES_IMAGE:-postgres:16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mesh
+      POSTGRES_DB: mesh
+      POSTGRES_PASSWORD_FILE: /run/secrets/database_password
+    secrets: [database_password]
+    volumes: ["database:/var/lib/postgresql/data"]
+    networks: [data]
+    shm_size: 256m
+    stop_grace_period: 1m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mesh"]
+      interval: 5s
+      retries: 20
+    logging: *logging
+
+  app:
+    <<: *program
+    environment: &settings
+      DATABASE_URL_FILE: /run/secrets/database_url
+      MESH_VAULT_KEY_FILE: /run/secrets/vault_key
+      MESH_EMBEDDED_WORKER: "0"
+      MESH_BROWSER_ORIGINS: https://${MESH_DOMAIN}
+      MESH_MODEL_PRICES: ${MESH_MODEL_PRICES:-}
+      FORWARDED_ALLOW_IPS: ${MESH_PROXY_ADDRESS:-172.30.87.2}
+    secrets: [database_url, vault_key]
+    networks: [outside, data]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", ".venv/bin/python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8787/ready', timeout=5)"]
+      interval: 10s
+      start_period: 60s
+      retries: 6
+
+  worker:
+    <<: *program
+    command: [".venv/bin/python", "-m", "worker_service", "--startup-timeout", "120"]
+    environment: *settings
+    secrets: [database_url, vault_key]
+    networks: [outside, data]
+    # Work in progress may finish before the container goes.
+    stop_grace_period: 2m
+    depends_on:
+      app: {condition: service_healthy}
+
+  backup:
+    <<: *program
+    command: [".venv/bin/python", "-m", "recovery", "rotate", "--archive", "/backups", "--every", "${MESH_BACKUP_HOURS:-24}", "--keep", "${MESH_BACKUP_KEEP:-14}"]
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      # The proof restores into a temporary database, which can be large.
+      TMPDIR: /work
+    secrets: [database_url]
+    volumes: ["${MESH_BACKUPS:-./backups}:/backups", "work:/work"]
+    networks: [data]
+    depends_on:
+      app: {condition: service_healthy}
+
+  doctor:
+    <<: *program
+    command: [".venv/bin/python", "-m", "doctor", "--url", "https://${MESH_DOMAIN}", "--backups", "/backups", "--watch", "60"]
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      MESH_VAULT_KEY_FILE: /run/secrets/vault_key
+      MESH_BROWSER_ORIGINS: https://${MESH_DOMAIN}
+      MESH_ALERT_URL: ${MESH_ALERT_URL:-}
+    secrets: [database_url, vault_key]
+    volumes: ["${MESH_BACKUPS:-./backups}:/backups:ro"]
+    networks: [outside, data]
+    depends_on:
+      app: {condition: service_healthy}
+
+networks:
+  outside:
+    ipam:
+      config: [{subnet: "${MESH_SUBNET:-172.30.87.0/24}"}]
+  data:
+    internal: true
+
+volumes:
+  database:
+  certificates:
+  work:
+
+secrets:
+  database_password: {file: "${MESH_SECRETS:-./secrets}/database_password"}
+  database_url: {file: "${MESH_SECRETS:-./secrets}/database_url"}
+  vault_key: {file: "${MESH_SECRETS:-./secrets}/vault_key"}

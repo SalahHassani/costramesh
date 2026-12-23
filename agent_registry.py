@@ -159,7 +159,9 @@ def profile_rows(db, room, actor, agent=None):
         paused,
     ) in rows:
         connected = connected or attached
-        working = working or (config["provider"] == "external" and active_run == "running")
+        working = working or (
+            config["provider"] == "external" and active_run == "running"
+        )
         if config["provider"] == "external":
             status = "offline"
             if connected or working:
@@ -224,7 +226,7 @@ def provider_secret(db, room, agent, provider):
     ).fetchone()
     if not row:
         raise HTTPException(409, "Configure the agent's provider key first.")
-    context = f"CostraMesh/agent-provider/1/{room}/{agent}/{provider}".encode()
+    context = vault.agent_context(room, agent, provider)
     try:
         return vault.unseal(vault.root_key(False), row[0], context).decode()
     except (InvalidTag, ValueError) as exc:
@@ -328,7 +330,7 @@ def routes(access):
                 or not x_provider_key.isprintable()
             ):
                 raise HTTPException(422, "Invalid provider key.")
-            context = f"CostraMesh/agent-provider/1/{room}/{aid}/{provider}".encode()
+            context = vault.agent_context(room, aid, provider)
             ciphertext = vault.seal(
                 vault.root_key(True), x_provider_key.encode(), context
             )

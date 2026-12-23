@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### M54 · Deployment and disaster recovery (preview)
+
+- `deploy/production` runs CostraMesh behind TLS with separate worker, backup and check containers. [Production setup](docs/deployment.md#production-setup) and [runbooks](docs/runbooks.md). Not yet run on a public address.
+- `python -m recovery` also backs up and restores a PostgreSQL server. `rotate` makes dated backups and proves each one with a full restore.
+- `python -m doctor` checks settings, database, worker, credentials, backups, certificate and the public address, and can send alerts.
+- Secrets can come from files, with `_FILE` after the name of the setting.
+- `python -m examples.disaster` loses an installation and restores it into an empty one. CI runs it.
+- Fixed: a backup of a PostgreSQL 16.16 server could not be restored, because that version adds a mark that the bundled tools do not know.
+
 ### M53 · Mixed-model validation (preview)
 
 - `python -m examples.validation` gives native, Claude Code and Codex agents seven kinds of missions with calculated answers and records right answers, time, tokens and cost. [Validate your agents](docs/validation.md). It has run with scripted agents only.

@@ -38,3 +38,18 @@ Uses about 25 short runs of your plan for three agents. [Validate your agents](v
 2. Run all missions with the agents you use, and add `--output results.json`.
 3. Repeat once. A model that is right only sometimes shows here.
 4. Copy the table of totals into `docs/validation.md`, with the versions of the tools and models.
+
+## 5. A public server and a second host (M54)
+
+Needs a Linux server with a host name, and a second one for the restore. No model.
+
+1. Install as in [Production setup](deployment.md#production-setup). Open the address in a browser. Expect a valid certificate, and "No problems found." from the doctor.
+2. From another network, run `python -m doctor --url https://your-name` and scan the server's ports. Expect only 80, 443 and your SSH port.
+3. Create a protected sandbox, save a file and connect a worker over HTTPS.
+4. Follow [The host is gone](runbooks.md#the-host-is-gone) on the second server, with nothing but the copied backup and the vault key. Write down the time from the start to "No problems found.", and what was missing.
+5. Stop the worker container. Expect an alert at your `MESH_ALERT_URL` within three minutes, and another when it runs again.
+6. Install the agent worker as a service on its own computer, as in [An agent's computer](runbooks.md#an-agents-computer-is-gone), and restart that computer. Expect the worker to connect by itself.
+
+## 6. Independent review (M50, M54)
+
+Ask someone who did not write this to read [security](security.md), [deployment](deployment.md) and [runbooks](runbooks.md), to try the attack tests with ideas of their own, and to do one restore with only the written steps. Record who, when, and what they found.

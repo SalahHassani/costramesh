@@ -1,0 +1,29 @@
+# A Claude Code or Codex worker that starts with its computer and after a failure.
+# costramesh-agent@claude runs the tool "claude". See docs/runbooks.md.
+[Unit]
+Description=CostraMesh worker for %i
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=mesh-agent
+WorkingDirectory=/opt/costramesh
+# MESH_URL and, if needed, WORKER_OPTIONS
+EnvironmentFile=/etc/costramesh/%i.env
+ExecStart=/opt/costramesh/.venv/bin/python -m bridges.worker %i --token-file /etc/costramesh/%i.token --root /var/lib/costramesh-agent/%i $WORKER_OPTIONS
+Restart=always
+RestartSec=20
+TimeoutStopSec=60
+StateDirectory=costramesh-agent
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

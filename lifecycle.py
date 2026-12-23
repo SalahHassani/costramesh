@@ -19,6 +19,7 @@ from pathlib import Path
 
 import psycopg
 
+import secret_files
 from agent_runs import ACTIVE as UNFINISHED
 
 SCHEMA = """
@@ -294,6 +295,7 @@ def main():
     parser.add_argument("data", type=Path, nargs="?", help="Embedded data directory")
     parser.add_argument("--days", type=int, default=30, help="Period for growth")
     chosen = parser.parse_args()
+    secret_files.load()
     url = os.getenv("DATABASE_URL", "")
     if bool(url) == bool(chosen.data):
         parser.error("Set DATABASE_URL, or name the embedded data directory.")

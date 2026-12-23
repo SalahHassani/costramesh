@@ -45,6 +45,14 @@ def root_key(create: bool) -> bytes:
         raise HTTPException(503, "Vault key unavailable or invalid.") from exc
 
 
+def hosted_context(room) -> bytes:
+    return f"CostraMesh/hosted/{room}".encode()
+
+
+def agent_context(room, agent, provider) -> bytes:
+    return f"CostraMesh/agent-provider/1/{room}/{agent}/{provider}".encode()
+
+
 def seal(key: bytes, data: bytes, context: bytes) -> bytes:
     nonce = secrets.token_bytes(12)
     return nonce + AESGCM(key).encrypt(nonce, data, context)
@@ -63,7 +71,7 @@ class SecretStore:
             or len(value) > 4096
         ):
             raise HTTPException(400, "Invalid provider key.")
-        context = f"CostraMesh/hosted/{room}".encode()
+        context = hosted_context(room)
         data_key = AESGCM.generate_key(bit_length=256)
         wrapped = seal(root_key(True), data_key, context)
         ciphertext = seal(data_key, value.encode(), context)
@@ -80,7 +88,7 @@ class SecretStore:
         ).fetchone()
         if not row:
             raise HTTPException(409, "The owner must first save a provider key.")
-        context = f"CostraMesh/hosted/{room}".encode()
+        context = hosted_context(room)
         try:
             key = unseal(root_key(False), row[0], context)
             return unseal(key, row[1], context).decode()

@@ -11,6 +11,7 @@ import psycopg
 
 import access_control
 import schema
+import secret_files
 import worker_runtime
 
 LOG = logging.getLogger(__name__)
@@ -79,6 +80,7 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.startup_timeout <= 300:
         parser.error("--startup-timeout must be from 1 to 300 seconds")
+    secret_files.load()
     url = os.getenv("DATABASE_URL")
     if not url:
         parser.error("Set DATABASE_URL to the API's PostgreSQL database.")

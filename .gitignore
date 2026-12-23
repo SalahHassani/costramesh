@@ -5,6 +5,9 @@ __pycache__/
 *.pyc
 .*_cache/
 *.dump
+/deploy/production/secrets/
+/deploy/production/backups/
+/deploy/production/.env
 
 # Local walkthrough recordings
 /docs/m1-demo.webm

@@ -1,0 +1,20 @@
+{
+	admin off
+	{$MESH_CADDY_OPTIONS}
+}
+
+{$MESH_DOMAIN} {
+	# The largest file is 5 MiB. The API checks the size again.
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+	# Caddy replaces forwarded addresses that a visitor sends.
+	reverse_proxy app:8787 {
+		flush_interval -1
+	}
+}

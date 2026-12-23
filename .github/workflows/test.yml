@@ -5,7 +5,7 @@ permissions:
 jobs:
   sandbox:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +33,8 @@ jobs:
           .venv/bin/python -m examples.wakeup
           .venv/bin/python -m examples.performance
           .venv/bin/python -m examples.validation --scripted
+          docker build -t costramesh:local .
+          .venv/bin/python -m examples.disaster
       - env:
           MESH_EMBEDDED_WORKER: "0"
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.venv/browsers

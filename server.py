@@ -57,6 +57,7 @@ import planning
 import plugins
 import resources
 import schema
+import secret_files
 import signing
 import studio
 import task_stream
@@ -249,6 +250,7 @@ async def sweep():
 @asynccontextmanager
 async def lifespan(app):
     pulse.reset()
+    secret_files.load()
     url = os.getenv("DATABASE_URL")
     embedded_worker = os.getenv("MESH_EMBEDDED_WORKER", "1")
     if embedded_worker not in ("0", "1"):
