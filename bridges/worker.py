@@ -106,6 +106,10 @@ class Gateway:
         )
         if reply.status_code == 401:
             raise Refused("The worker credential is not valid any more.")
+        if reply.status_code == 410:
+            raise Refused(
+                "Another worker took over this identity. Give each worker its own folder."
+            )
         return reply
 
     def patient(self, method, path, job=None, stopped=lambda: False, **values):
@@ -197,6 +201,7 @@ class Worker:
         self.root = root = storage.prepare_root(root)
         self.slots, self.timeout, self.extra = slots, timeout, extra
         self.disk, self.full = disk, False
+        self.process = str(uuid4())
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
         self.failure = ""
@@ -232,6 +237,7 @@ class Worker:
             stopped=self.finished.is_set,
             json={
                 "instance": self.instance,
+                "process": self.process,
                 "runtime": self.runtime.name,
                 "version": self.runtime.version(),
                 "environment": {
@@ -300,6 +306,7 @@ class Worker:
                     "heartbeat",
                     json={
                         "instance": self.instance,
+                        "process": self.process,
                         "runs": [
                             {"run": rid, "lease": job.data["lease"]}
                             for rid, job in jobs.items()
@@ -341,7 +348,11 @@ class Worker:
                         reply = self.gateway.send(
                             "POST",
                             "claim",
-                            json={"instance": self.instance, "key": key},
+                            json={
+                                "instance": self.instance,
+                                "process": self.process,
+                                "key": key,
+                            },
                         )
                         if reply.status_code < 500:
                             key = uuid4().hex

@@ -65,6 +65,7 @@
  function eventCard(event){
   const node=card(event.kind.replaceAll('.',' ').replaceAll('_',' '))
   node.append(typed('p',[event.task,event.actor,time(event.created)].filter(Boolean).join(' · '),'officeMuted'))
+  if(event.payload?.reason)node.append(typed('p',event.payload.reason))
   return node
  }
  async function overview(view){

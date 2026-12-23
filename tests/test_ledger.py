@@ -274,7 +274,9 @@ def test_upgrade_keeps_earlier_usage(desk):
         worker.claim(), extra={"usage": {**USED, "cost_usd": 0.5}}
     ).raise_for_status()
     with server.store.connect() as db:
-        db.execute("drop table usage_records,provider_statements,usage_limits")
+        db.execute(
+            "drop table usage_records,provider_statements,usage_limits; alter table run_artifacts drop column attempt"
+        )
         db.execute("update mesh_schema set revision=24")
     server.store.setup(server.store.url)
     found = spending(client, headers)

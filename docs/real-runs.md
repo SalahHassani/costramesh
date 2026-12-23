@@ -20,3 +20,12 @@ Uses a few cents or a little of your plan.
 2. Expect that Claude Code stops itself or that the next run is paused with "The usage limit of this mission is reached".
 3. Remove the limit. Run one task with `codex --model NAME`, with that name in `MESH_MODEL_PRICES`. Expect an estimated cost and no reported cost.
 4. After a day, add the figure from the provider's console under **Provider figures** and compare it with the records of the same days. Other uses of the same key are part of the provider's figure.
+
+## 3. A worker on a second computer (M51)
+
+Needs a second computer and a server that it reaches over HTTPS or a private tunnel. The first two steps use a little of your plan.
+
+1. Start a worker on the second computer and give it a task that takes a few minutes. Turn its network off for two minutes. Expect that its tool stops, and the run waits with "The worker stopped responding."
+2. Turn the network on again. Expect that the same worker takes the run as attempt 2 and finishes it.
+3. Copy the worker's folder to the first computer and start a worker there with the same key. Expect that the one on the second computer ends with "Another worker took over this identity".
+4. In **Activity**, check that each step above has an entry with its reason.

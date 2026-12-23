@@ -149,7 +149,11 @@ def test_run_that_needs_isolation_waits_for_an_isolated_worker(desk):
     rid = desk.ask("wait", "WRITE", external={"access": "write", "isolated": True})
     worker = desk.worker()
     worker.register()
-    claim = {"instance": worker.instance, "key": "first-claim"}
+    claim = {
+        "instance": worker.instance,
+        "process": worker.process,
+        "key": "first-claim",
+    }
     assert worker.gateway.send("POST", "claim", json=claim).json() is None
     assert desk.run(rid)["state"] == "ready"
     # A worker checks this too, whatever the server offers.

@@ -63,6 +63,8 @@ create table run_artifacts(
  foreign key(room,run) references agent_runs(room,id) on delete cascade,
  foreign key(room,file,version) references versions(room,id,version) on delete cascade);
 """
+# Files of earlier runs have no attempt. They count as they did before.
+ATTEMPTS = "alter table run_artifacts add column attempt integer;"
 LEASE = 90
 HEARTBEAT = 20
 PROGRESS_EVENTS = 200
@@ -90,6 +92,8 @@ class Pause(Model):
 
 class Registration(Model):
     instance: UUID
+    # Names one start of the worker. A later start with the same instance takes over.
+    process: UUID | None = None
     runtime: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     version: str = Field(default="", max_length=80, pattern=r"^[^\x00]*$")
     environment: dict[
@@ -106,11 +110,13 @@ class Held(Model):
 
 class Beat(Model):
     instance: UUID
+    process: UUID | None = None
     runs: list[Held] = Field(default_factory=list, max_length=4)
 
 
 class Claim(Model):
     instance: UUID
+    process: UUID | None = None
     key: Key
 
 
@@ -335,16 +341,25 @@ def open_workspace(db, room, run):
     return workspaces.workspace(db, room, row[0], run["agent"]) if row else None
 
 
-def offers(caller, instance):
+def same_process(details, process):
+    """Refuse a worker after another start of the same instance took its place."""
+    if details.get("process") != (str(process) if process else None):
+        raise HTTPException(
+            410, "Another worker was started with this worker's identity."
+        )
+
+
+def offers(caller, instance, process):
     """This worker and the runs it could take now. Reads only."""
     db, room = caller.db, caller.room
     worker = db.execute(
-        """select slots,runtime,version,coalesce(details->'environment'->>'isolation','none')
-        from gateway_workers where room=%s and agent=%s and instance=%s""",
+        """select slots,runtime,version,coalesce(details->'environment'->>'isolation','none'),
+          details from gateway_workers where room=%s and agent=%s and instance=%s""",
         (room, caller.agent, instance),
     ).fetchone()
     if not worker:
         raise HTTPException(409, "Register this worker first.")
+    same_process(worker[4], process)
     busy = db.execute(
         """select count(*) from agent_runs where room=%s and agent=%s and state='running'
         and checkpoint->>'worker'=%s""",
@@ -376,12 +391,12 @@ def idle(caller, body):
         "select 1 from gateway_requests where room=%s and agent=%s and key=%s",
         (caller.room, caller.agent, body.key),
     ).fetchone()
-    return not known and not offers(caller, body.instance)[1]
+    return not known and not offers(caller, body.instance, body.process)[1]
 
 
 def claim(caller, body, policy):
     db, room = caller.db, caller.room
-    worker, candidates = offers(caller, body.instance)
+    worker, candidates = offers(caller, body.instance, body.process)
     for (rid,) in candidates:
         run = runs.load(db, room, rid)
         item = runs.task(db, room, run["task"])
@@ -615,12 +630,20 @@ def usable_evidence(db, room, run, cited, extra):
 
 
 def artifacts(db, room, rid):
+    """The files that a result consists of, each once in its latest version.
+
+    An attempt that was lost or stopped may have returned files before it ended. They
+    stay in the sandbox, and are part of a result only when a later attempt returns them.
+    """
     return [
         {"file": file, "version": version, "name": name, "sha256": sha}
         for file, version, name, sha in db.execute(
-            """select a.file,a.version,f.name,a.sha from run_artifacts a
-            join files f on f.room=a.room and f.id=a.file
-            where a.room=%s and a.run=%s order by f.name,a.version""",
+            """select distinct on (f.name,a.file) a.file,a.version,f.name,a.sha
+            from run_artifacts a join files f on f.room=a.room and f.id=a.file
+            left join agent_run_steps s on s.room=a.room and s.run=a.run and s.step=a.attempt
+            where a.room=%s and a.run=%s
+              and (a.attempt is null or s.state in ('running','completed'))
+            order by f.name,a.file,a.attempt desc nulls last,a.version desc""",
             (room, rid),
         )
     ]
@@ -767,10 +790,14 @@ def ask_reviewer(caller, run, principal, reviewer):
 
 def register(caller, body):
     db, room = caller.db, caller.room
+    process = str(body.process) if body.process else None
     returning = db.execute(
-        "select 1 from gateway_workers where room=%s and agent=%s and instance=%s",
-        (room, caller.agent, body.instance),
+        """select details->>'process',
+          coalesce(heartbeat>clock_timestamp()-%s*interval '1 second',false)
+        from gateway_workers where room=%s and agent=%s and instance=%s""",
+        (2 * HEARTBEAT, room, caller.agent, body.instance),
     ).fetchone()
+    same = bool(returning and process and returning[0] == process)
     if (
         not returning
         and db.execute(
@@ -799,16 +826,23 @@ def register(caller, body):
             caller.credential,
             body.runtime,
             body.version,
-            Jsonb({"environment": body.environment, "capabilities": body.capabilities}),
+            Jsonb(
+                {
+                    "environment": body.environment,
+                    "capabilities": body.capabilities,
+                    "process": process,
+                }
+            ),
             body.slots,
         ),
     )
-    # A worker registers when it starts, so it no longer holds what it ran before.
+    # A worker that starts no longer holds what it ran before. One that only repeats its
+    # registration does.
     released = []
     for (rid,) in db.execute(
         """select id from agent_runs where room=%s and agent=%s and state='running'
-        and settings->>'runtime'='external' and checkpoint->>'worker'=%s""",
-        (room, caller.agent, str(body.instance)),
+        and settings->>'runtime'='external' and checkpoint->>'worker'=%s and not %s""",
+        (room, caller.agent, str(body.instance), same),
     ).fetchall():
         release(db, room, runs.load(db, room, rid), "The worker restarted.")
         released.append(rid)
@@ -822,6 +856,9 @@ def register(caller, body):
         "agent.worker.reconnected" if returning else "agent.worker.connected",
         runtime=body.runtime,
         instance=str(body.instance),
+        released=[str(rid) for rid in released],
+        # It was connected a moment ago, so an earlier process may still be alive.
+        replaced=bool(returning and returning[1] and not same),
     )
     return {
         "agent": {
@@ -846,12 +883,14 @@ def worker_event(db, room, agent, kind, **payload):
 def beat(caller, body, *, alone=False):
     """Renew the held runs. Alone means without the sandbox lock, see `renew`."""
     db, room = caller.db, caller.room
-    if not db.execute(
+    known = db.execute(
         """update gateway_workers set heartbeat=clock_timestamp() where room=%s and agent=%s
-        and instance=%s and credential=%s returning instance""",
+        and instance=%s and credential=%s returning details""",
         (room, caller.agent, body.instance, caller.credential),
-    ).fetchone():
+    ).fetchone()
+    if not known:
         raise HTTPException(409, "Register this worker first.")
+    same_process(known[0], body.process)
     halted = db.execute(
         "select 1 from primary_missions where room=%s and halted", (room,)
     ).fetchone()
@@ -913,6 +952,32 @@ def renew(store, authorization, body):
             return beat(caller, body)
 
 
+def refused_report(store, authorization, rid, lease):
+    """Keep a trace of a result that came after its attempt ended. One per attempt."""
+    with entry(store, authorization) as caller:
+        row = caller.db.execute(
+            """select r.task,u.step from usage_records u
+            join agent_runs r on r.room=u.room and r.id=u.run
+            where u.room=%s and u.agent=%s and u.lease=%s and u.run=%s
+              and not exists(select 1 from work_events e where e.room=u.room
+                and e.task=r.task and e.kind='agent.report.refused'
+                and e.payload->>'lease'=u.lease::text)""",
+            (caller.room, caller.agent, lease, rid),
+        ).fetchone()
+        if row:
+            planning.event(
+                caller.db,
+                caller.room,
+                row[0],
+                f"agent:{caller.agent}",
+                "agent.report.refused",
+                run=str(rid),
+                attempt=row[1],
+                lease=str(lease),
+                reason="The attempt had already ended.",
+            )
+
+
 def progress(caller, rid, lease, body):
     db, room = caller.db, caller.room
     run = held(caller, rid, lease)
@@ -956,17 +1021,22 @@ def save_artifact(caller, rid, lease, filename, data, policy):
     if not policy.check(principal[:4], "resource.write", room):
         raise HTTPException(403, "This run may not add files.")
     sha = hashlib.sha256(data).hexdigest()
-    done = artifacts(db, room, rid)
-    for item in done:
-        if (item["name"], item["sha256"]) == (filename, sha):
-            return item
-    if len(done) >= MAX_ARTIFACTS:
+    row = db.execute(
+        """update run_artifacts a set attempt=%s from files f
+        where f.room=a.room and f.id=a.file and a.room=%s and a.run=%s and f.name=%s
+          and a.sha=%s returning a.file,a.version""",
+        (run["step_count"], room, rid, filename, sha),
+    ).fetchone()
+    if row:
+        # Repeated after a lost answer, or returned again by a later attempt.
+        return {"file": row[0], "version": row[1], "name": filename, "sha256": sha}
+    if len(artifacts(db, room, rid)) >= MAX_ARTIFACTS:
         raise HTTPException(413, "This run already returned its limit of files.")
     author = f"agent:{caller.agent}"
     item = resources.append(db, room, author, filename, data)
     db.execute(
-        "insert into run_artifacts values(%s,%s,%s,%s,%s)",
-        (room, rid, item["id"], item["version"], sha),
+        "insert into run_artifacts values(%s,%s,%s,%s,%s,%s)",
+        (room, rid, item["id"], item["version"], sha, run["step_count"]),
     )
     planning.event(
         db,
@@ -1088,7 +1158,7 @@ def overview(db, room, agent=None):
                         "online": row[8],
                     }
                     for row in db.execute(
-                        f"""select w.instance,w.runtime,w.version,w.details,w.slots,w.heartbeat,
+                        f"""select w.instance,w.runtime,w.version,w.details-'process',w.slots,w.heartbeat,
                             w.connected,w.connections,
                             {live()} and w.heartbeat>clock_timestamp()-interval '45 seconds'
                         from gateway_workers w join gateway_credentials c
@@ -1246,8 +1316,8 @@ def routes(access, store, policy):
     def worker_finish(
         rid: UUID, body: Finish, x_lease: LeaseHeader, authorization: str = Header()
     ):
-        with entry(store, authorization) as caller:
-            try:
+        try:
+            with entry(store, authorization) as caller:
                 return once(
                     caller,
                     body.key,
@@ -1255,8 +1325,12 @@ def routes(access, store, policy):
                     [str(rid), str(x_lease), body.model_dump(mode="json")],
                     lambda: finish(caller, rid, x_lease, body, policy),
                 )
-            except ValueError as error:
-                raise HTTPException(422, "The report cannot be stored.") from error
+        except ValueError as error:
+            raise HTTPException(422, "The report cannot be stored.") from error
+        except HTTPException as error:
+            if error.status_code == 409:
+                refused_report(store, authorization, rid, x_lease)
+            raise
 
     @router.post("/worker/runs/{rid}/stop")
     def worker_stop(

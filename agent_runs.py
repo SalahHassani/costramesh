@@ -168,6 +168,8 @@ def transition(db, room, run, next_state, **changes):
         "agent.run." + next_state,
         run=str(run["id"]),
         agent=str(run["agent"]),
+        attempt=run["step_count"],
+        **({"reason": str(changes["reason"])[:400]} if changes.get("reason") else {}),
     )
     run.update(
         state=next_state,
@@ -338,7 +340,9 @@ def create(db, room, actor, body, **origin):
         )
     if config["provider"] == "external":
         if body.tools or body.connected_tools:
-            raise HTTPException(422, "External agents use the tools of their own runtime.")
+            raise HTTPException(
+                422, "External agents use the tools of their own runtime."
+            )
         if not db.execute(
             """select 1 from gateway_credentials where room=%s and agent=%s and revoked is null
             and expires>now()""",
@@ -501,7 +505,14 @@ def control(db, room, rid, actor, body, policy):
             raise HTTPException(409, "No unresolved provider step.")
         reference = f"run:{rid}:{step[0]}"
         ledger.reconcile(
-            db, room, reference, run["agent"], body.charged_tokens, step[1], rid, step[0]
+            db,
+            room,
+            reference,
+            run["agent"],
+            body.charged_tokens,
+            step[1],
+            rid,
+            step[0],
         )
         if state == "indeterminate":
             transition(db, room, run, "paused", reason="Provider usage reconciled.")

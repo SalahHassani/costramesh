@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### M51 · Failures and recovery (preview)
+
+- [What happens when something fails](docs/failures.md), with a test for each case, including a server that is killed during an upload.
+- Fixed: files that a lost attempt returned became part of the next attempt's result, so one file could appear in it twice. A result now has the files of finished attempts, each in its latest version.
+- Fixed: two computers with a copied worker folder both kept working. The later start now takes over, and the earlier one ends with a message.
+- The mission history gives the reason and attempt of every run change, and shows results that arrived too late. Schema revision 26.
+
 ### M50 · Security attack tests (preview)
 
 - `tests/test_adversary.py` attacks every route in the API description with missing, wrong, observer and other-sandbox credentials, so a new route is covered without a new test. It also covers hostile archives and names, a misled agent, revoked keys, races between finish and cancel, and secrets in replies.
