@@ -94,3 +94,24 @@ article:hover .removeLine,.removeLine:focus-visible{opacity:1}
 article.removed{font-style:italic;color:var(--muted)}
 #scanFound button{display:block;margin-top:6px}
 @media(prefers-color-scheme:dark){#leakWarning{background:#33280d;color:#f4cf7b;border-color:#6b5316}}
+
+/* Agent cards, reasons and tasks from the chat */
+#roster{display:grid;gap:8px;margin-bottom:10px}
+.agentCard{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);border-left:4px solid hsl(var(--hue) 55% 45%)}
+.agentCard b{margin-right:auto}
+.agentCard small,.state{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--wash);display:inline-block;margin:0}
+.state.ready{background:#dff3e8;color:#135e3b}
+.state.busy{background:#e3ecff;color:#1d4596}
+.agentCard p{flex-basis:100%;margin:0;font-size:12px;color:var(--muted)}
+#whyNot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 14px;border-radius:12px;background:var(--wash);font-size:14px;border:1px dashed var(--border)}
+#whyNot[hidden],#whyFix[hidden]{display:none}
+#whyText{flex:1 1 200px}
+#whyFix{padding:5px 12px}
+.taskLine{position:absolute;right:76px;top:4px;padding:2px 8px;font-size:12px;opacity:0;color:var(--muted)}
+article:hover .taskLine,.taskLine:focus-visible{opacity:1}
+@media(hover:none){.taskLine,.removeLine{position:static;opacity:1;margin-top:4px}}
+.taskChip{display:block;margin-top:6px;font-size:12px;padding:3px 10px;border-radius:999px;color:var(--ink)}
+.taskChip.completed{border-color:#18a06a}
+#taskDraft{width:min(520px,94vw)}
+#draftError:empty{display:none}
+#draftError{color:#d0453b}

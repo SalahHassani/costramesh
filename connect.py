@@ -99,7 +99,8 @@ def worker_key(db, room, name, tool, about, issuer):
     aid = row[0] if row else uuid4()
     if not row:
         profile = Profile(
-            name=name, provider="external", tool=tool, description=about, shared=True
+            name=name, provider="external", tool=tool, description=about, shared=True,
+            permissions={"task.execute"},
         )
         db.execute(
             "insert into agents(room,id,owner,name,shared,config) values(%s,%s,%s,%s,true,%s)",

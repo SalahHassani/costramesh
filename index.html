@@ -88,7 +88,7 @@
 <div id="roomError" role="alert"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
 <h2>Workspace</h2>
-<details open><summary>Participants</summary><div id="people"></div><button id="addAgent" type="button" class="primary" hidden>+ Add an agent</button></details>
+<details open><summary>Participants</summary><div id="roster"></div><div id="people"></div><button id="addAgent" type="button" class="primary" hidden>+ Add an agent</button></details>
 <details open><summary>Files</summary>
 <input hidden id="picker" type="file"><button id="upload">Upload file</button>
 <button id="restrictedUpload" hidden>Upload restricted</button>
@@ -110,6 +110,7 @@
 <div id="chat"><h2>Conversation</h2><div id="feed" role="log" aria-label="Room messages"></div>
 <div id="leakWarning" role="alert" hidden><span id="leakText"></span>
 <button id="leakSend" type="button">Send anyway</button><button id="leakKeep" type="button" class="primary">Edit the message</button></div>
+<div id="whyNot" role="status" hidden><span id="whyText"></span><button id="whyFix" type="button"></button></div>
 <div id="chatBar" hidden>
 <div id="turnBar" data-busy="no"><span id="turnText" role="status"></span><span id="turnDots" role="img"></span><small id="chatDaily"></small></div>
 <label class="inline">Answering <select id="chatMode"></select></label>
@@ -183,6 +184,16 @@
 </div>
 <p id="connectError" role="alert"></p>
 </dialog>
+<dialog id="taskDraft" aria-labelledby="draftTitle">
+<form id="draftForm">
+<h2 id="draftTitle">Make this a task</h2>
+<label for="draftName">Title</label><input id="draftName" required maxlength="200">
+<label for="draftText">What to do</label><textarea id="draftText" rows="5" required maxlength="6000"></textarea>
+<label for="draftAgent">Who does it</label><select id="draftAgent" required></select>
+<small>Nothing starts until you press Start. You still accept the result yourself.</small>
+<p id="draftError" role="alert"></p>
+<div class="row"><button class="primary">Start the task</button><button type="button" data-dismiss>Cancel</button></div>
+</form></dialog>
 <dialog id="peerDesk" aria-labelledby="peerTitle">
 <div class="row"><h2 id="peerTitle">Peer link</h2><button id="exitPeers">Done</button></div>
 <p role="alert" id="peerError"></p><div id="peerContent"></div></dialog>
@@ -246,5 +257,5 @@
 </form>
 <div id="outcome" hidden></div>
 </dialog>
-<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/workspace.js"></script>
+<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/workspace.js"></script>
 <script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

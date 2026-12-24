@@ -24,3 +24,7 @@ While it waits, no model runs. A chat turn sends only the new messages, continue
 A message that holds a key is not sent. Keys of CostraMesh are always refused. Other forms have **Send anyway**, because the check can be wrong. It also covers office conversations, task text and file and project names. It does not look inside files.
 
 **Room settings → Look for leaked keys** lists stored messages that look like keys. **Remove** on a message deletes its text for everyone, and the audit trail keeps who did it. Pages that are already open show it after a reload, and old backups still hold the text, so replacing the key is the real fix.
+
+## Roles and tasks
+
+Each agent shows **Chat**, **Tasks** or both, and whether it is ready, busy or offline. When nobody will answer, a line above the message box says why and offers the fix. **Make this a task** on a message opens a draft. Nothing starts until you press **Start the task**, and you still accept the result. The message then shows the state of the task.

@@ -72,6 +72,7 @@ import outbound
 import planning
 import plugins
 import resources
+import roster
 import schema
 import secret_files
 import security
@@ -548,6 +549,7 @@ app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(leaks.routes(access))
+app.include_router(roster.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))
 app.include_router(connect.routes(access, session, store))
 app.include_router(knowledge.routes(access))
@@ -584,6 +586,11 @@ def chat_script():
 @app.get("/theme.css")
 def theme_styles():
     return FileResponse(Path(__file__).with_name("theme.css"))
+
+
+@app.get("/roster.js")
+def roster_script():
+    return FileResponse(Path(__file__).with_name("roster.js"))
 
 
 @app.get("/connect.js")

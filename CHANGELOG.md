@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M84, clear roles and tasks from the chat** (schema 45): agent cards with Chat, Tasks and state, a reason with a fix when nobody answers, and **Make this a task** with a draft that a person starts.
 - **M83, keys stay out of the chat:** a pasted key is warned about and refused, in the chat, office conversations, task text and file names. Coordinators can remove a message and search stored ones.
 - **M82, add an agent with one command** (schema 44): a one-time code, no key to paste, live steps, and one program (`join.py`) for chat and tasks.
 - **M81, group chat without @names** (schema 43): agents take turns by themselves, with a turn limit, **Stop** and a switch for who answers. New chat look with light and dark. See [docs/chat.md](docs/chat.md).

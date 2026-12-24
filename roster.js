@@ -1,0 +1,112 @@
+// Agent cards, "why no answer", and tasks made from a message.
+let crew=[],rosterBusy=false,draftFrom=0
+const STATES={ready:'Ready',busy:'Busy',offline:'Offline'}
+async function chatGet(path){
+ const r=await fetch(path,{headers:{Authorization:authorization}})
+ return r.ok?r.json():null
+}
+async function refreshRoster(){
+ if(rosterBusy||!authorization)return
+ rosterBusy=true
+ try{
+  const found=await chatGet('/chat/agents')
+  if(found){crew=found.agents;renderRoster();renderWhy(found.why)}
+  const tasks=protectedRoom&&await chatGet('/chat/tasks')
+  if(tasks)renderChips(tasks)
+ }finally{rosterBusy=false}
+}
+function renderRoster(){
+ $('roster').replaceChildren(...crew.map(a=>{
+  const card=document.createElement('div'),name=document.createElement('b'),state=document.createElement('span')
+  card.className='agentCard'
+  card.style.setProperty('--hue',[...a.name].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7))
+  name.textContent=a.name
+  state.className='state '+a.state
+  state.textContent=STATES[a.state]
+  card.append(name,state)
+  for(const can of [a.chat&&'Chat',a.tasks&&'Tasks'].filter(Boolean)){
+   const tag=document.createElement('small')
+   tag.textContent=can
+   card.append(tag)
+  }
+  if(a.problem){const p=document.createElement('p');p.textContent=a.problem;card.append(p)}
+  return card
+ }))
+}
+function renderWhy(why,offer){
+ const line=$('whyNot')
+ line.hidden=!why
+ if(!why)return
+ $('whyText').textContent=why.reason
+ const fix=$('whyFix')
+ const fixes={everyone:['Let everyone answer',()=>chatMode('everyone')],write:['Write a message',()=>$('body').focus()],
+  add:['Add an agent',()=>$('addAgent').click()],connect:['Show how to connect',()=>showConnect(why.agent)],
+  task:['Give it a task',()=>openDraft(0,$('body').value,why.agent)]}
+ const [label,act]=fixes[why.fix]
+ fix.textContent=label
+ fix.hidden=why.fix==='add'&&$('addAgent').hidden
+ fix.onclick=act
+}
+function showConnect(name){
+ $('addAgent').click()
+ if(name)$('agentName').value=name
+}
+// Writing to an agent that only takes tasks says so at once, before the message is sent.
+function checkTaskOnly(text){
+ const only=crew.find(a=>a.tasks&&!a.chat&&new RegExp('(?<![\\w-])@?'+a.name+'(?![\\w-])','i').test(text))
+ if(only)renderWhy({reason:only.name+' takes tasks and does not chat.',fix:'task',agent:only.name})
+}
+$('body').addEventListener('input',()=>checkTaskOnly($('body').value))
+function taskButton(line,text){
+ const b=document.createElement('button')
+ b.type='button';b.className='taskLine';b.textContent='Make this a task'
+ b.onclick=()=>openDraft(Number(line.dataset.cursor),text)
+ return b
+}
+function openDraft(message,text,name){
+ const workers=crew.filter(a=>a.tasks)
+ if(!workers.length){renderWhy({reason:'No agent takes tasks yet. Add one with Tasks or Both.',fix:'add'});return}
+ draftFrom=message
+ $('draftName').value=text.split('\n')[0].slice(0,200)
+ $('draftText').value=text
+ $('draftAgent').replaceChildren(...workers.map(a=>new Option(a.name+' ('+STATES[a.state]+')',a.tasks)))
+ const wanted=workers.find(a=>a.name===name)
+ if(wanted)$('draftAgent').value=wanted.tasks
+ $('draftError').textContent=''
+ $('taskDraft').showModal()
+}
+async function send(path,method,data){
+ const r=await fetch(path,{method,headers:{Authorization:authorization,'Content-Type':'application/json'},body:data&&JSON.stringify(data)})
+ const answer=await r.json()
+ if(!r.ok)throw Error(typeof answer.detail==='string'?answer.detail:'The task was not started.')
+ return answer
+}
+$('draftForm').onsubmit=async e=>{
+ e.preventDefault()
+ const key='chat-'+crypto.randomUUID().slice(0,8),agent=$('draftAgent').value
+ const name=$('draftAgent').selectedOptions[0].text.split(' (')[0]
+ try{
+  if(!await chatGet('/plan/mission'))await send('/plan/mission','PUT',{revision:0,objective:$('draftName').value})
+  await send('/plan/tasks','PUT',{key,title:$('draftName').value,instructions:$('draftText').value,
+   criteria:'A person accepts the result.',assignee:agent})
+  await send('/runtime/runs','POST',{key,task:key,allow_provider:true,allow_unknown_cost:true})
+  if(draftFrom)await send('/chat/tasks','POST',{task:key,message:draftFrom,agent:name})
+  $('taskDraft').close()
+  refreshRoster()
+ }catch(err){$('draftError').textContent=err.message}
+}
+function renderChips(tasks){
+ const words={waiting:'waiting',ready:'waiting',running:'being worked on',completed:'result ready',failed:'failed',cancelled:'cancelled',blocked:'blocked'}
+ for(const chip of $('feed').querySelectorAll('.taskChip'))chip.remove()
+ for(const t of tasks){
+  const line=$('feed').querySelector('article[data-cursor="'+t.message+'"]')
+  if(!line)continue
+  const chip=document.createElement('button')
+  chip.type='button';chip.className='taskChip '+t.status
+  chip.textContent='Task for '+t.agent+': '+(words[t.status]||t.status)
+  chip.onclick=()=>$('openOffice').click()
+  line.append(chip)
+ }
+}
+window.addEventListener('mesh-office-connected',()=>setTimeout(refreshRoster,300))
+setInterval(()=>{if(!document.hidden&&!$('room').hidden)refreshRoster()},5000)

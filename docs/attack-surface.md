@@ -42,9 +42,12 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/charts.js` | **nothing** |  |
 | GET | `/chat` | session | `read` |
 | GET | `/chat.js` | **nothing** |  |
+| GET | `/chat/agents` | session | `read` |
 | POST | `/chat/pass` | session | `post` |
 | POST | `/chat/settings` | session | `post` |
 | POST | `/chat/stop` | session | `post` |
+| GET | `/chat/tasks` | session | `read` |
+| POST | `/chat/tasks` | session | `mission.manage` |
 | POST | `/chat/working` | session | `post` |
 | GET | `/coding` | session | `code.read` |
 | GET | `/coding.js` | **nothing** |  |
@@ -193,6 +196,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/release` | **nothing** |  |
 | GET | `/release.js` | **nothing** |  |
 | GET | `/room.js` | **nothing** |  |
+| GET | `/roster.js` | **nothing** |  |
 | GET | `/runtime/capabilities` | session | `read` |
 | GET | `/runtime/checks` | session | `read` |
 | POST | `/runtime/checks` | session | `mission.manage` |

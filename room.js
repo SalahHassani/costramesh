@@ -76,7 +76,7 @@ function chatLine(m){
  line.className=m.human?(m.identity===nameTag?'mine':'person'):'agent'
  line.style.setProperty('--hue',[...m.identity].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7))
  line.dataset.initial=m.identity[0].toUpperCase()
- line.append(removeButton(line))
+ line.append(taskButton(line,m.text),removeButton(line))
  line.dataset.cursor=m.cursor
  line.append(tag,time,document.createElement('br'),m.text)
  return line
@@ -159,7 +159,7 @@ function connect(){
    window.dispatchEvent(new CustomEvent('mesh-mission-events',{detail:m.events}))
    return
   }
-  if(m.type==='chat'){renderChat(m);return}
+  if(m.type==='chat'){renderChat(m);refreshRoster();return}
   if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);return}
   if(m.type==='error'){if(m.leak)warnLeak(m.leak,JSON.parse(pending.get(m.key)||'{}').text,m.message);pending.delete(m.key);if(m.leak)return;$('roomError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
