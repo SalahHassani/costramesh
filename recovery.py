@@ -287,6 +287,8 @@ def load(directory, manifest, url, keep_members=False):
         if actual != manifest["inventory"]:
             raise ValueError("Restored data differs from snapshot")
         acl.act(db, "system:restore")
+        # Cursors that clients hold belong to the history that was backed up.
+        db.execute("update mesh_history set epoch=gen_random_uuid()")
         # A request used after the snapshot must never be executable again.
         circle_table = db.execute("select to_regclass('circles')").fetchone()
         if circle_table and circle_table[0]:

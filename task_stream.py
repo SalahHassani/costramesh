@@ -5,6 +5,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, Query
 
+from events import history as epoch
 from events import news
 
 SCHEMA = """
@@ -29,6 +30,7 @@ def routes(access, find, messages):
         after: int = Query(default=0, ge=0, lt=2**63),
         seconds: float = Query(default=10, ge=0, le=30),
         task_id: str = Query(default="", max_length=64),
+        history: str = Query(default="", max_length=36),
     ):
         loop = asyncio.get_running_loop()
         deadline = loop.time() + seconds
@@ -61,13 +63,25 @@ def routes(access, find, messages):
                             False,
                         )
                     return None, cursor, False
-                batch = messages(db, room, cursor)
-                for msg in batch:
-                    cursor = msg["cursor"]
-                    if name in msg["mentions"] and msg["identity"] != name:
-                        return msg, cursor, False
-                return None, cursor, len(batch) == 100
+                # One look at all that is there, however far the mention is.
+                found = db.execute(
+                    """select min(id) from messages where room=%s and id>%s
+                    and name<>%s and body ~ %s""",
+                    (room, cursor, name, "@" + name + "([^[:alnum:]_-]|$)"),
+                ).fetchone()[0]
+                if found:
+                    return messages(db, room, found - 1)[0], found, False
+                return None, cursor, False
 
+        def stale():
+            with access(authorization, "read") as (db, _, _name):
+                current = epoch(db)
+            if current != history:
+                return {"type": "reset", "cursor": 0, "history": current}
+            return None
+
+        if history and (reset := await asyncio.to_thread(stale)):
+            return reset
         while True:
             known = news.changes[invite]
             result, after, more = await asyncio.to_thread(read, after)

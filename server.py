@@ -120,6 +120,10 @@ class Join(BaseModel):
     name: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     cursor: int = Field(default=0, ge=0, lt=2**63)
     work_cursor: int = Field(default=0, ge=0, lt=2**63)
+    # The history that the cursors come from, as the last "joined" named it.
+    history: str | None = Field(default=None, max_length=36)
+    _history: str = PrivateAttr(default="")
+    _replay: list[str] = PrivateAttr(default_factory=list)
     _work_events: list[dict] = PrivateAttr(default_factory=list)
     _reset: bool = PrivateAttr(default=False)
     capabilities: list[str] = []
@@ -835,9 +839,21 @@ app.include_router(events.routes(access, session))
 
 @app.get("/messages")
 def history(
-    authorization: str = Header(), after: int = Query(default=0, ge=0, lt=2**63)
+    authorization: str = Header(),
+    after: int = Query(default=0, ge=0, lt=2**63),
+    before: int | None = Query(default=None, ge=1, lt=2**63),
 ):
+    """Messages after a cursor, or the hundred before one for reading back."""
     with access(authorization, "read") as (db, room, _name):
+        if before is not None:
+            first = db.execute(
+                """select coalesce(min(id),0) from (select id from messages
+                where room=%s and id<%s order by id desc limit 100) earlier""",
+                (room, before),
+            ).fetchone()[0]
+            if not first:
+                return []
+            return [m for m in messages(db, room, first - 1) if m["cursor"] < before]
         return messages(db, room, after)
 
 
@@ -905,6 +921,16 @@ def advance(db, j, cursor, post, joining, previous):
         if identity[0] != j.human:
             raise PermissionError(room)
         audit.write(db, room, j.name, "join")
+        j._history, j._replay = events.history(db), []
+        newest = db.execute(
+            "select coalesce(max(id),0) from messages where room=%s", (room,)
+        ).fetchone()[0]
+        other = j.history is not None and j.history != j._history
+        if cursor and (other or cursor > newest):
+            cursor = j.cursor = 0
+            j._replay.append("messages")
+        if other:
+            j.work_cursor = 0
     actor = db.execute(
         "select name,powers,role from assignments where room=%s and name=%s",
         (room, j.name),
@@ -1009,8 +1035,10 @@ def advance(db, j, cursor, post, joining, previous):
         and "mission-events" in j.capabilities
         and policy.check(actor, "read", room)
     ):
-        if joining and j.work_cursor > events.newest(db, room):
+        other = joining and j.history is not None and j.history != j._history
+        if other or (joining and j.work_cursor > events.newest(db, room)):
             j.work_cursor, j._reset = 0, True  # This database is older than the reader.
+            j._replay.append("events")
         j._work_events = events.after(db, room, j.work_cursor)
     return (
         response,
@@ -1141,8 +1169,13 @@ async def serve_socket(ws: WebSocket, address):
                             "role": actor[2],
                             "security": actor[3],
                             **({"persistent": True} if j.persistent else {}),
+                            "history": j._history,
+                            # Cursors the client must forget, because they are stale.
+                            **({"replay": j._replay} if j._replay else {}),
                         }
                     )
+                    if "messages" in j._replay:
+                        cursor = 0
                     joining = False
                 if response:
                     await ws.send_json(response)
@@ -1153,7 +1186,7 @@ async def serve_socket(ws: WebSocket, address):
                 for message in rows:
                     await ws.send_json(message)
                     cursor = message["cursor"]
-                if j._work_events:
+                if j._work_events or j._reset:
                     await ws.send_json(
                         {
                             "type": "mission-events",
@@ -1162,7 +1195,8 @@ async def serve_socket(ws: WebSocket, address):
                         }
                     )
                     j._reset = False
-                    j.work_cursor = j._work_events[-1]["cursor"]
+                    if j._work_events:
+                        j.work_cursor = j._work_events[-1]["cursor"]
                 post = None
                 if len(rows) == 100 or len(j._work_events) == 100:
                     continue

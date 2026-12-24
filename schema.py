@@ -32,7 +32,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 41
+VERSION = 42
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -200,6 +200,9 @@ def migrate(db, previous):
     if previous < 41:
         db.execute(operations.DECISIONS)
         db.execute("update mesh_schema set revision=41")
+    if previous < 42:
+        db.execute(events.HISTORY)
+        db.execute("update mesh_schema set revision=42")
 
 
 def rollback_indexes(db):

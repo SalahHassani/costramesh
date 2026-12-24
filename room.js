@@ -5,7 +5,9 @@ for(const button of document.querySelectorAll('[data-dismiss]'))button.onclick=(
 let signingKeys,signingScope,memberKey,issuedKey,protectedRoom=false,canWrite=true
 let id,owner,socket,cursor=0,nameTag,attempt=0
 let invitationCode, pendingApplication, persistentRoom=false
-let missionCursor=0,manageMission=false
+let missionCursor=0,manageMission=false,historyName
+// Older lines leave the page and come back when asked for.
+const FEED=500
 const pending=new Map()
 async function request(path,data,headers={}){
  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)})
@@ -68,6 +70,30 @@ function openRoom(){
  connect()
 }
 function base64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes)))}
+function chatLine(m){
+ const line=document.createElement('article'),tag=badge({name:m.identity,human:m.human}),time=document.createElement('time')
+ time.textContent=new Date(m.sent).toLocaleTimeString()+(m.signature?' · Signed':'')
+ line.dataset.cursor=m.cursor
+ line.append(tag,time,document.createElement('br'),m.text)
+ return line
+}
+function trimFeed(){
+ const lines=$('feed').querySelectorAll('article')
+ if(lines.length<=FEED)return
+ for(let i=0;i<lines.length-FEED;i++)lines[i].remove()
+ if($('olderMessages'))return
+ const more=document.createElement('button')
+ more.id='olderMessages';more.type='button';more.textContent='Show earlier messages'
+ more.onclick=async()=>{
+  const first=$('feed').querySelector('article')
+  const r=await fetch('/messages?before='+first.dataset.cursor,{headers:{Authorization:authorization}})
+  if(!r.ok)return
+  const found=await r.json()
+  if(!found.length){more.remove();return}
+  first.before(...found.map(chatLine))
+ }
+ $('feed').prepend(more)
+}
 function connect(){
  $('status').textContent='Connecting…';$('send').disabled=true
  const s=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/stream')
@@ -75,13 +101,16 @@ function connect(){
   try{
    if(memberKey&&!signingKeys)signingKeys=await crypto.subtle.generateKey("Ed25519",false,["sign","verify"])
    const signer=memberKey?base64(await crypto.subtle.exportKey("raw",signingKeys.publicKey)):undefined
-   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,work_cursor:missionCursor,capabilities:["tasks","mission-events"]}))
+   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,work_cursor:missionCursor,history:historyName,capabilities:["tasks","mission-events"]}))
   }catch{ s.close(4001) }
  }
  s.onmessage=e=>{
   if(s!==socket)return
   const m=JSON.parse(e.data)
   if(m.type==='joined'){
+   historyName=m.history
+   if(m.replay?.includes('messages')){cursor=0;$('feed').replaceChildren()}
+   if(m.replay?.includes('events'))missionCursor=0
    signingScope=m.signing_scope
    protectedRoom=m.security==='key'
    persistentRoom=m.persistent===true
@@ -118,7 +147,8 @@ function connect(){
   }
   if(m.type==='mission-events'){
    // After a reconnect the server may repeat an event. It never leaves one out.
-   m.events=m.events.filter(e=>m.reset||e.cursor>missionCursor)
+   if(m.reset)missionCursor=0
+   m.events=m.events.filter(e=>e.cursor>missionCursor)
    if(!m.events.length)return
    missionCursor=m.events.at(-1).cursor
    window.dispatchEvent(new CustomEvent('mesh-mission-events',{detail:m.events}))
@@ -129,10 +159,9 @@ function connect(){
   if(m.type==='ack'){pending.delete(m.key);return}
   if(!cursor)$('feed').replaceChildren()
   cursor=m.cursor
-  const line=document.createElement('article'),tag=badge({name:m.identity,human:m.human}),time=document.createElement('time')
-  time.textContent=new Date(m.sent).toLocaleTimeString()+(m.signature?' · Signed':'')
-  line.append(tag,time,document.createElement('br'),m.text)
-  $('feed').append(line);$('feed').scrollTop=$('feed').scrollHeight
+  $('feed').append(chatLine(m))
+  trimFeed()
+  $('feed').scrollTop=$('feed').scrollHeight
  }
  s.onclose=e=>{
   if(s!==socket)return

@@ -2,7 +2,7 @@
 
 [Open the local report](http://127.0.0.1:8787/release) · [Install](../README.md) · [Mission guide](missions.md) · [Trust model](design/m3.md) · [Governance](../CONTRIBUTING.md)
 
-The local preview uses one application process on Linux with PostgreSQL schema revision 41. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
+The local preview uses one application process on Linux with PostgreSQL schema revision 42. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
 
 ## Storage decision
 
@@ -46,7 +46,7 @@ The second recovery drill used one synthetic 1 MiB pseudo-random file, one prote
 
 1. Stop writers and disconnect clients. Keep the previous application revision and dependency pins. Save a database backup and independently protect the vault root key if configured. Use a private operator directory outside the checkout.
 2. Run the new application with the same database configuration. Startup serializes schema work with a transaction advisory lock. The old unversioned schema becomes revision 1. Revision 2 adds room replay and owner mission indexes. Allow downtime for index creation. Newer revisions fail closed.
-3. Check `GET /ready` for HTTP 200 and the current schema revision, 41. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors.
+3. Check `GET /ready` for HTTP 200 and the current schema revision, 42. Run the wire probe on a disposable instance and compare representative files and receipts. Reconnect clients using their last processed cursors.
 4. For rollback, stop the new service. The additive indexes are compatible with M3. To remove them on the embedded profile, run `python -m recovery rollback-indexes .data/postgres` before restarting M3. Only revision 2 is accepted. Starting M4 again reapplies revision 2. For revision 3 and later, use a separately verified pre-upgrade backup before running an older server. For data corruption use a separately verified restore instead.
 
 The upgrade example exports only Python source from commit 9ab8ea5 into a temporary directory, creates a protected room through that version's API, then compares file and mission inventory after migration and repeated setup. Use a full clone. No published v0.4 tag is assumed.

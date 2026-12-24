@@ -10,6 +10,7 @@ import logging
 import threading
 import time
 from collections import Counter
+from uuid import NAMESPACE_URL, uuid5
 
 import psycopg
 from fastapi import APIRouter, Header, HTTPException, Query
@@ -62,6 +63,24 @@ create trigger tell_processes after update on member_keys for each row
 create trigger tell_revoked after delete on member_keys
  for each row execute function tell_processes();
 """
+# Cursors are numbers of one database. A restore starts a new history, and a reader that
+# names the history it read from is told to read again instead of skipping new work.
+HISTORY = """
+create table mesh_history(epoch uuid not null);
+insert into mesh_history values(gen_random_uuid());
+"""
+
+
+def history(db):
+    return str(db.execute("select epoch from mesh_history").fetchone()[0])
+
+
+def identity(cursor, at):
+    """The name of an event that lasts. The sandbox ID in `id` changes when it is rotated.
+    A restored database that goes on uses the same numbers at other times."""
+    return str(uuid5(NAMESPACE_URL, f"costramesh:event:{cursor}:{at.timestamp()}"))
+
+
 # Where the details of an event can be read. The event itself stays small.
 REFERENCES = {
     "run": "/runtime/runs/{}",
@@ -84,6 +103,7 @@ def envelope(sandbox, row):
     return {
         "schema": version,
         "id": f"{sandbox}:{cursor}",
+        "event_id": identity(cursor, at),
         "cursor": cursor,
         "sandbox": sandbox,
         "kind": event,

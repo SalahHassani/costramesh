@@ -34,7 +34,7 @@ AUDIT, DELIVERABLE, ANALYTICS = "audit and security", "deliverable", "analytics"
 CLASSES = {
     ACTIVE: """agents assignments circles code_leases code_projects conversation_agents
         credentials generation_jobs installations member_keys memory mission_roles mission_templates
-        mesh_schema peer_links primary_missions profiles registered_tools
+        mesh_schema mesh_history peer_links primary_missions profiles registered_tools
         room_usage_budgets shared_memory_policies usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
     TEMPORARY: """api_processes api_sessions request_limits gateway_requests peer_nonces wake_queue worker_heartbeats""",

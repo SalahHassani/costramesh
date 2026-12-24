@@ -8,7 +8,7 @@ from gateway_worker import Worker
 from office_team import agent, events, mission, owner, spec, start, submit, task
 from test_agent_runtime import wait_state
 from test_budgets import attempts, desk, queue
-from test_membership import create
+from test_membership import create, key_join
 
 import model_adapters
 import server
@@ -312,4 +312,62 @@ def test_an_acceptance_counts_once_and_keeps_its_history(desk):
 def task_revision(client, headers, key="first"):
     rows = client.get("/plan/tasks", headers=headers).json()
     return next(row["revision"] for row in rows if row["key"] == key)
+
+
+@pytest.mark.parametrize("position", [99, 100, 101, 201])
+def test_a_waiting_mention_is_found_at_once(client, position):
+    room = create(client)
+    with client.websocket_connect("/stream") as ws:
+        headers = owner(ws, room)
+        with server.store.connect() as db:
+            number = db.execute("select id from rooms").fetchone()[0]
+            db.execute(
+                """insert into assignments(room,name,powers,capabilities,human,role)
+                values(%s,'Bo','{}','{}',true,'worker')""",
+                (number,),
+            )
+            for count in range(position):
+                body = "@Owner look" if count == position - 1 else f"note {count}"
+                db.execute(
+                    "insert into messages(room,name,body,nonce) values(%s,'Bo',%s,%s)",
+                    (number, body, str(count)),
+                )
+        found = client.get("/wait/mention?seconds=0", headers=headers).json()
+        assert found["text"] == "@Owner look"
+        other = client.get(
+            "/wait/mention?seconds=0&history=gone", headers=headers
+        ).json()
+        assert other["type"] == "reset"
+
+
+def test_an_event_keeps_its_name_when_the_sandbox_id_changes(desk):
+    client, headers, _, _ = desk
+    before = client.get("/plan/events", headers=headers).json()[0]
+    with server.store.connect() as db:
+        db.execute("update rooms set invite='rotated'||invite")
+        room = db.execute("select id from rooms").fetchone()[0]
+        import events
+
+        [after] = events.after(db, room, 0, most=1)
+    assert after["event_id"] == before["event_id"] and after["id"] != before["id"]
+
+
+def test_a_reader_of_another_history_starts_again(client):
+    room = create(client)
+    with client.websocket_connect("/stream") as ws:
+        _, joined = key_join(ws, room, "Owner", room["api_key"], True)
+    with client.websocket_connect("/stream") as ws:
+        ws.send_json(
+            {
+                "sandbox_id": room["sandbox_id"],
+                "name": "Owner",
+                "api_key": room["api_key"],
+                "human": True,
+                "cursor": 5,
+                "history": "restored",
+            }
+        )
+        again = ws.receive_json()
+        assert again["history"] == joined["history"]
+        assert "messages" in again["replay"]
 
