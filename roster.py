@@ -80,6 +80,8 @@ def why(state, agents):
             "fix": "connect",
             "agent": chatting[0]["name"],
         }
+    if state and state.get("day_used", 0) >= state.get("daily_limit", 1):
+        return {"reason": "The chat limit of today is reached.", "fix": "limit"}
     if state and state["used"] >= state["turn_limit"]:
         return {"reason": "The turn limit is reached.", "fix": "write"}
     if state and state["stopped"]:

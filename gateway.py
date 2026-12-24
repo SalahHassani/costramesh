@@ -1130,6 +1130,13 @@ def beat(caller, body, *, alone=False):
         except HTTPException as error:
             reason = str(error.detail)
         answer.append({"run": item.run, "continue": not reason, "reason": reason})
+        # Only with the sandbox lock, so that two runs never get the same seconds.
+        if not reason and ledger.wants_more(db, room, item.lease):
+            if alone:
+                raise Contended
+            more = ledger.extend(db, room, item.lease)
+            if more:
+                answer[-1]["seconds"] = more
     return {"runs": answer}
 
 

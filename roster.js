@@ -41,6 +41,7 @@ function renderWhy(why,offer){
  const fix=$('whyFix')
  const fixes={everyone:['Let everyone answer',()=>chatMode('everyone')],write:['Write a message',()=>$('body').focus()],
   add:['Add an agent',()=>$('addAgent').click()],connect:['Show how to connect',()=>showConnect(why.agent)],
+  limit:['Change the limit',()=>$('chatDailyLimit').focus()],
   task:['Give it a task',()=>openDraft(0,$('body').value,why.agent)]}
  const [label,act]=fixes[why.fix]
  fix.textContent=label

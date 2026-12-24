@@ -729,11 +729,60 @@ def reserve(db, room, want, *, bound=None):
                     "progress.",
                     waiting=True,
                 )
+            # Each start takes a fair part, so that the next agent can start too.
+            part = fair(db, room, field, free)
             most = getattr(want, field)
-            setattr(want, field, free if most is None else min(free, most))
+            setattr(want, field, part if most is None else min(part, most))
     if want.estimate == "guess" and want.left is None:
         want.amount = None  # Without a limit in dollars a guess would only mislead.
     return want
+
+
+# A part smaller than this is of no use. The last one may be smaller.
+USEFUL = {"seconds": 120, "requests": 3}
+
+
+def fair(db, room, field, free):
+    """What is left, divided by the agents that wait to start now, this one included."""
+    waiting = db.execute(
+        "select count(distinct agent) from agent_runs where room=%s and state='ready'",
+        (room,),
+    ).fetchone()[0]
+    return min(free, max(free // max(waiting, 1), USEFUL[field]))
+
+
+def wants_more(db, room, lease):
+    return db.execute(
+        """select 1 from usage_records where room=%s and lease=%s and state='held'
+        and clock_timestamp()>created+most_seconds*0.7*interval '1 second'""",
+        (room, lease),
+    ).fetchone()
+
+
+def extend(db, room, lease):
+    """Give a running attempt more time. The new total, or nothing. The caller holds the
+    sandbox lock, so no part is promised twice."""
+    row = db.execute(
+        """select agent,worker,task,provider,most_seconds from usage_records
+        where room=%s and lease=%s and state='held'""",
+        (room, lease),
+    ).fetchone()
+    if not row or row[4] is None:
+        return None
+    free = [
+        limit["seconds"] - limit["used_seconds"] - limit["held_seconds"]
+        for limit in limits(db, room, *row[:4])
+        if limit["seconds"] is not None
+    ]
+    more = fair(db, room, "seconds", min(free)) if free else 0
+    if more <= 0:
+        return None
+    total = row[4] + int(more)
+    db.execute(
+        "update usage_records set most_seconds=%s where room=%s and lease=%s",
+        (total, room, lease),
+    )
+    return total
 
 
 def full(db, room, worker):

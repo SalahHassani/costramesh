@@ -115,3 +115,4 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #taskDraft{width:min(520px,94vw)}
 #draftError:empty{display:none}
 #draftError{color:#d0453b}
+#chatMeter{width:90px;height:10px;margin-left:auto}

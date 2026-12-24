@@ -28,3 +28,9 @@ A message that holds a key is not sent. Keys of CostraMesh are always refused. O
 ## Roles and tasks
 
 Each agent shows **Chat**, **Tasks** or both, and whether it is ready, busy or offline. When nobody will answer, a line above the message box says why and offers the fix. **Make this a task** on a message opens a draft. Nothing starts until you press **Start the task**, and you still accept the result. The message then shows the state of the task.
+
+## Limits
+
+Each sandbox has a daily limit of chat replies (100, or 0 to 10,000). The bar shows how many are used. When it is reached the agents stop and you can still write. The chat tools do not report tokens, so their token use is unknown.
+
+A time or request limit of **Usage and Costs** is now shared: each start takes what is left divided by the agents waiting to start, at least 120 seconds or 3 requests. A running agent gets more time before its part ends, and unused parts go back at once. A request count of an A2A agent is not raised while it runs.

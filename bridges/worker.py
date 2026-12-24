@@ -379,6 +379,8 @@ class Worker:
                     for item in reply.json()["runs"]:
                         if item["continue"]:
                             jobs[item["run"]].renewed = time.monotonic()
+                            if item.get("seconds"):
+                                jobs[item["run"]].data["limits"]["seconds"] = item["seconds"]
                         else:
                             jobs[item["run"]].stop(item["reason"])
             except Refused as error:
@@ -670,11 +672,12 @@ class Worker:
             home / "process.json",
             json.dumps({"pid": process.pid, "started": started_at(process.pid)}),
         )
-        most = (job.data.get("limits") or {}).get("seconds") or self.timeout
-        most = min(most, self.timeout)
-        late = f"The tool did not finish within {most} seconds."
-        limit = threading.Timer(most, self.expire, (process, seen, late))
-        limit.daemon = True
+        if not job.data.get("limits"):
+            job.data["limits"] = {}
+        over = threading.Event()
+        limit = threading.Thread(
+            target=self.watch_time, args=(job, process, seen, over), daemon=True
+        )
         limit.start()
         errors: list[bytes] = []
         drain = threading.Thread(target=self.drain, args=(process, errors))
@@ -698,7 +701,7 @@ class Worker:
             end_group(process.pid)
             process.wait()
             ended.set()
-            limit.cancel()
+            over.set()
             drain.join()
             notes.join()
             space.join()
@@ -717,6 +720,15 @@ class Worker:
         seen.stopped = short(reason)
         seen.retry = False
         end_group(process.pid, self.runtime.grace)
+
+    def watch_time(self, job, process, seen, over):
+        """Stop the tool at its time limit. The server can raise the limit meanwhile."""
+        start = time.monotonic()
+        while not over.wait(1):
+            most = min(job.data["limits"].get("seconds") or self.timeout, self.timeout)
+            if time.monotonic() - start >= most:
+                late = f"The tool did not finish within {most} seconds."
+                return self.expire(process, seen, late)
 
     def watch_disk(self, process, home, seen, ended):
         """Stop a tool that fills the disk. It can pass the limit between two checks."""

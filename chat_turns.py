@@ -27,14 +27,17 @@ create table chat_agents(
  about text not null default '', joined timestamptz not null default clock_timestamp(),
  primary key(room,name));
 """
+# Chat answers use the agents' plans, so each sandbox has a limit for a day.
+DAILY = """alter table chat_turns add column daily_limit int not null default 100
+  check(daily_limit between 0 and 10000), add column day date, add column day_used int not null default 0;"""
 # A holder that says nothing for this long loses the turn.
 SILENT = 60
-COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,last,note,tried"
+COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,last,note,tried,daily_limit,day_used"
 
 
 def state(db, room, lock=False):
     row = db.execute(
-        f"""select {COLUMNS},coalesce(clock_timestamp()-since>interval '{SILENT} seconds',false)
+        f"""select {COLUMNS.replace('day_used', 'case when day=current_date then day_used else 0 end')},coalesce(clock_timestamp()-since>interval '{SILENT} seconds',false)
         from chat_turns where room=%s""" + (" for update" if lock else ""),
         (room,),
     ).fetchone()
@@ -140,6 +143,8 @@ def person_wrote(db, room, text):
         )
     note = "" if holder or current["mode"] == "quiet" else "nobody"
     # The same holder keeps its number: it reads this message with the others.
+    if current["day_used"] >= current["daily_limit"]:
+        holder, once, note = None, False, "daily"
     values = dict(used=0, stopped=False, once=once, hello=False, tried=[], note=note)
     if holder == current["holder"] and holder and not current["hello"]:
         save(db, room, **values)
@@ -162,6 +167,8 @@ def refusal(db, room, name, takes_turns):
         return "The chat is set to Quiet."
     if current["mode"] == "only" and name != current["only_agent"]:
         return f"Only {current['only_agent']} answers now."
+    if current["day_used"] >= current["daily_limit"]:
+        return "The chat limit of today is reached."
     if current["used"] >= current["turn_limit"]:
         return "The turn limit is reached. Wait for a person."
     # Older agents wait for a mention and know no turns. The limits above still hold.
@@ -178,6 +185,12 @@ def agent_wrote(db, room, name, text):
         save(db, room, holder=None, hello=False, once=False)
         return
     used = current["used"] + 1
+    db.execute(
+        """update chat_turns set day=current_date,
+        day_used=case when day=current_date then day_used+1 else 1 end where room=%s""",
+        (room,),
+    )
+    today = current["day_used"] + 1
     after = None
     others = [n for n in online(db, room) if n != name]
     if (
@@ -185,6 +198,7 @@ def agent_wrote(db, room, name, text):
         and not current["once"]
         and current["mode"] == "everyone"
         and used < current["turn_limit"]
+        and today < current["daily_limit"]
     ):
         order = online(db, room, also=name)
         rest = order[order.index(name) + 1 :] + order[: order.index(name)]
@@ -232,7 +246,8 @@ def view(db, room):
     current = state(db, room)
     if not current:
         return None
-    keys = ("mode", "only_agent", "turn_limit", "holder", "grant_no", "used", "stopped", "note")
+    keys = ("mode", "only_agent", "turn_limit", "holder", "grant_no", "used", "stopped", "note",
+            "daily_limit", "day_used")
     return {**{k: current[k] for k in keys}, "agents": online(db, room)}
 
 
@@ -240,6 +255,7 @@ class Settings(BaseModel):
     mode: Literal["everyone", "only", "quiet"] | None = None
     only: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     limit: int | None = Field(default=None, ge=1, le=20)
+    daily: int | None = Field(default=None, ge=0, le=10000)
 
 
 def routes(access, session, changed):
@@ -275,6 +291,8 @@ def routes(access, session, changed):
                     values.update(holder=None, once=False, hello=False)
             if cmd.limit:
                 values["turn_limit"] = cmd.limit
+            if cmd.daily is not None:
+                values["daily_limit"] = cmd.daily
             if values:
                 save(db, room, **values)
             result = view(db, room)

@@ -9,6 +9,7 @@ function chatStatus(s){
  if(s.stopped)return 'Stopped. Write to start again.'
  if(s.holder)return s.holder+' is answering'
  if(s.mode==='quiet')return 'Quiet. Write @name to ask one agent.'
+ if(s.note==='daily')return 'The chat limit of today is reached.'
  if(s.note==='nobody')return 'Nobody is there to answer.'
  if(s.used>=s.turn_limit)return 'Turn limit reached. Your turn.'
  return 'Your turn'
@@ -37,9 +38,14 @@ function renderChat(s){
  if(document.activeElement!==pick)pick.value=want
  if(document.activeElement!==$('chatLimit'))$('chatLimit').value=s.turn_limit
  $('chatStop').disabled=!s.holder
- $('chatDaily').textContent=s.daily_limit?s.daily_used+' of '+s.daily_limit+' today':''
+ const meter=$('chatMeter')
+ meter.max=Math.max(s.daily_limit,1);meter.high=meter.max*.8;meter.optimum=0;meter.value=s.day_used
+ $('chatDaily').textContent=s.day_used+' of '+s.daily_limit+' replies today'
+ meter.title=$('chatDaily').textContent+'. Token use of chat tools is unknown.'
+ meter.setAttribute('aria-label',meter.title)
+ if(document.activeElement!==$('chatDailyLimit'))$('chatDailyLimit').value=s.daily_limit
  const person=canWrite
- pick.disabled=$('chatLimit').disabled=!person
+ pick.disabled=$('chatLimit').disabled=$('chatDailyLimit').disabled=!person
  if(!person)$('chatStop').disabled=true
 }
 function chatMode(value){
@@ -48,6 +54,7 @@ function chatMode(value){
 }
 $('chatMode').onchange=e=>chatMode(e.target.value)
 $('chatLimit').onchange=e=>{const limit=Number(e.target.value);if(limit>=1&&limit<=20)chatPost('/chat/settings',{limit})}
+$('chatDailyLimit').onchange=e=>{const daily=Number(e.target.value);if(e.target.value&&daily>=0&&daily<=10000)chatPost('/chat/settings',{daily})}
 $('chatStop').onclick=()=>chatPost('/chat/stop')
 // "only Claude, please" offers the switch. The person confirms it with one click.
 function suggestMode(text){
