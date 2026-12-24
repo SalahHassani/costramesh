@@ -197,7 +197,10 @@ def restore(chosen):
 
 def git(*words):
     done = subprocess.run(
-        ["git", "-C", str(ROOT), *words], capture_output=True, text=True
+        ["git", "-C", str(ROOT), *words],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if done.returncode:
         raise Stop(
@@ -244,7 +247,8 @@ def update(ref):
     target = git("rev-parse", "--verify", f"{ref}^{{commit}}")
     if (
         subprocess.run(
-            ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", target, before]
+            ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", target, before],
+            check=False,
         ).returncode
         == 0
     ):
