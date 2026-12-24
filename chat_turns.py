@@ -167,12 +167,27 @@ def person_wrote(db, room, text):
         save(db, room, holder=holder, **values)
 
 
-def refusal(db, room, name, takes_turns):
+def unread(db, room, read):
+    """Whether a person wrote something that this agent had not read when it answered."""
+    return bool(
+        read is not None
+        and db.execute(
+            """select 1 from messages m join assignments a using(room,name)
+            where m.room=%s and m.id>%s and a.human limit 1""",
+            (room, read),
+        ).fetchone()
+    )
+
+
+def refusal(db, room, name, takes_turns, turn=None):
     """Why this agent may not write now, or nothing."""
     current = state(db, room, lock=True)
     if not current:
         return None
     mine = current["holder"] == name
+    # An answer from before Stop must not pass as the answer to a later message.
+    if turn is not None and turn != current["grant_no"]:
+        return "That turn is over."
     if mine and current["once"]:
         return None
     if current["stopped"]:
@@ -191,13 +206,14 @@ def refusal(db, room, name, takes_turns):
     return None
 
 
-def agent_wrote(db, room, name, text):
+def agent_wrote(db, room, name, text, read=None):
     current = state(db, room, lock=True)
     if not current:
         return
     if current["hello"] and current["holder"] == name:
         save(db, room, holder=None, hello=False, once=False)
         return
+    again = current["holder"] == name and unread(db, room, read)
     used = current["used"] + 1
     db.execute(
         """update chat_turns set day=current_date,
@@ -206,8 +222,16 @@ def agent_wrote(db, room, name, text):
     )
     today = current["day_used"] + 1
     after = None
+    if current["holder"] and current["holder"] != name:
+        # An older agent that answered a mention does not take the turn of another one.
+        over = used >= current["turn_limit"] or today >= current["daily_limit"]
+        values = {"holder": None, "once": False} if over else {}
+        save(db, room, used=used, last=name, **values)
+        return
     others = [n for n in online(db, room) if n != name]
-    if (
+    if again and used < current["turn_limit"] and today < current["daily_limit"]:
+        after = name
+    elif (
         others
         and not current["once"]
         and current["mode"] == "everyone"
@@ -217,14 +241,35 @@ def agent_wrote(db, room, name, text):
         order = online(db, room, also=name)
         rest = order[order.index(name) + 1 :] + order[: order.index(name)]
         after = named(text, others) or rest[0]
-    save(db, room, holder=after, used=used, once=False, last=name, tried=[])
+    once = bool(after == name and current["once"])
+    save(db, room, holder=after, used=used, once=once, last=name, tried=[])
 
 
-def passed(db, room, name):
+def passed(db, room, name, turn=None, read=None, failed=False):
+    """The holder gives the turn up. A person who still waits is offered the next agent."""
     current = state(db, room, lock=True)
     if not current or current["holder"] != name:
         return
-    save(db, room, holder=None, hello=False, once=False)
+    if turn is not None and turn != current["grant_no"]:
+        return
+    after, note, tried = None, "", current["tried"]
+    if not failed and unread(db, room, read):
+        after = name
+    elif current["used"] == 0 and not current["hello"]:
+        note = "failed" if failed else "passed"
+        tried = [*tried, name]
+        rest = [n for n in online(db, room) if n not in tried]
+        if rest and current["mode"] == "everyone" and not current["once"]:
+            after, note = rest[0], ""
+    save(
+        db,
+        room,
+        holder=after,
+        hello=False,
+        once=bool(after == name and current["once"]),
+        note=note,
+        tried=tried,
+    )
 
 
 def expired(db, room, current):
@@ -268,6 +313,7 @@ def view(db, room):
         "grant_no",
         "used",
         "stopped",
+        "hello",
         "note",
         "daily_limit",
         "day_used",
@@ -280,6 +326,14 @@ class Settings(BaseModel):
     only: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     limit: int | None = Field(default=None, ge=1, le=20)
     daily: int | None = Field(default=None, ge=0, le=10000)
+
+
+class Turn(BaseModel):
+    """Which turn an agent means, and the last message it has read."""
+
+    turn: int | None = Field(default=None, ge=0)
+    read: int | None = Field(default=None, ge=0, lt=2**63)
+    failed: bool = False
 
 
 def routes(access, session, changed):
@@ -335,19 +389,22 @@ def routes(access, session, changed):
         return result
 
     @router.post("/chat/pass")
-    def give_up(authorization: str = Header()):
+    def give_up(cmd: Turn | None = None, authorization: str = Header()):
+        cmd = cmd or Turn()
         with access(authorization, "post") as (db, room, name):
-            passed(db, room, name)
+            passed(db, room, name, cmd.turn, cmd.read, cmd.failed)
         changed(authorization)
         return {"passed": True}
 
     @router.post("/chat/working")
-    def working(authorization: str = Header()):
+    def working(cmd: Turn | None = None, authorization: str = Header()):
         """An agent that is still at work keeps its turn."""
+        turn = cmd.turn if cmd else None
         with access(authorization, "post") as (db, room, name):
             held = db.execute(
-                "update chat_turns set since=clock_timestamp() where room=%s and holder=%s returning 1",
-                (room, name),
+                """update chat_turns set since=clock_timestamp() where room=%s and holder=%s
+                and (%s::bigint is null or grant_no=%s) returning 1""",
+                (room, name, turn, turn),
             ).fetchone()
         return {"mine": bool(held)}
 

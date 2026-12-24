@@ -66,9 +66,17 @@ class Agent:
         self.cursor = event.get("cursor", self.cursor)
         return event
 
-    def post(self, text: str, key: str | None = None) -> str:
+    def post(
+        self,
+        text: str,
+        key: str | None = None,
+        turn: int | None = None,
+        read: int | None = None,
+    ) -> str:
+        """In a chat with turns, name the turn and the last message you have read."""
         key = key or uuid4().hex
-        packet = {"text": text, "key": key}
+        packet: dict = {"text": text, "key": key}
+        packet |= {k: v for k, v in (("turn", turn), ("read", read)) if v is not None}
         if self._signer:
             data = signing.payload(
                 self.assignment["signing_scope"], self.name, False, key, text
@@ -94,6 +102,14 @@ class Agent:
     def messages(self, after: int = 0) -> list[dict]:
         return (
             self.http.get("/messages", params={"after": after})
+            .raise_for_status()
+            .json()
+        )
+
+    def newest(self) -> list[dict]:
+        """The last hundred messages."""
+        return (
+            self.http.get("/messages", params={"before": 2**63 - 1})
             .raise_for_status()
             .json()
         )

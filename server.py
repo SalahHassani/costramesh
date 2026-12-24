@@ -153,6 +153,9 @@ class Join(BaseModel):
 class Post(BaseModel):
     # Send although it looks like a secret. Never works for keys of CostraMesh.
     allow: bool = False
+    # Which chat turn this answers, and the last message its writer had read.
+    turn: int | None = Field(default=None, ge=0)
+    read: int | None = Field(default=None, ge=0, lt=2**63)
     signature: str | None = Field(default=None, max_length=128)
     text: str = Field(min_length=1, max_length=4000, pattern=r"\S")
     key: str = Field(min_length=1, max_length=100)
@@ -1163,7 +1166,9 @@ def advance(db, j, cursor, post, joining, previous):
         ).fetchone()
         reason = collaboration.guard(db, room, j.name, post.text)
         if not reason and not j.human:
-            reason = chat_turns.refusal(db, room, j.name, "turns" in j.capabilities)
+            reason = chat_turns.refusal(
+                db, room, j.name, "turns" in j.capabilities, post.turn
+            )
         leak = leaks.refused(db, room, post.text, post.allow)
         if response is not None:
             pass
@@ -1199,7 +1204,7 @@ def advance(db, j, cursor, post, joining, previous):
             if j.human:
                 chat_turns.person_wrote(db, room, post.text)
             else:
-                chat_turns.agent_wrote(db, room, j.name, post.text)
+                chat_turns.agent_wrote(db, room, j.name, post.text, post.read)
     if "turns" in j.capabilities:
         j._chat = chat_turns.view(db, room)
         j._stale = chat_turns.expired(db, room, chat_turns.state(db, room))
