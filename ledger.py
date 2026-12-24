@@ -730,7 +730,7 @@ def reserve(db, room, want, *, bound=None):
                     waiting=True,
                 )
             # Each start takes a fair part, so that the next agent can start too.
-            part = fair(db, room, field, free)
+            part = fair(db, room, field, free, limit["scope"])
             most = getattr(want, field)
             setattr(want, field, part if most is None else min(part, most))
     if want.estimate == "guess" and want.left is None:
@@ -742,11 +742,20 @@ def reserve(db, room, want, *, bound=None):
 USEFUL = {"seconds": 120, "requests": 3}
 
 
-def fair(db, room, field, free):
-    """What is left, divided by the agents that wait to start now, this one included."""
+def fair(db, room, field, free, scope="mission"):
+    """What is left, divided by the agents that wait to start or the free places of all
+    connected workers, this one included. An idle agent can then start later too.
+    A limit of one agent, worker or task keeps no part for others."""
     waiting = db.execute(
-        "select count(distinct agent) from agent_runs where room=%s and state='ready'",
-        (room,),
+        """select greatest(
+          (select count(distinct agent) from agent_runs where room=%s and state='ready'),
+          (select coalesce(sum(greatest(w.slots-(select count(*) from agent_runs x
+              where x.room=w.room and x.agent=w.agent and x.state='running'
+                and x.checkpoint->>'worker'=w.instance::text),0)),0)
+            from gateway_workers w join agents g on g.room=w.room and g.id=w.agent
+            where w.room=%s and not g.paused
+              and %s and w.heartbeat>clock_timestamp()-interval '45 seconds'))""",
+        (room, room, scope in ("mission", "provider")),
     ).fetchone()[0]
     return min(free, max(free // max(waiting, 1), USEFUL[field]))
 
@@ -769,12 +778,18 @@ def extend(db, room, lease):
     ).fetchone()
     if not row or row[4] is None:
         return None
-    free = [
-        limit["seconds"] - limit["used_seconds"] - limit["held_seconds"]
+    parts = [
+        fair(
+            db,
+            room,
+            "seconds",
+            limit["seconds"] - limit["used_seconds"] - limit["held_seconds"],
+            limit["scope"],
+        )
         for limit in limits(db, room, *row[:4])
         if limit["seconds"] is not None
     ]
-    more = fair(db, room, "seconds", min(free)) if free else 0
+    more = min(parts, default=0)
     if more <= 0:
         return None
     total = row[4] + int(more)
