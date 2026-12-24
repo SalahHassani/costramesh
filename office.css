@@ -16,7 +16,7 @@
 #officeHeader small { margin: 0; max-width: none; text-align: left; color: #c6ced8; }
 #officeHeader button { margin: 0; background: #323d4b; color: #fff; border-color: #5a6675; }
 #officeMenu { display: none; }
-#officeRail { display: block; padding: 8px 12px 24px; overflow: auto; border-right: 1px solid var(--line); background: #fff; }
+#officeRail { display: block; padding: 8px 12px 24px; overflow: auto; border-right: 1px solid var(--line); background:var(--surface); }
 .officeGroup { display: grid; gap: 1px; padding: 10px 0 4px; }
 .officeGroup h3 { margin: 0; padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--soft); }
 #officeRail button {
@@ -55,7 +55,7 @@
 .officeStarters { display: grid; gap: 10px; align-items: start; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 .officeStarters > [open] { grid-column: 1 / -1; }
 .officeWide { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); }
-.officeCard, .officeDetail, .officeArea { min-width: 0; margin: 0; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.officeCard, .officeDetail, .officeArea { min-width: 0; margin: 0; padding: 14px 16px; background:var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .officeCard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; align-content: start; }
 .officeCard > .officeRow:first-child, .officeDetail > .officeRow:first-child, .officeArea > .officeRow:first-child { justify-content: space-between; }
 .officeCard h3, .officeDetail h3 { overflow-wrap: anywhere; min-width: 0; }
@@ -86,7 +86,7 @@
 /* Rows that open something. */
 #officePanel .officeItem {
  display: grid; gap: 3px; width: 100%; min-height: 0; padding: 9px 12px; text-align: left; font-weight: 400; color: var(--ink);
- background: #fff; border: 1px solid var(--line); border-radius: 8px;
+ background:var(--surface); border: 1px solid var(--line); border-radius: 8px;
 }
 #officePanel .officeItem:hover { border-color: #a9b2bd; }
 #officePanel .officeItem[aria-current=true], .officeNode[aria-current=true] { background: var(--pick); border-color: var(--accent); }
@@ -120,7 +120,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 .officeMission { padding: 18px 20px; }
 #officePanel .officeMission h3 { font-size: 21px; }
 .officeMetrics { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 45%), 1fr)); }
-.officeMetric, #officePanel button.officeMetric { display: grid; gap: 1px; align-content: start; min-width: 0; padding: 11px 14px; text-align: left; font-weight: 400; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.officeMetric, #officePanel button.officeMetric { display: grid; gap: 1px; align-content: start; min-width: 0; padding: 11px 14px; text-align: left; font-weight: 400; color: var(--ink); background:var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 #officePanel button.officeMetric:hover { border-color: #a9b2bd; }
 .officeMetric strong { font-size: 23px; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; }
 .officeMetric span { color: var(--soft); font-size: 14px; }
@@ -152,7 +152,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 #officePanel .officeTabs button:hover { color: var(--ink); }
 #officePanel .officeTabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
 #officePanel .officeTabs button:focus-visible { outline-offset: -3px; }
-.officeTable { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.officeTable { overflow-x: auto; background:var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .officeTable table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .officeTable th { padding: 8px 12px; text-align: left; font-size: 13px; font-weight: 600; color: var(--soft); white-space: nowrap; }
 .officeTable td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; min-width: 60px; font-variant-numeric: tabular-nums; }
@@ -161,7 +161,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 .officeStage.open { grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); }
 .officeStage > .officeDetail { position: sticky; top: 0; max-height: calc(100dvh - 90px); overflow: auto; }
 .officeStage > .officeDetail > button:first-child { justify-self: end; }
-.officeGraph { overflow: auto; padding: 16px; max-height: 72vh; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.officeGraph { overflow: auto; padding: 16px; max-height: 72vh; background:var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .officeGraph > div { position: relative; }
 .officeGraph svg { position: absolute; inset: 0; pointer-events: none; }
 .officeGraph path { fill: none; stroke: #9aa4b0; stroke-width: 1.5; stroke-dasharray: 4 4; }
@@ -169,7 +169,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 .officeGraph path.near { stroke-width: 3; }
 #officePanel .officeNode {
  position: absolute; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 6px; width: 216px; height: 114px; min-height: 0; padding: 9px 11px; overflow: hidden; text-align: left; font-weight: 400;
- color: var(--ink); background: #fff; border: 1px solid #b7bfc9; border-radius: 8px;
+ color: var(--ink); background:var(--surface); border: 1px solid #b7bfc9; border-radius: 8px;
 }
 .officeNode strong { flex: 0 0 auto; font-size: 14px; line-height: 1.35; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .officeNode small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -222,7 +222,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 .chartTip [hidden] { display: none; }
 
 /* The timeline of a mission: a line for each task, bars for attempts, marks for moments. */
-.trailChart { padding: 12px 14px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.trailChart { padding: 12px 14px; background:var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .trailLine { display: grid; grid-template-columns: minmax(130px, 240px) minmax(0, 1fr); gap: 12px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); }
 #officePanel .trailLine button { margin: 0; padding: 4px 8px; border-color: transparent; background: none; text-align: left; overflow-wrap: anywhere; }
 #officePanel .trailLine button:hover, #officePanel .trailLine button[aria-current=true] { background: var(--pick); }
@@ -245,7 +245,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
 .trailLegend .trailBar { width: 16px; }
 .trailLegend .trailMark { height: 14px; }
 .trailEvents { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.trailEvent { padding: 8px 10px; border-left: 3px solid #9fb2c6; background: #fff; border-radius: 4px; min-width: 0; }
+.trailEvent { padding: 8px 10px; border-left: 3px solid #9fb2c6; background:var(--surface); border-radius: 4px; min-width: 0; }
 .trailEvent.bad { border-left-color: #a5432c; }
 .trailEvent p { margin: 2px 0 0; overflow-wrap: anywhere; }
 #officePanel .trailEvent .officeRow button { padding: 0; min-height: 0; border: 0; background: none; color: var(--accent); font-size: 14px; }
@@ -279,7 +279,7 @@ details.officeCard > :not(summary) { max-width: 760px; }
  .officeTable { border: 0; background: none; }
  .officeTable :is(table, tbody, tr, td) { display: block; }
  .officeTable thead { display: none; }
- .officeTable tr { margin-bottom: 10px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+ .officeTable tr { margin-bottom: 10px; padding: 8px 12px; background:var(--surface); border: 1px solid var(--line); border-radius: 10px; }
  .officeTable td { display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 8px; padding: 4px 0; border: 0; }
  .officeTable td:empty { display: none; }
  .officeTable td::before { content: attr(data-name); color: var(--soft); }

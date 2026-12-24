@@ -72,7 +72,10 @@ function openRoom(){
 function base64(bytes){return btoa(String.fromCharCode(...new Uint8Array(bytes)))}
 function chatLine(m){
  const line=document.createElement('article'),tag=badge({name:m.identity,human:m.human}),time=document.createElement('time')
- time.textContent=new Date(m.sent).toLocaleTimeString()+(m.signature?' · Signed':'')
+ time.textContent=new Date(m.sent).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(m.signature?' · Signed':'')
+ line.className=m.human?(m.identity===nameTag?'mine':'person'):'agent'
+ line.style.setProperty('--hue',[...m.identity].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7))
+ line.dataset.initial=m.identity[0].toUpperCase()
  line.dataset.cursor=m.cursor
  line.append(tag,time,document.createElement('br'),m.text)
  return line
@@ -101,7 +104,7 @@ function connect(){
   try{
    if(memberKey&&!signingKeys)signingKeys=await crypto.subtle.generateKey("Ed25519",false,["sign","verify"])
    const signer=memberKey?base64(await crypto.subtle.exportKey("raw",signingKeys.publicKey)):undefined
-   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,work_cursor:missionCursor,history:historyName,capabilities:["tasks","mission-events"]}))
+   if(s===socket)s.send(JSON.stringify({sandbox_id:id,signer,name:nameTag,api_key:memberKey,human:true,role:$('role').value,cursor,work_cursor:missionCursor,history:historyName,capabilities:["tasks","mission-events","turns"]}))
   }catch{ s.close(4001) }
  }
  s.onmessage=e=>{
@@ -132,7 +135,7 @@ function connect(){
    $('openPeers').hidden=!protectedRoom||!owner||!canPlan
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
-   $('body').placeholder=canWrite?'Message or @mention':'Read-only observer'
+   $('body').placeholder=canWrite?'Write a message':'Read-only observer'
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite
    $('upload').hidden=$('memoryForm').hidden=!canWrite
@@ -154,6 +157,7 @@ function connect(){
    window.dispatchEvent(new CustomEvent('mesh-mission-events',{detail:m.events}))
    return
   }
+  if(m.type==='chat'){renderChat(m);return}
   if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);return}
   if(m.type==='error'){pending.delete(m.key);$('roomError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
@@ -188,6 +192,7 @@ function connect(){
   }else setTimeout(connect,Math.min(10000,500*2**attempt++))
  }
 }
+$('body').oninput=()=>suggestMode($('body').value)
 $('composer').onsubmit=async e=>{
  e.preventDefault()
  const text=$('body').value.trim()
@@ -201,7 +206,7 @@ $('composer').onsubmit=async e=>{
  }
  if(connection!==socket||connection.readyState!==1)return
  const packet=JSON.stringify({key,text,signature})
- pending.set(key,packet);socket.send(packet);$('body').value=''
+ pending.set(key,packet);socket.send(packet);$('body').value='';$('chatOffer').hidden=true
 }
 $('leave').onclick=()=>{endTabSession();location.reload()}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(id);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy ID',1500)}catch{prompt('Sandbox ID',id)}}

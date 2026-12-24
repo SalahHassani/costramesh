@@ -4,6 +4,7 @@ from psycopg.errors import DeadlockDetected
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    43: "drop table chat_turns,chat_agents",
     42: "drop table mesh_history",
     41: """drop trigger reopen_with_task on work_tasks; drop function reopen_with_task;
         drop trigger reopen_mission on primary_missions; drop function reopen_mission;

@@ -1,0 +1,311 @@
+"""Whose turn it is in the sandbox chat, so that nobody has to type @names.
+
+The server alone decides. No model is used. The rules apply once an agent that takes turns
+has joined a sandbox (capability "turns"), or once a person changes the chat switch.
+Rooms without either behave as before. Every change runs under the sandbox lock, so two
+turns can never exist at once."""
+
+import re
+from typing import Literal
+
+from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
+
+import api_state
+
+SCHEMA = """
+create table chat_turns(
+ room bigint primary key references rooms on delete cascade,
+ mode text not null default 'everyone' check(mode in ('everyone','only','quiet')),
+ only_agent text, turn_limit int not null default 6 check(turn_limit between 1 and 20),
+ holder text, since timestamptz, grant_no bigint not null default 0,
+ used int not null default 0, stopped boolean not null default false,
+ once boolean not null default false, hello boolean not null default false,
+ last text, note text not null default '', tried text[] not null default '{}');
+create table chat_agents(
+ room bigint references rooms on delete cascade, name text,
+ about text not null default '', joined timestamptz not null default clock_timestamp(),
+ primary key(room,name));
+"""
+# A holder that says nothing for this long loses the turn.
+SILENT = 60
+COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,last,note,tried"
+
+
+def state(db, room, lock=False):
+    row = db.execute(
+        f"""select {COLUMNS},coalesce(clock_timestamp()-since>interval '{SILENT} seconds',false)
+        from chat_turns where room=%s""" + (" for update" if lock else ""),
+        (room,),
+    ).fetchone()
+    return dict(zip(COLUMNS.split(",") + ["silent"], row, strict=True)) if row else None
+
+
+def online(db, room, also=None):
+    """Turn taking agents that are connected now, in the order in which they first came."""
+    return [
+        name
+        for (name,) in db.execute(
+            f"""select a.name from chat_agents a join rooms r on r.id=a.room
+            where a.room=%s and (a.name=%s or exists(select 1 from {api_state.FROM}
+              where s.sandbox=r.invite and s.name=a.name and not s.human))
+            order by a.joined,a.name""",
+            (room, also),
+        )
+    ]
+
+
+def save(db, room, **values):
+    """Change the row. Every new turn gets a new number, so an agent acts on it once."""
+    if "holder" in values:
+        values["note"] = values.get("note", "")
+    sets = [f"{name}=%s" for name in values]
+    if values.get("holder"):
+        sets += ["since=clock_timestamp()", "grant_no=grant_no+1"]
+    db.execute(
+        f"update chat_turns set {','.join(sets)} where room=%s",
+        (*values.values(), room),
+    )
+
+
+def named(text, names, at_only=False):
+    """The first of the names that the text addresses, as a whole word."""
+    mark = "@" if at_only else "@?"
+    found = [
+        (match.start(), name)
+        for name in names
+        if (match := re.search(rf"(?<![\w-]){mark}{re.escape(name)}(?![\w-])", text, re.I))
+    ]
+    return min(found)[1] if found else None
+
+
+def words(text):
+    return set(re.findall(r"[^\W\d_]{4,}", text.casefold()))
+
+
+def best(db, room, names, text):
+    """The agent whose own description shares the most words with the message."""
+    asked = words(text)
+    scores = [
+        (len(asked & words(about)), name)
+        for name, about in db.execute(
+            "select name,about from chat_agents where room=%s and name=any(%s) order by joined",
+            (room, names),
+        )
+    ]
+    top = max(scores, key=lambda s: s[0], default=(0, None))
+    return top[1] if top[0] else None
+
+
+def joined(db, room, name, about):
+    """An agent that comes for the first time gets one turn to say what it can do."""
+    db.execute(
+        "insert into chat_turns(room) values(%s) on conflict do nothing", (room,)
+    )
+    new = db.execute(
+        """insert into chat_agents(room,name,about) values(%s,%s,%s)
+        on conflict(room,name) do nothing returning 1""",
+        (room, name, about),
+    ).fetchone()
+    if not new:
+        if about:
+            db.execute(
+                "update chat_agents set about=%s where room=%s and name=%s",
+                (about, room, name),
+            )
+        return
+    current = state(db, room)
+    if not current["holder"] and current["mode"] != "quiet":
+        save(db, room, holder=name, hello=True, once=True)
+
+
+def person_wrote(db, room, text):
+    current = state(db, room, lock=True)
+    if not current:
+        return
+    here = online(db, room)
+    # "@Claude" still reaches an agent for one message, also in Quiet and Only.
+    direct = named(text, here, at_only=True)
+    holder, once = direct, bool(direct)
+    if not holder and current["mode"] == "only":
+        holder = current["only_agent"] if current["only_agent"] in here else None
+    elif not holder and current["mode"] == "everyone":
+        working = current["holder"] if not current["hello"] else None
+        holder = (
+            named(text, here)
+            or (working if working in here else None)
+            or best(db, room, here, text)
+            or (current["last"] if current["last"] in here else None)
+            or (here[0] if here else None)
+        )
+    note = "" if holder or current["mode"] == "quiet" else "nobody"
+    # The same holder keeps its number: it reads this message with the others.
+    values = dict(used=0, stopped=False, once=once, hello=False, tried=[], note=note)
+    if holder == current["holder"] and holder and not current["hello"]:
+        save(db, room, **values)
+        db.execute("update chat_turns set since=clock_timestamp() where room=%s", (room,))
+    else:
+        save(db, room, holder=holder, **values)
+
+
+def refusal(db, room, name, takes_turns):
+    """Why this agent may not write now, or nothing."""
+    current = state(db, room, lock=True)
+    if not current:
+        return None
+    mine = current["holder"] == name
+    if mine and current["once"]:
+        return None
+    if current["stopped"]:
+        return "A person stopped the discussion. Wait for the next message."
+    if current["mode"] == "quiet":
+        return "The chat is set to Quiet."
+    if current["mode"] == "only" and name != current["only_agent"]:
+        return f"Only {current['only_agent']} answers now."
+    if current["used"] >= current["turn_limit"]:
+        return "The turn limit is reached. Wait for a person."
+    # Older agents wait for a mention and know no turns. The limits above still hold.
+    if takes_turns and not mine:
+        return "It is not your turn."
+    return None
+
+
+def agent_wrote(db, room, name, text):
+    current = state(db, room, lock=True)
+    if not current:
+        return
+    if current["hello"] and current["holder"] == name:
+        save(db, room, holder=None, hello=False, once=False)
+        return
+    used = current["used"] + 1
+    after = None
+    others = [n for n in online(db, room) if n != name]
+    if (
+        others
+        and not current["once"]
+        and current["mode"] == "everyone"
+        and used < current["turn_limit"]
+    ):
+        order = online(db, room, also=name)
+        rest = order[order.index(name) + 1 :] + order[: order.index(name)]
+        after = named(text, others) or rest[0]
+    save(db, room, holder=after, used=used, once=False, last=name, tried=[])
+
+
+def passed(db, room, name):
+    current = state(db, room, lock=True)
+    if not current or current["holder"] != name:
+        return
+    save(db, room, holder=None, hello=False, once=False)
+
+
+def expired(db, room, current):
+    return bool(
+        current
+        and current["holder"]
+        and (current["silent"] or current["holder"] not in online(db, room))
+    )
+
+
+def move_on(db, room):
+    """Give the turn of a silent or absent agent to the next one that did not try yet."""
+    current = state(db, room, lock=True)
+    if not expired(db, room, current):
+        return
+    tried = [*current["tried"], current["holder"]]
+    rest = [n for n in online(db, room) if n not in tried]
+    if current["mode"] != "everyone" or current["hello"]:
+        rest = []
+    save(
+        db,
+        room,
+        holder=rest[0] if rest else None,
+        note="" if rest or current["hello"] else "nobody",
+        once=False,
+        hello=False,
+        tried=tried,
+    )
+
+
+def view(db, room):
+    """What pages and agents may know about the chat."""
+    current = state(db, room)
+    if not current:
+        return None
+    keys = ("mode", "only_agent", "turn_limit", "holder", "grant_no", "used", "stopped", "note")
+    return {**{k: current[k] for k in keys}, "agents": online(db, room)}
+
+
+class Settings(BaseModel):
+    mode: Literal["everyone", "only", "quiet"] | None = None
+    only: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
+    limit: int | None = Field(default=None, ge=1, le=20)
+
+
+def routes(access, session, changed):
+    router = APIRouter()
+
+    def person(authorization):
+        found = session(authorization)
+        if not found or not found.human:
+            raise HTTPException(403, "A person has to do this.")
+
+    @router.get("/chat")
+    def read(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _name):
+            return view(db, room) or {}
+
+    @router.post("/chat/settings")
+    def settings(cmd: Settings, authorization: str = Header()):
+        person(authorization)
+        with access(authorization, "post") as (db, room, _name):
+            db.execute(
+                "insert into chat_turns(room) values(%s) on conflict do nothing", (room,)
+            )
+            current = state(db, room, lock=True)
+            values = {}
+            mode = cmd.mode or current["mode"]
+            if cmd.mode:
+                only = cmd.only if cmd.mode == "only" else None
+                if cmd.mode == "only" and not only:
+                    raise HTTPException(422, "Name the agent.")
+                values.update(mode=mode, only_agent=only)
+                holder = current["holder"]
+                if mode == "quiet" or mode == "only" and holder != only:
+                    values.update(holder=None, once=False, hello=False)
+            if cmd.limit:
+                values["turn_limit"] = cmd.limit
+            if values:
+                save(db, room, **values)
+            result = view(db, room)
+        changed(authorization)
+        return result
+
+    @router.post("/chat/stop")
+    def stop(authorization: str = Header()):
+        person(authorization)
+        with access(authorization, "post") as (db, room, _name):
+            if state(db, room, lock=True):
+                save(db, room, holder=None, stopped=True, once=False, hello=False)
+            result = view(db, room) or {}
+        changed(authorization)
+        return result
+
+    @router.post("/chat/pass")
+    def give_up(authorization: str = Header()):
+        with access(authorization, "post") as (db, room, name):
+            passed(db, room, name)
+        changed(authorization)
+        return {"passed": True}
+
+    @router.post("/chat/working")
+    def working(authorization: str = Header()):
+        """An agent that is still at work keeps its turn."""
+        with access(authorization, "post") as (db, room, name):
+            held = db.execute(
+                "update chat_turns set since=clock_timestamp() where room=%s and holder=%s returning 1",
+                (room, name),
+            ).fetchone()
+        return {"mine": bool(held)}
+
+    return router

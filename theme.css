@@ -1,0 +1,59 @@
+/* One look for the whole app: colours, spacing and buttons, light and dark. */
+:root{color-scheme:light dark;--soft-shadow:0 1px 2px #1022400d,0 8px 24px #1022400a}
+button{transition:background .15s,border-color .15s,transform .05s}
+button:active:not(:disabled){transform:translateY(1px)}
+aside,#chat,#entry{box-shadow:var(--soft-shadow)}
+aside,dialog,#chat{border-color:var(--border);color:var(--ink)}
+dialog{box-shadow:0 24px 64px #06102433}
+
+/* Group chat */
+#feed{display:flex;flex-direction:column;gap:14px}
+#feed>article{position:relative;align-self:flex-start;max-width:min(80%,62ch);margin:0 0 0 46px;
+ padding:9px 14px 10px;border-radius:6px 16px 16px 16px;background:var(--wash)}
+#feed>article::before{content:attr(data-initial);position:absolute;left:-46px;top:0;width:34px;height:34px;
+ border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;background:hsl(var(--hue) 55% 42%)}
+#feed>article.agent{background:hsl(var(--hue) 70% 50% / .09);border:1px solid hsl(var(--hue) 55% 50% / .28)}
+#feed>article.mine{align-self:flex-end;margin:0;border-radius:16px 6px 16px 16px;background:var(--blue);color:#fff}
+#feed>article.mine::before{content:none}
+#feed>article.mine time,#feed>article.mine .tag{color:#e7efff;background:transparent!important;padding-left:0}
+#feed>article .tag{margin:0 8px 2px 0;padding:0 6px;color:var(--ink)}
+#feed>article time{display:inline-block;margin-bottom:2px}
+#chatBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;border-radius:12px;background:var(--wash);font-size:14px}
+#chatBar[hidden],#chatOffer[hidden]{display:none}
+#turnBar{display:flex;align-items:center;gap:10px;flex-basis:100%;font-weight:600}
+#turnBar::before{content:"";width:9px;height:9px;border-radius:50%;background:#8b98ad}
+#turnBar[data-busy=yes]::before{background:#18a06a;animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 5px #18a06a33}}
+@media(prefers-reduced-motion:reduce){#turnBar::before{animation:none!important}button{transition:none}}
+#turnDots{display:flex;gap:3px;flex-wrap:wrap}
+#turnDots i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+#turnDots i.used{background:var(--border)}
+label.inline{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--muted)}
+#chatBar select{width:auto;padding:5px 8px;font-size:14px;color:var(--ink)}
+#chatBar input{width:64px;min-width:0;flex:none;padding:5px 8px;font-size:14px}
+#chatBar button{padding:6px 14px}
+#chatStop:not(:disabled){color:#b3261e;border-color:#e3a6a1}
+#composer #body{border-radius:999px;padding-inline:18px}
+#composer .primary{border-radius:999px;padding-inline:22px}
+@media(max-width:760px){#feed>article{max-width:88%}#chat{height:70dvh}}
+
+@media(prefers-color-scheme:dark){
+ :root{--surface:#151d2c;--ink:#e6ecf7;--muted:#9fadc6;--blue:#4c82f0;--border:#2a364c;--wash:#1c2638}
+ body{background:#0d1320}
+ body:has(#home:not([hidden])){background:radial-gradient(ellipse at 18% 72%,#152747,transparent 58%),#0d1320}
+ a,h1 em{color:#8fb4ff}
+ button,input,select,textarea,#entry select,#studio input,#studio textarea,#studio select{background:var(--surface);color:var(--ink);border-color:var(--border)}
+ button:hover:not(:disabled){background:var(--wash);border-color:#4a5d80}
+ .primary,#openDesk{background:var(--blue);color:#fff}
+ header,#entry{border-color:var(--border)}
+ h3,.eyebrow{color:var(--muted)}
+ #join{color:#8fb4ff}
+ .map{filter:invert(.9) hue-rotate(180deg)}
+ .tag{color:#152035}
+ #feed>article .tag{color:var(--ink);background:transparent!important}
+ #desk,#peerDesk{color:var(--ink)}
+ #desk .summary,.peerSummary{background:#0b1120}
+ #codeBody section+section{background:var(--wash)}
+ #virtualOffice{--ink:#e6ecf7;--soft:#9fadc6;--line:#2a364c;--page:#0d1320;--pick:#1f2d49;--accent:#8fb4ff;
+  --good:#8fe0b4;--good-soft:#14301f;--work:#a8c4ff;--work-soft:#182744;--wait:#f4cf7b;--wait-soft:#33280d;--bad:#ffb3a3;--bad-soft:#3a1c15;--off:#b4bccb;--off-soft:#222a39}
+}

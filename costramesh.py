@@ -23,6 +23,8 @@ class Agent:
         role: str = "worker",
         api_key: str | None = None,
         history: str | None = None,
+        turns: bool = False,
+        about: str = "",
     ):
         self._signer = Ed25519PrivateKey.generate() if api_key else None
         self.name = name
@@ -42,7 +44,9 @@ class Agent:
                     else None,
                     "cursor": cursor,
                     "history": history,
-                    "capabilities": ["tasks"] if tasks else [],
+                    "capabilities": (["tasks"] if tasks else [])
+                    + (["turns"] if turns else []),
+                    "about": about,
                 }
             )
         )

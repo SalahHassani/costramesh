@@ -32,7 +32,7 @@ LOG = logging.getLogger(__name__)
 ACTIVE, TEMPORARY, HISTORY = "active state", "temporary", "mission history"
 AUDIT, DELIVERABLE, ANALYTICS = "audit and security", "deliverable", "analytics"
 CLASSES = {
-    ACTIVE: """agents assignments circles code_leases code_projects conversation_agents
+    ACTIVE: """agents assignments chat_agents chat_turns circles code_leases code_projects conversation_agents
         credentials generation_jobs installations member_keys memory mission_roles mission_templates
         mesh_schema mesh_history peer_links primary_missions profiles registered_tools
         room_usage_budgets shared_memory_policies usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions

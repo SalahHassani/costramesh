@@ -40,6 +40,7 @@ import audit_chain
 import capabilities
 import circles
 import coding
+import chat_turns
 import collaboration
 import control_room
 import conversations
@@ -129,6 +130,10 @@ class Join(BaseModel):
     _work_events: list[dict] = PrivateAttr(default_factory=list)
     _reset: bool = PrivateAttr(default=False)
     capabilities: list[str] = []
+    # What an agent that takes turns is good at, in its own words.
+    about: str = Field(default="", max_length=300)
+    _chat: dict | None = PrivateAttr(default=None)
+    _stale: bool = PrivateAttr(default=False)
     human: bool = False
     role: Literal["coordinator", "worker", "observer"] = "worker"
 
@@ -402,6 +407,15 @@ def session(authorization):
         return api_state.find(db, authorization)
 
 
+def chat_changed(authorization):
+    """Let open pages of the sandbox look at once."""
+    from anyio import from_thread
+
+    found = session(authorization)
+    if found:
+        from_thread.run_sync(events.news.wake, found.sandbox_id)
+
+
 # These actions only read. They use one snapshot instead of the sandbox lock, are not
 # audited and do not use the change limit. PostgreSQL refuses a write in them.
 READS = frozenset(
@@ -521,6 +535,7 @@ app.include_router(control_room.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
+app.include_router(chat_turns.routes(access, session, chat_changed))
 app.include_router(knowledge.routes(access))
 app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
@@ -545,6 +560,16 @@ app.include_router(coding.routes(access))
 @app.get("/room.js")
 def room_script():
     return FileResponse("room.js", media_type="text/javascript")
+
+
+@app.get("/chat.js")
+def chat_script():
+    return FileResponse(Path(__file__).with_name("chat.js"))
+
+
+@app.get("/theme.css")
+def theme_styles():
+    return FileResponse(Path(__file__).with_name("theme.css"))
 
 
 @app.get("/release.js")
@@ -882,6 +907,16 @@ def visible_tasks(db, room, name):
     return items
 
 
+def move_on(j):
+    """A silent or absent agent loses its turn. An open page notices it."""
+    with store.connect() as db:
+        row = db.execute(
+            "select id from rooms where invite=%s for update", (j.sandbox_id,)
+        ).fetchone()
+        if row:
+            chat_turns.move_on(db, row[0])
+
+
 def exchange(j, cursor, post=None, joining=False, previous=None):
     """One step of an open page. It borrows a database connection only for the step, so
     pages that wait cost none."""
@@ -925,6 +960,8 @@ def advance(db, j, cursor, post, joining, previous):
         if identity[0] != j.human:
             raise PermissionError(room)
         audit.write(db, room, j.name, "join")
+        if "turns" in j.capabilities and not j.human:
+            chat_turns.joined(db, room, j.name, j.about)
         j._history, j._replay = events.history(db), []
         newest = db.execute(
             "select coalesce(max(id),0) from messages where room=%s", (room,)
@@ -1005,6 +1042,8 @@ def advance(db, j, cursor, post, joining, previous):
             (room, j.name, post.key),
         ).fetchone()
         reason = collaboration.guard(db, room, j.name, post.text)
+        if not reason and not j.human:
+            reason = chat_turns.refusal(db, room, j.name, "turns" in j.capabilities)
         if response is not None:
             pass
         elif reason and not duplicate:
@@ -1029,6 +1068,13 @@ def advance(db, j, cursor, post, joining, previous):
                     inserted[0],
                 )
             audit.write(db, room, j.name, "post")
+            if j.human:
+                chat_turns.person_wrote(db, room, post.text)
+            else:
+                chat_turns.agent_wrote(db, room, j.name, post.text)
+    if "turns" in j.capabilities:
+        j._chat = chat_turns.view(db, room)
+        j._stale = chat_turns.expired(db, room, chat_turns.state(db, room))
     if "tasks" in j.capabilities:
         if not policy.check(actor, "task.read", room):
             raise PermissionError
@@ -1141,6 +1187,7 @@ async def serve_socket(ws: WebSocket, address):
         try:
             previous = None
             joining = True
+            told = None
             post: Post | tasks.Command | None = None
             while life == processes.lives:
                 # Taken before the step, so a change during it is seen as new afterwards.
@@ -1201,6 +1248,12 @@ async def serve_socket(ws: WebSocket, address):
                     j._reset = False
                     if j._work_events:
                         j.work_cursor = j._work_events[-1]["cursor"]
+                if j._chat and j._chat != told:
+                    told = j._chat
+                    await ws.send_json({"type": "chat", **told})
+                if j._stale:
+                    await asyncio.to_thread(move_on, j)
+                    events.news.wake(j.sandbox_id)
                 post = None
                 if len(rows) == 100 or len(j._work_events) == 100:
                     continue
