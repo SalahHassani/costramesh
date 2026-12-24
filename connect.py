@@ -49,7 +49,9 @@ class Progress(Code):
 def command(url, code):
     """A line that also works outside the virtual environment."""
     script = Path(__file__).with_name("join.py")
-    return " ".join(shlex.quote(part) for part in (sys.executable, str(script), url, code))
+    return " ".join(
+        shlex.quote(part) for part in (sys.executable, str(script), url, code)
+    )
 
 
 def redeem(db, code):
@@ -59,7 +61,9 @@ def redeem(db, code):
         (acl.digest(code),),
     ).fetchone()
     if not row:
-        raise HTTPException(404, "This code was used or has expired. Get a new command.")
+        raise HTTPException(
+            404, "This code was used or has expired. Get a new command."
+        )
     cid, room, name, about, tool, can, issuer = row
     invite, security, persistent = db.execute(
         """select invite,security,expires='infinity' from rooms
@@ -68,7 +72,13 @@ def redeem(db, code):
     ).fetchone() or (None, None, None)
     if not invite:
         raise HTTPException(404, "The sandbox is closed.")
-    found = {"sandbox_id": invite, "name": name, "tool": tool, "can": can, "about": about}
+    found = {
+        "sandbox_id": invite,
+        "name": name,
+        "tool": tool,
+        "can": can,
+        "about": about,
+    }
     acl.act(db, issuer)
     if security == "key":
         if can != "tasks":
@@ -100,14 +110,20 @@ def worker_key(db, room, name, tool, about, issuer):
     aid = row[0] if row else uuid4()
     if not row:
         profile = Profile(
-            name=name, provider="external", tool=tool, description=about, shared=True,
+            name=name,
+            provider="external",
+            tool=tool,
+            description=about,
+            shared=True,
             permissions={"task.execute"},
         )
         db.execute(
             "insert into agents(room,id,owner,name,shared,config) values(%s,%s,%s,%s,true,%s)",
             (room, aid, issuer, name, config_payload(profile)),
         )
-    return new_credential(db, room, aid, issuer, NewCredential(label="One command"))["token"]
+    return new_credential(db, room, aid, issuer, NewCredential(label="One command"))[
+        "token"
+    ]
 
 
 def routes(access, session, store):
@@ -127,7 +143,11 @@ def routes(access, session, store):
             protected = db.execute(
                 "select security='key' from rooms where id=%s", (room,)
             ).fetchone()[0]
-        with access(authorization, "key.issue" if protected else "post") as (db, room, actor):
+        with access(authorization, "key.issue" if protected else "post") as (
+            db,
+            room,
+            actor,
+        ):
             if protected:
                 plugins.owner(db, room, x_owner)
                 passkeys.require(db, room, actor, found.key_digest)
@@ -146,8 +166,17 @@ def routes(access, session, store):
             db.execute(
                 """insert into connect_codes(id,room,digest,name,about,tool,can,issuer,expires)
                 values(%s,%s,%s,%s,%s,%s,%s,%s,now()+%s*interval '1 minute')""",
-                (cid, room, acl.digest(code), wanted.name, wanted.about,
-                 wanted.tool, wanted.can, actor, MINUTES),
+                (
+                    cid,
+                    room,
+                    acl.digest(code),
+                    wanted.name,
+                    wanted.about,
+                    wanted.tool,
+                    wanted.can,
+                    actor,
+                    MINUTES,
+                ),
             )
         url = str(request.base_url).rstrip("/")
         return {

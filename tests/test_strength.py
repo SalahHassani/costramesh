@@ -3,18 +3,20 @@ vault key that can be replaced."""
 
 import psycopg
 import pytest
+from test_connect import room
 
 import server
 import vault
 import vault_rotate
-from tests.test_connect import room
 
 
 def test_the_app_account_cannot_rewrite_the_records(client):
     # No page stays open: the test client cannot close one whose sandbox is gone.
     made = client.post("/sandboxes", json={"name": "sam", "security": "key"}).json()
     with server.store.connect() as db:
-        db.execute("insert into audit(room,actor,action) select id,'sam','x' from rooms")
+        db.execute(
+            "insert into audit(room,actor,action) select id,'sam','x' from rooms"
+        )
     for wrong in (
         "delete from audit",
         "update audit set actor='x'",
@@ -31,7 +33,11 @@ def test_the_app_account_cannot_rewrite_the_records(client):
     # Closing and expiry still remove a sandbox with its records.
     closed = client.post(
         "/admin",
-        json={"sandbox_id": made["sandbox_id"], "owner": made["owner"], "action": "close"},
+        json={
+            "sandbox_id": made["sandbox_id"],
+            "owner": made["owner"],
+            "action": "close",
+        },
     )
     assert closed.status_code == 200, closed.text
     with server.store.connect() as db:
@@ -45,8 +51,8 @@ def test_the_app_account_cannot_rewrite_the_records(client):
 
 
 def test_a_flooding_member_waits_while_others_work(client, monkeypatch):
-    made, headers = room(client)
-    other, others = room(client)
+    _made, headers = room(client)
+    _other, others = room(client)
     monkeypatch.setenv("MESH_MEMBER_READS", "5")
     answers = [client.get("/chat/agents", headers=headers) for _ in range(7)]
     assert answers[-1].status_code == 429
@@ -62,7 +68,9 @@ def test_the_vault_key_changes_and_saved_keys_still_open(client, tmp_path):
     old, new = b"o" * 32, b"n" * 32
     made, _headers = room(client)
     with server.store.connect() as db:
-        number = db.execute("select id from rooms where invite=%s", (made["sandbox_id"],)).fetchone()[0]
+        number = db.execute(
+            "select id from rooms where invite=%s", (made["sandbox_id"],)
+        ).fetchone()[0]
         context = vault.hosted_context(number)
         data_key = b"d" * 32
         db.execute(
@@ -71,9 +79,18 @@ def test_the_vault_key_changes_and_saved_keys_still_open(client, tmp_path):
         )
         db.execute(
             "insert into credentials values(%s,'hosted',%s,%s)",
-            (number, vault.seal(old, data_key, context), vault.seal(data_key, b"secret", context)),
+            (
+                number,
+                vault.seal(old, data_key, context),
+                vault.seal(data_key, b"secret", context),
+            ),
         )
         assert vault_rotate.reseal(db, old, new) == 1
         assert vault_rotate.reseal(db, old, new) == 0
-        wrapped, text = db.execute("select wrapped,ciphertext from credentials").fetchone()
-        assert vault.unseal(vault.unseal(new, wrapped, context), text, context) == b"secret"
+        wrapped, text = db.execute(
+            "select wrapped,ciphertext from credentials"
+        ).fetchone()
+        assert (
+            vault.unseal(vault.unseal(new, wrapped, context), text, context)
+            == b"secret"
+        )

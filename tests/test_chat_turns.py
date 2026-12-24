@@ -85,7 +85,9 @@ def test_agents_discuss_without_mentions_and_stop_at_the_limit(client):
 
 
 def test_only_the_holder_writes_and_plain_names_and_roles_choose(client):
-    person, claude, codex = team(client, "design and writing", "python tests and debugging")
+    person, claude, _codex = team(
+        client, "design and writing", "python tests and debugging"
+    )
     person.say("Please look at the failing python tests.")
     assert person.state()["holder"] == "codex"
     assert claude.say("Me first.")["type"] == "error"
@@ -132,12 +134,15 @@ def test_a_silent_agent_loses_the_turn(client, monkeypatch):
 
 
 def test_two_quick_messages_keep_one_turn_and_agents_cannot_press_stop(client):
-    person, claude, codex = team(client)
+    person, _claude, codex = team(client)
     person.say("First.")
     before = person.state()
     person.say("Second.")
     after = person.state()
-    assert (after["holder"], after["grant_no"]) == (before["holder"], before["grant_no"])
+    assert (after["holder"], after["grant_no"]) == (
+        before["holder"],
+        before["grant_no"],
+    )
     for path in ("/chat/stop", "/chat/settings"):
         refused = client.post(path, headers=codex.authorization, json={})
         assert refused.status_code == 403

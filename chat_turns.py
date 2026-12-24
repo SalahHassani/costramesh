@@ -37,8 +37,9 @@ COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,la
 
 def state(db, room, lock=False):
     row = db.execute(
-        f"""select {COLUMNS.replace('day_used', 'case when day=current_date then day_used else 0 end')},coalesce(clock_timestamp()-since>interval '{SILENT} seconds',false)
-        from chat_turns where room=%s""" + (" for update" if lock else ""),
+        f"""select {COLUMNS.replace("day_used", "case when day=current_date then day_used else 0 end")},coalesce(clock_timestamp()-since>interval '{SILENT} seconds',false)
+        from chat_turns where room=%s"""
+        + (" for update" if lock else ""),
         (room,),
     ).fetchone()
     return dict(zip(COLUMNS.split(",") + ["silent"], row, strict=True)) if row else None
@@ -77,7 +78,11 @@ def named(text, names, at_only=False):
     found = [
         (match.start(), name)
         for name in names
-        if (match := re.search(rf"(?<![\w-]){mark}{re.escape(name)}(?![\w-])", text, re.I))
+        if (
+            match := re.search(
+                rf"(?<![\w-]){mark}{re.escape(name)}(?![\w-])", text, re.IGNORECASE
+            )
+        )
     ]
     return min(found)[1] if found else None
 
@@ -145,10 +150,19 @@ def person_wrote(db, room, text):
     # The same holder keeps its number: it reads this message with the others.
     if current["day_used"] >= current["daily_limit"]:
         holder, once, note = None, False, "daily"
-    values = dict(used=0, stopped=False, once=once, hello=False, tried=[], note=note)
+    values = {
+        "used": 0,
+        "stopped": False,
+        "once": once,
+        "hello": False,
+        "tried": [],
+        "note": note,
+    }
     if holder == current["holder"] and holder and not current["hello"]:
         save(db, room, **values)
-        db.execute("update chat_turns set since=clock_timestamp() where room=%s", (room,))
+        db.execute(
+            "update chat_turns set since=clock_timestamp() where room=%s", (room,)
+        )
     else:
         save(db, room, holder=holder, **values)
 
@@ -246,8 +260,18 @@ def view(db, room):
     current = state(db, room)
     if not current:
         return None
-    keys = ("mode", "only_agent", "turn_limit", "holder", "grant_no", "used", "stopped", "note",
-            "daily_limit", "day_used")
+    keys = (
+        "mode",
+        "only_agent",
+        "turn_limit",
+        "holder",
+        "grant_no",
+        "used",
+        "stopped",
+        "note",
+        "daily_limit",
+        "day_used",
+    )
     return {**{k: current[k] for k in keys}, "agents": online(db, room)}
 
 
@@ -276,10 +300,11 @@ def routes(access, session, changed):
         person(authorization)
         with access(authorization, "post") as (db, room, _name):
             db.execute(
-                "insert into chat_turns(room) values(%s) on conflict do nothing", (room,)
+                "insert into chat_turns(room) values(%s) on conflict do nothing",
+                (room,),
             )
             current = state(db, room, lock=True)
-            values = {}
+            values: dict = {}
             mode = cmd.mode or current["mode"]
             if cmd.mode:
                 only = cmd.only if cmd.mode == "only" else None

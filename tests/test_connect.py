@@ -11,11 +11,18 @@ def room(client, security="key"):
     socket = client.websocket_connect("/stream")
     ws = socket.__enter__()
     ws.send_json(
-        {"sandbox_id": made["sandbox_id"], "name": "sam", "human": True,
-         "api_key": made.get("api_key"),
-         "signer": "A" * 43 + "=" if security == "key" else None}
+        {
+            "sandbox_id": made["sandbox_id"],
+            "name": "sam",
+            "human": True,
+            "api_key": made.get("api_key"),
+            "signer": "A" * 43 + "=" if security == "key" else None,
+        }
     )
-    headers = {"Authorization": ws.receive_json()["authorization"], "X-Owner": made["owner"]}
+    headers = {
+        "Authorization": ws.receive_json()["authorization"],
+        "X-Owner": made["owner"],
+    }
     return made, headers
 
 
@@ -26,14 +33,17 @@ def code_of(answer):
 def test_a_code_works_once_and_gives_the_keys(client):
     _made, headers = room(client)
     answer = client.post(
-        "/connect", headers=headers,
+        "/connect",
+        headers=headers,
         json={"name": "claude", "tool": "claude-code", "can": "both"},
     )
     assert answer.status_code == 201, answer.text
     code = code_of(answer)
     assert "cm_" not in answer.text.replace("cmc_", "")
     first = client.post("/connect/redeem", json={"code": code}).json()
-    assert first["api_key"].startswith("cm_") and first["worker_token"].startswith("cmw_")
+    assert first["api_key"].startswith("cm_") and first["worker_token"].startswith(
+        "cmw_"
+    )
     assert client.post("/connect/redeem", json={"code": code}).status_code == 404
     client.post("/connect/progress", json={"code": code, "step": "tool found"})
     seen = client.get("/connect/" + answer.json()["id"], headers=headers).json()
@@ -46,10 +56,17 @@ def test_an_old_code_fails_and_an_agent_cannot_make_one(client):
     answer = client.post("/connect", headers=headers, json=wanted)
     with server.store.connect() as db:
         db.execute("update connect_codes set expires=now()-interval '1 second'")
-    assert client.post("/connect/redeem", json={"code": code_of(answer)}).status_code == 404
+    assert (
+        client.post("/connect/redeem", json={"code": code_of(answer)}).status_code
+        == 404
+    )
     without_owner = {"Authorization": headers["Authorization"]}
-    assert client.post("/connect", headers=without_owner, json=wanted).status_code == 403
-    person = client.post("/connect", headers=headers, json={"name": "sam", "tool": "codex"})
+    assert (
+        client.post("/connect", headers=without_owner, json=wanted).status_code == 403
+    )
+    person = client.post(
+        "/connect", headers=headers, json={"name": "sam", "tool": "codex"}
+    )
     assert person.status_code == 409
 
 
@@ -58,7 +75,10 @@ def test_open_sandboxes_take_chat_agents_only(client):
     tasks = {"name": "codex", "tool": "codex", "can": "tasks"}
     assert client.post("/connect", headers=headers, json=tasks).status_code == 409
     chat = client.post("/connect", headers=headers, json={**tasks, "can": "chat"})
-    assert "api_key" not in client.post("/connect/redeem", json={"code": code_of(chat)}).json()
+    assert (
+        "api_key"
+        not in client.post("/connect/redeem", json={"code": code_of(chat)}).json()
+    )
 
 
 def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
@@ -71,7 +91,10 @@ def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
             calls.append(line)
 
         def communicate(self, given, timeout):
-            answer = {"result": "PASS" if len(calls) == 2 else "Hello.", "session_id": "s1"}
+            answer = {
+                "result": "PASS" if len(calls) == 2 else "Hello.",
+                "session_id": "s1",
+            }
             return json.dumps(answer), ""
 
     monkeypatch.setattr(join.subprocess, "Popen", Tool)

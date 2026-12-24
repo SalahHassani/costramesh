@@ -1,15 +1,18 @@
 """M87: few rights, more only for an hour, and nothing an agent or a text can raise."""
 
+from test_connect import room
+
 import join
 import rights
 import server
-from tests.test_connect import room
 
 
 def setup(client):
     made, headers = room(client)
     answer = client.post(
-        "/connect", headers=headers, json={"name": "codex", "tool": "codex", "can": "both"}
+        "/connect",
+        headers=headers,
+        json={"name": "codex", "tool": "codex", "can": "both"},
     )
     code = answer.json()["command"].split()[-1]
     keys = client.post("/connect/redeem", json={"code": code}).json()
@@ -25,10 +28,18 @@ def permissions():
 def test_an_hour_of_more_rights_ends_by_itself(client):
     _made, headers, _keys, agent = setup(client)
     wanted = {"permission": "task.delegate", "minutes": 60}
-    assert client.post(f"/agents/{agent}/grant", headers=headers, json=wanted).status_code == 201
+    assert (
+        client.post(f"/agents/{agent}/grant", headers=headers, json=wanted).status_code
+        == 201
+    )
     assert set(permissions()) == {"task.execute", "task.delegate"}
     too_long = {**wanted, "minutes": 61}
-    assert client.post(f"/agents/{agent}/grant", headers=headers, json=too_long).status_code == 422
+    assert (
+        client.post(
+            f"/agents/{agent}/grant", headers=headers, json=too_long
+        ).status_code
+        == 422
+    )
     with server.store.connect() as db:
         db.execute("update temp_rights set until=now()-interval '1 second'")
         assert rights.expire(db) == 1
@@ -39,14 +50,25 @@ def test_an_agent_cannot_raise_its_rights(client):
     made, _headers, keys, agent = setup(client)
     socket = client.websocket_connect("/stream")
     with socket as ws:
-        ws.send_json({"sandbox_id": made["sandbox_id"], "name": "codex",
-                      "api_key": keys["api_key"], "signer": "A" * 43 + "="})
+        ws.send_json(
+            {
+                "sandbox_id": made["sandbox_id"],
+                "name": "codex",
+                "api_key": keys["api_key"],
+                "signer": "A" * 43 + "=",
+            }
+        )
         bot = {"Authorization": ws.receive_json()["authorization"]}
         wanted = {"permission": "task.delegate"}
-        assert client.post(f"/agents/{agent}/grant", headers=bot, json=wanted).status_code == 403
+        assert (
+            client.post(f"/agents/{agent}/grant", headers=bot, json=wanted).status_code
+            == 403
+        )
         assert client.post("/stop-all", headers=bot).status_code == 403
     worker = {"Authorization": "Bearer " + keys["worker_token"]}
-    assert client.post(f"/agents/{agent}/grant", headers=worker, json=wanted).status_code in (401, 403)
+    assert client.post(
+        f"/agents/{agent}/grant", headers=worker, json=wanted
+    ).status_code in (401, 403)
     assert permissions() == ["task.execute"]
 
 

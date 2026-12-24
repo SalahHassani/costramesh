@@ -380,7 +380,9 @@ class Worker:
                         if item["continue"]:
                             jobs[item["run"]].renewed = time.monotonic()
                             if item.get("seconds"):
-                                jobs[item["run"]].data["limits"]["seconds"] = item["seconds"]
+                                jobs[item["run"]].data["limits"]["seconds"] = item[
+                                    "seconds"
+                                ]
                         else:
                             jobs[item["run"]].stop(item["reason"])
             except Refused as error:

@@ -2,16 +2,14 @@
 
 import agent_memory
 import agent_messages
-import chat_turns
-import connect
-import rights
-import roster
 import agent_registry
 import agent_runs
 import api_state
 import artifact_checks
 import audit_chain
 import capabilities
+import chat_turns
+import connect
 import conversations
 import coordination
 import db_roles
@@ -28,6 +26,8 @@ import operations
 import orchestration
 import passkeys
 import planning
+import rights
+import roster
 import security
 import shared_memory
 import teamwork

@@ -1,8 +1,9 @@
 """M83: a pasted key is refused before it is stored, and old ones can be removed."""
 
+from test_chat_turns import Peer
+
 import leaks
 import server
-from tests.test_chat_turns import Peer
 
 # Made up here and not real. Split, so that no scanner takes them for real keys.
 OURS = ["cm_" + "a1" * 22, "cmw_" + "b2" * 22, "cmi_" + "c3" * 22, "cmc_" + "d4" * 12]
@@ -58,7 +59,9 @@ def test_override_for_false_alarms_only_and_removal(client):
 
     def post(text, key):
         person.ws.send_json({"text": text, "key": key, "allow": True})
-        while (event := person.ws.receive_json()).get("key") != key or event["type"] == "message":
+        while (event := person.ws.receive_json()).get("key") != key or event[
+            "type"
+        ] == "message":
             pass
         return event["type"]
 

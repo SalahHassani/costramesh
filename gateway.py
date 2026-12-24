@@ -33,8 +33,8 @@ import knowledge
 import knowledge_index
 import ledger
 import planning
-import rights
 import resources
+import rights
 import shared_memory
 import teamwork
 import workspaces

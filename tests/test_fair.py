@@ -1,7 +1,8 @@
 """M85: several agents start under one limit, and the chat has a daily limit."""
 
+from test_chat_turns import discuss, team
+
 import ledger
-from tests.test_chat_turns import discuss, team
 
 
 class Waiting:
@@ -36,4 +37,6 @@ def test_the_daily_limit_stops_agents_and_not_people(client):
     assert claude.say("More.")["type"] == "error"
     assert person.say("I can still write.")["type"] == "ack"
     state = person.state()
-    assert state["holder"] is None and state["note"] == "daily" and state["day_used"] == 2
+    assert (
+        state["holder"] is None and state["note"] == "daily" and state["day_used"] == 2
+    )

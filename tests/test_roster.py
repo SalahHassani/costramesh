@@ -1,13 +1,26 @@
 """M84: who can chat, who takes tasks, why nobody answers, and tasks from a message."""
 
-import roster
-from tests.test_connect import room
+from test_connect import room
 
-QUIET = {"mode": "quiet", "only_agent": None, "used": 0, "turn_limit": 6, "stopped": False}
+import roster
+
+QUIET = {
+    "mode": "quiet",
+    "only_agent": None,
+    "used": 0,
+    "turn_limit": 6,
+    "stopped": False,
+}
 
 
 def agent(name, chat=True, state="ready", problem=""):
-    return {"name": name, "chat": chat, "tasks": None, "state": state, "problem": problem}
+    return {
+        "name": name,
+        "chat": chat,
+        "tasks": None,
+        "state": state,
+        "problem": problem,
+    }
 
 
 def test_every_reason_names_a_fix():
@@ -31,7 +44,8 @@ def test_every_reason_names_a_fix():
 def test_a_message_becomes_a_task_only_when_a_person_starts_it(client):
     _made, headers = room(client)
     answer = client.post(
-        "/connect", headers=headers,
+        "/connect",
+        headers=headers,
         json={"name": "codex", "tool": "codex", "can": "tasks"},
     )
     code = answer.json()["command"].split()[-1]
@@ -43,13 +57,20 @@ def test_a_message_becomes_a_task_only_when_a_person_starts_it(client):
     mission = {"revision": 0, "objective": "Fix the login"}
     assert client.put("/plan/mission", headers=headers, json=mission).status_code == 200
     task = {
-        "key": "chat-1", "title": "Fix the login", "instructions": "Fix it.",
-        "criteria": "A person accepts the result.", "assignee": codex["tasks"],
+        "key": "chat-1",
+        "title": "Fix the login",
+        "instructions": "Fix it.",
+        "criteria": "A person accepts the result.",
+        "assignee": codex["tasks"],
     }
     made = client.put("/plan/tasks", headers=headers, json=task)
     assert made.status_code == 200, made.text
-    run = {"key": "chat-1", "task": "chat-1", "allow_provider": True,
-           "allow_unknown_cost": True}
+    run = {
+        "key": "chat-1",
+        "task": "chat-1",
+        "allow_provider": True,
+        "allow_unknown_cost": True,
+    }
     started = client.post("/runtime/runs", headers=headers, json=run)
     assert started.status_code == 202, started.text
     link = {"task": "chat-1", "message": 1, "agent": "codex"}

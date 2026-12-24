@@ -243,9 +243,15 @@ def test_memory_is_private_to_the_owner_of_the_agent(desk):
     key = request["api_key"]
     with client.websocket_connect("/stream") as ws:
         mate, _ = key_join(ws, room, "Mate", key, True)
-        for path in (f"/agent-memory?agent={aid}", f"/agent-memory/{item['id']}/history"):
+        for path in (
+            f"/agent-memory?agent={aid}",
+            f"/agent-memory/{item['id']}/history",
+        ):
             assert client.get(path, headers=mate).status_code == 404
-        assert client.delete(f"/agent-memory/{item['id']}", headers=mate).status_code == 403
+        assert (
+            client.delete(f"/agent-memory/{item['id']}", headers=mate).status_code
+            == 403
+        )
         assert client.get("/agent-memory", headers=mate).status_code == 410
 
 

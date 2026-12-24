@@ -24,9 +24,12 @@ def find(db, room, text):
     if OURS.search(text):
         return "own"
     bare = {acl.owner_digest(token) for token in BARE.findall(text)}
-    if bare and db.execute(
-        "select 1 from rooms where id=%s and owner=any(%s)", (room, list(bare))
-    ).fetchone():
+    if (
+        bare
+        and db.execute(
+            "select 1 from rooms where id=%s and owner=any(%s)", (room, list(bare))
+        ).fetchone()
+    ):
         return "own"
     return "other" if redaction.suspicious(text) else None
 
@@ -50,17 +53,23 @@ def routes(access):
 
     def coordinator(db, room, actor, x_owner):
         human, role = db.execute(
-            "select human,role from assignments where room=%s and name=%s", (room, actor)
+            "select human,role from assignments where room=%s and name=%s",
+            (room, actor),
         ).fetchone()
-        owns = x_owner and db.execute(
-            "select 1 from rooms where id=%s and owner=%s",
-            (room, acl.owner_digest(x_owner)),
-        ).fetchone()
+        owns = (
+            x_owner
+            and db.execute(
+                "select 1 from rooms where id=%s and owner=%s",
+                (room, acl.owner_digest(x_owner)),
+            ).fetchone()
+        )
         if not human or role != "coordinator" and not owns:
             raise HTTPException(403, "Only a coordinator can do this.")
 
     @router.post("/messages/{number}/remove")
-    def remove(number: int, authorization: str = Header(), x_owner: str = Header(default="")):
+    def remove(
+        number: int, authorization: str = Header(), x_owner: str = Header(default="")
+    ):
         with access(authorization, "post") as (db, room, actor):
             coordinator(db, room, actor, x_owner)
             text = f"Message removed by {actor}."
@@ -83,12 +92,18 @@ def routes(access):
             coordinator(db, room, actor, x_owner)
             found = []
             for number, name, sent, body in db.execute(
-                "select id,name,sent,body from messages where room=%s order by id", (room,)
+                "select id,name,sent,body from messages where room=%s order by id",
+                (room,),
             ).fetchall():
                 kind = find(db, room, body)
                 if kind:
                     found.append(
-                        {"cursor": number, "name": name, "sent": sent.isoformat(), "kind": kind}
+                        {
+                            "cursor": number,
+                            "name": name,
+                            "sent": sent.isoformat(),
+                            "kind": kind,
+                        }
                     )
             return found[:100]
 

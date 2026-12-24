@@ -86,7 +86,9 @@ def main():
             parser.error("Set MESH_VAULT_KEY_NEW to 32 new bytes in base64.")
         with psycopg.connect(url) as db:
             changed = reseal(db, vault.root_key(False), new)
-        print(f"{changed} saved keys sealed anew. Now make the new value MESH_VAULT_KEY.")
+        print(
+            f"{changed} saved keys sealed anew. Now make the new value MESH_VAULT_KEY."
+        )
         return
     import pgserver
 

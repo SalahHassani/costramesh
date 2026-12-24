@@ -17,7 +17,9 @@ import wasmtime
 from costramesh import Agent
 
 room = os.environ["SANDBOX_ID"]
-code = wasmtime.wat2wasm('(module (func (export "run") (param i32) (result i32) local.get 0 i32.const 2 i32.mul))')
+code = wasmtime.wat2wasm(
+    '(module (func (export "run") (param i32) (result i32) local.get 0 i32.const 2 i32.mul))'
+)
 with closing(Agent(room, "Builder")) as builder:
     builder.share_tool("double", bytes(code))
 with closing(Agent(room, "Reviewer")) as reviewer:

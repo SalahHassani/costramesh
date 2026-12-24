@@ -46,11 +46,15 @@ def save(path, data):
 
 
 def saved(url, name):
-    for path in sorted(folder().glob(f"*-{name}.json"), key=os.path.getmtime, reverse=True):
+    for path in sorted(
+        folder().glob(f"*-{name}.json"), key=os.path.getmtime, reverse=True
+    ):
         data = json.loads(path.read_text())
         if data["url"] == url:
             return path, data
-    raise SystemExit(f"No saved agent called {name}. Use a new command from the office.")
+    raise SystemExit(
+        f"No saved agent called {name}. Use a new command from the office."
+    )
 
 
 class Report:
@@ -77,12 +81,32 @@ class Report:
 def tool_command(tool, binary, session):
     """A chat turn gets no tools, no settings of the user and an empty folder."""
     if tool == "claude-code":
-        line = [binary, "-p", "--output-format", "json", "--restricted",
-                "--strict-mcp-config", "--tools", "", "--permission-prompts", "none"]
+        line = [
+            binary,
+            "-p",
+            "--output-format",
+            "json",
+            "--restricted",
+            "--strict-mcp-config",
+            "--tools",
+            "",
+            "--permission-prompts",
+            "none",
+        ]
         return line + (["--resume", session] if session else [])
-    line = [binary, "exec", *(["resume"] if session else []), "--json",
-            "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-            "-c", 'sandbox_mode="read-only"', "-c", 'approval_policy="never"']
+    line = [
+        binary,
+        "exec",
+        *(["resume"] if session else []),
+        "--json",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "-c",
+        'sandbox_mode="read-only"',
+        "-c",
+        'approval_policy="never"',
+    ]
     return [*line, *([session] if session else []), "-"]
 
 
@@ -113,7 +137,10 @@ class Chat:
         self.work = tempfile.mkdtemp(prefix="costramesh-chat-")
 
     def ask(self, messages, taken_away=None):
-        new = "\n".join(f"{m['identity']}: {m['text']}" for m in messages) or "(say hello and what you can do)"
+        new = (
+            "\n".join(f"{m['identity']}: {m['text']}" for m in messages)
+            or "(say hello and what you can do)"
+        )
         tool = self.data["tool"]
         process = subprocess.Popen(
             tool_command(tool, self.binary, self.data.get("session")),
@@ -125,6 +152,7 @@ class Chat:
             text=True,
             start_new_session=True,
         )
+        given: str | None
         given, started = RULES.format(name=self.data["name"], new=new), time.monotonic()
         while True:
             try:
@@ -136,14 +164,20 @@ class Chat:
                 if late or taken_away and taken_away():
                     end_group(process.pid)
                     process.wait()
-                    raise ValueError("Stopped." if not late else "The tool took too long.") from None
+                    raise ValueError(
+                        "Stopped." if not late else "The tool took too long."
+                    ) from None
         if process.returncode:
             raise ValueError((error or out).strip()[-200:] or "The tool failed.")
         text, self.data["session"] = read_answer(tool, out, self.data.get("session"))
         return text.strip()
 
     def turn(self, agent):
-        new = [m for m in agent.messages(self.data.get("seen", 0)) if m["identity"] != agent.name]
+        new = [
+            m
+            for m in agent.messages(self.data.get("seen", 0))
+            if m["identity"] != agent.name
+        ]
 
         def taken_away():
             """Keep the turn while working. A person may have stopped it meanwhile."""
@@ -181,7 +215,9 @@ class Chat:
                     about=self.data.get("about", ""),
                 )
                 report("connected")
-                print(f"Connected as {agent.name}. Waiting costs no tokens. Stop with Ctrl+C.")
+                print(
+                    f"Connected as {agent.name}. Waiting costs no tokens. Stop with Ctrl+C."
+                )
                 wait = 1
                 while True:
                     event = agent.receive(timeout=None)
@@ -196,7 +232,7 @@ class Chat:
                         print(event["message"], file=sys.stderr)
             except KeyboardInterrupt:
                 return
-            except Exception as error:  # noqa: BLE001 - connect again after any break
+            except Exception as error:
                 if "1008" in str(error):
                     raise SystemExit(
                         "The sandbox refused this agent. Get a new command."
@@ -219,8 +255,13 @@ def isolation_options(data):
     if not engine or not image:
         return []
     keys = RUNTIMES[NAMES[data["tool"]]].keys
-    return ["--isolate", engine, "--image", image,
-            *(part for key in keys if os.getenv(key) for part in ("--pass-env", key))]
+    return [
+        "--isolate",
+        engine,
+        "--image",
+        image,
+        *(part for key in keys if os.getenv(key) for part in ("--pass-env", key)),
+    ]
 
 
 def start_worker(data, binary, report):
@@ -231,8 +272,17 @@ def start_worker(data, binary, report):
     if not isolated:
         report(problem=UNISOLATED)
     return subprocess.Popen(
-        [sys.executable, "-m", "bridges.worker", NAMES[data["tool"]], "--url", data["url"],
-         "--root", str(root), *(isolated or ["--binary", binary])],
+        [
+            sys.executable,
+            "-m",
+            "bridges.worker",
+            NAMES[data["tool"]],
+            "--url",
+            data["url"],
+            "--root",
+            str(root),
+            *(isolated or ["--binary", binary]),
+        ],
         cwd=ROOT,
         env={**os.environ, "MESH_WORKER_TOKEN": data["worker_token"]},
     )
@@ -256,17 +306,24 @@ def main(arguments=None):
         path, data = saved(url, given)
     runtime = RUNTIMES[NAMES[data["tool"]]]()
     if not runtime.binary:
-        report(problem=f"{runtime.program} is not installed. Install it and run this again with the agent's name.")
+        report(
+            problem=f"{runtime.program} is not installed. Install it and run this again with the agent's name."
+        )
         raise SystemExit(1)
     report("tool found")
     if not runtime.signed_in():
-        report(problem=f"{runtime.program} is not signed in. Sign in with it once, then run this again with the agent's name.")
+        report(
+            problem=f"{runtime.program} is not signed in. Sign in with it once, then run this again with the agent's name."
+        )
         raise SystemExit(1)
     report("signed in")
-    worker = start_worker(data, runtime.binary, report) if data["can"] != "chat" else None
+    worker = (
+        start_worker(data, runtime.binary, report) if data["can"] != "chat" else None
+    )
     try:
         if data["can"] == "tasks":
             report("connected")
+            assert worker  # Started above for this kind.
             worker.wait()
         else:
             Chat(path, data, runtime.binary).run(report)

@@ -51,7 +51,9 @@ def grant(db) -> bool:
     """Give the app account what it needs. Run after every schema change."""
     try:
         with db.transaction():
-            if not db.execute("select 1 from pg_roles where rolname=%s", (APP,)).fetchone():
+            if not db.execute(
+                "select 1 from pg_roles where rolname=%s", (APP,)
+            ).fetchone():
                 db.execute(f"create role {APP} login")
     except psycopg.errors.InsufficientPrivilege:
         LOG.warning("This database account may not create the app account.")

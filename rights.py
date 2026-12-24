@@ -21,9 +21,17 @@ create table temp_rights(
 
 class Grant(BaseModel):
     permission: Literal[
-        "conversation.reply", "knowledge.read", "knowledge.publish", "task.execute",
-        "task.plan", "task.delegate", "task.review", "agent.message", "memory.recall",
-        "memory.keep", "memory.verify",
+        "conversation.reply",
+        "knowledge.read",
+        "knowledge.publish",
+        "task.execute",
+        "task.plan",
+        "task.delegate",
+        "task.review",
+        "agent.message",
+        "memory.recall",
+        "memory.keep",
+        "memory.verify",
     ]
     minutes: int = Field(default=60, ge=1, le=60)
 
@@ -75,7 +83,9 @@ def routes(access, session, store):
                 (body.permission, room, agent, actor),
             ).fetchone()
             if not row:
-                raise HTTPException(404, "Only the owner of the agent can give it rights.")
+                raise HTTPException(
+                    404, "Only the owner of the agent can give it rights."
+                )
             temp = (str(agent), body.permission) in temporary(db, room)
             if row[0] and not temp:
                 raise HTTPException(409, "The agent has this right already.")
@@ -92,8 +102,14 @@ def routes(access, session, store):
                     (body.permission, room, agent),
                 )
             planning.event(
-                db, room, None, actor, "agent.right.given",
-                agent=str(agent), permission=body.permission, minutes=body.minutes,
+                db,
+                room,
+                None,
+                actor,
+                "agent.right.given",
+                agent=str(agent),
+                permission=body.permission,
+                minutes=body.minutes,
             )
         return {"minutes": body.minutes}
 
@@ -109,15 +125,25 @@ def routes(access, session, store):
             if role[1] == "key" and role[0] != "coordinator":
                 raise HTTPException(403, "Only a coordinator can stop all agents.")
             db.execute(
-                "insert into chat_turns(room) values(%s) on conflict do nothing", (room,)
+                "insert into chat_turns(room) values(%s) on conflict do nothing",
+                (room,),
             )
             chat_turns.save(
-                db, room, mode="quiet", only_agent=None, holder=None, stopped=True,
-                once=False, hello=False,
+                db,
+                room,
+                mode="quiet",
+                only_agent=None,
+                holder=None,
+                stopped=True,
+                once=False,
+                hello=False,
             )
-            db.execute("update agents set paused=true where room=%s and shared", (room,))
+            db.execute(
+                "update agents set paused=true where room=%s and shared", (room,)
+            )
             if db.execute(
-                "update primary_missions set halted=true where room=%s returning room", (room,)
+                "update primary_missions set halted=true where room=%s returning room",
+                (room,),
             ).fetchone():
                 planning.event(db, room, None, actor, "mission.halted")
         return {"stopped": True}

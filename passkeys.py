@@ -19,9 +19,9 @@ from webauthn import (
 )
 from webauthn.helpers import base64url_to_bytes
 from webauthn.helpers.structs import (
+    AuthenticatorSelectionCriteria,
     PublicKeyCredentialDescriptor,
     ResidentKeyRequirement,
-    AuthenticatorSelectionCriteria,
     UserVerificationRequirement,
 )
 
@@ -120,7 +120,9 @@ class Recover(Who):
 def origin(request):
     """The page that may use the passkey: the address the person opened."""
     host = request.url.hostname
-    return host, request.headers.get("origin") or f"{request.url.scheme}://{request.url.netloc}"
+    return host, request.headers.get(
+        "origin"
+    ) or f"{request.url.scheme}://{request.url.netloc}"
 
 
 def remember(db, room, name, purpose, challenge):
@@ -173,7 +175,7 @@ def check(db, room, name, purpose, credential, request):
             credential_public_key=bytes(row[1]),
             credential_current_sign_count=row[2],
         )
-    except Exception as error:  # noqa: BLE001 - every failure looks the same to a stranger
+    except Exception as error:
         raise HTTPException(401, "The passkey was not accepted.") from error
     db.execute(
         "update passkeys set sign_count=%s,used=now() where id=%s",
@@ -184,7 +186,8 @@ def check(db, room, name, purpose, credential, request):
 def start_session(db, room, name, browser):
     token = "cms_" + secrets.token_urlsafe(32)
     db.execute(
-        f"delete from web_sessions where room=%s and used<now()-interval '{IDLE}'", (room,)
+        f"delete from web_sessions where room=%s and used<now()-interval '{IDLE}'",
+        (room,),
     )
     db.execute(
         "insert into web_sessions(id,digest,room,name,browser) values(%s,%s,%s,%s,%s)",
@@ -231,7 +234,9 @@ def routes(access, session, store, audit):
             return json.loads(options_to_json(options))
 
     @router.post("/register/verify")
-    def register_verify(body: Credential, request: Request, authorization: str = Header()):
+    def register_verify(
+        body: Credential, request: Request, authorization: str = Header()
+    ):
         member(authorization)
         rp, page = origin(request)
         with access(authorization, "post") as (db, room, name):
@@ -244,20 +249,29 @@ def routes(access, session, store, audit):
                     expected_origin=page,
                     require_user_verification=True,
                 )
-            except Exception as error:  # noqa: BLE001
+            except Exception as error:
                 raise HTTPException(400, "The passkey could not be added.") from error
             first = not has_passkey(db, room, name)
             db.execute(
                 """insert into passkeys(id,room,name,credential,public_key,sign_count,label)
                 values(%s,%s,%s,%s,%s,%s,%s)""",
-                (uuid4(), room, name, done.credential_id, done.credential_public_key,
-                 done.sign_count, body.label),
+                (
+                    uuid4(),
+                    room,
+                    name,
+                    done.credential_id,
+                    done.credential_public_key,
+                    done.sign_count,
+                    body.label,
+                ),
             )
             audit.write(db, room, name, "passkey.added")
             codes = []
             if first:
                 codes = [secrets.token_hex(5) for _ in range(CODES)]
-                db.execute("delete from recovery_codes where room=%s and name=%s", (room, name))
+                db.execute(
+                    "delete from recovery_codes where room=%s and name=%s", (room, name)
+                )
                 for code in codes:
                     db.execute(
                         "insert into recovery_codes values(%s,%s,%s)",
@@ -286,7 +300,9 @@ def routes(access, session, store, audit):
             room = open_room(db, body.sandbox_id)
             check(db, room, body.name, "login", body.credential, request)
             audit.write(db, room, body.name, "passkey.signin")
-            return start_session(db, room, body.name, request.headers.get("user-agent", ""))
+            return start_session(
+                db, room, body.name, request.headers.get("user-agent", "")
+            )
 
     @router.post("/recover")
     def recover(body: Recover, request: Request):
@@ -300,7 +316,9 @@ def routes(access, session, store, audit):
             if not used:
                 raise HTTPException(401, "That code is not valid.")
             audit.write(db, room, body.name, "passkey.recovery")
-            started = start_session(db, room, body.name, request.headers.get("user-agent", ""))
+            started = start_session(
+                db, room, body.name, request.headers.get("user-agent", "")
+            )
             # The lost device may not add or confirm anything, so this session may.
             db.execute(
                 """insert into passkey_confirmed values(%s,%s,now()+interval '10 minutes')
@@ -324,7 +342,9 @@ def routes(access, session, store, audit):
         return json.loads(options_to_json(options))
 
     @router.post("/confirm/verify")
-    def confirm_verify(body: Credential, request: Request, authorization: str = Header()):
+    def confirm_verify(
+        body: Credential, request: Request, authorization: str = Header()
+    ):
         found = member(authorization)
         with access(authorization, "post") as (db, room, name):
             check(db, room, name, "confirm", body.credential, request)
@@ -348,7 +368,12 @@ def routes(access, session, store, audit):
                     )
                 ],
                 "sessions": [
-                    {"id": i, "browser": browser, "used": used, "this": digest == found.key_digest}
+                    {
+                        "id": i,
+                        "browser": browser,
+                        "used": used,
+                        "this": digest == found.key_digest,
+                    }
                     for i, browser, used, digest in db.execute(
                         f"""select id,browser,used,digest from web_sessions
                         where room=%s and name=%s and used>now()-interval '{IDLE}' order by used desc""",

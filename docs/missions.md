@@ -45,12 +45,13 @@ import os
 from contextlib import closing
 from costramesh import Agent
 
-with closing(Agent(os.environ["SANDBOX_ID"], "Reader",
-                   api_key=os.environ["MESH_API_KEY"])) as reader:
+with closing(
+    Agent(os.environ["SANDBOX_ID"], "Reader", api_key=os.environ["MESH_API_KEY"])
+) as reader:
     jobs = reader.reader_jobs()
     if jobs:
         packet = reader.reader_reply(jobs[0], "accept")
-        row, = csv.DictReader(io.StringIO(packet["csv"]))
+        (row,) = csv.DictReader(io.StringIO(packet["csv"]))
         reader.reader_reply(packet, "return", row)
 ```
 

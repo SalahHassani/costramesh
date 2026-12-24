@@ -38,17 +38,17 @@ import api_state
 import artifact_checks
 import audit_chain
 import capabilities
+import chat_turns
 import circles
 import coding
-import chat_turns
 import collaboration
 import connect
 import control_room
 import conversations
 import coordination
+import db_roles
 import deliverable
 import evaluation
-import db_roles
 import events
 import example
 import federation
@@ -59,8 +59,8 @@ import grants
 import invitations
 import isolated_tools
 import knowledge
-import leaks
 import knowledge_index
+import leaks
 import ledger
 import lifecycle
 import membership
@@ -558,7 +558,9 @@ def access(authorization, action):
             if reading:
                 slow_down((row[0], j.name, "read"), "MESH_MEMBER_READS", 1200, "reads")
             else:
-                slow_down((row[0], j.name, "write"), "MESH_MEMBER_WRITES", 300, "changes")
+                slow_down(
+                    (row[0], j.name, "write"), "MESH_MEMBER_WRITES", 300, "changes"
+                )
                 reason = collaboration.guard(db, row[0], j.name)
                 if reason:
                     raise HTTPException(429, reason)

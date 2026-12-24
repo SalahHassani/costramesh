@@ -211,9 +211,7 @@ class Rates:
         """Count one. Zero, or the seconds to wait when it was one too many."""
         now = time.monotonic()
         if len(self.used) > 20_000:
-            self.used = {
-                k: v for k, v in self.used.items() if now - v[0] < WINDOW
-            }
+            self.used = {k: v for k, v in self.used.items() if now - v[0] < WINDOW}
         start, count = self.used.get(key, (now, 0))
         if now - start >= WINDOW:
             start, count = now, 0

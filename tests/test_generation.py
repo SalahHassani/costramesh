@@ -39,7 +39,9 @@ def test_usage_and_fallback_for_owned_conversation(client, monkeypatch):
         return httpx.Response(
             200,
             json={
-                "choices": [{"message": {"content": "Model answer with synthetic-key"}}],
+                "choices": [
+                    {"message": {"content": "Model answer with synthetic-key"}}
+                ],
                 "usage": {
                     "prompt_tokens": 25,
                     "completion_tokens": 3,

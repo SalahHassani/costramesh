@@ -15,11 +15,18 @@ create table chat_tasks(
 
 def roster(db, room):
     """One entry for each agent: what it can do and whether it is there."""
-    found = {}
+    found: dict = {}
 
     def entry(name):
         return found.setdefault(
-            name, {"name": name, "chat": False, "tasks": None, "state": "offline", "problem": ""}
+            name,
+            {
+                "name": name,
+                "chat": False,
+                "tasks": None,
+                "state": "offline",
+                "problem": "",
+            },
         )
 
     connected = {
@@ -32,7 +39,8 @@ def roster(db, room):
     }
     state = chat_turns.state(db, room)
     for (name,) in db.execute(
-        "select name from assignments where room=%s and not human order by name", (room,)
+        "select name from assignments where room=%s and not human order by name",
+        (room,),
     ).fetchall():
         item = entry(name)
         item["chat"] = True
@@ -114,7 +122,13 @@ def routes(access):
     def tasks(authorization: str = Header()):
         with access(authorization, "read") as (db, room, _name):
             return [
-                dict(zip(("task", "message", "agent", "title", "status"), row, strict=True))
+                dict(
+                    zip(
+                        ("task", "message", "agent", "title", "status"),
+                        row,
+                        strict=True,
+                    )
+                )
                 for row in db.execute(
                     """select c.task,c.message,c.agent,w.body->>'title',w.status
                     from chat_tasks c join work_tasks w on w.room=c.room and w.key=c.task
