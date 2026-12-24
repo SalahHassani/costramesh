@@ -86,9 +86,9 @@ def test_automatic_delegation_runs_and_returns_results(desk, monkeypatch):
     assert len(seen["Ada"]) == 1
     team.control(client, headers, child, "accept").raise_for_status()
     wait_state(client, headers, rid, "verifying")
-    assert seen["Ada"][1]["dependency_results"] == [
-        {"task": "source-b", "result": "Source B holds."}
-    ]
+    [given] = seen["Ada"][1]["dependency_results"]
+    assert (given["task"], given["result"]) == ("source-b", "Source B holds.")
+    assert (given["review"], given["truncated"]) == ("accepted", False)
 
 
 @pytest.mark.parametrize("decision", ["accept", "reject"])

@@ -108,6 +108,17 @@ def test_three_agents_share_evidence_and_respect_dependencies(client):
                 headers=headers,
                 json={"lease": task["lease"], "outcome": "completed", "result": result},
             ).raise_for_status()
+            # A worker's word unlocks nothing until a person accepts it.
+            rows = client.get("/plan/tasks", headers=owner_headers).json()
+            client.post(
+                f"/plan/tasks/{expected}/accept",
+                headers=owner_headers,
+                json={
+                    "revision": next(
+                        row["revision"] for row in rows if row["key"] == expected
+                    )
+                },
+            ).raise_for_status()
 
         claimed = client.post("/plan/claim", headers=research).raise_for_status().json()
         finding = (
