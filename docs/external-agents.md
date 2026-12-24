@@ -59,12 +59,12 @@ The worker connects a command line agent on your computer. It uses the sign-in t
 | Codex | `codex` | An installed and signed in Codex command line tool |
 
 1. In **Virtual office → Agents**, open the external agent, choose the tool and create a worker key.
-2. On your computer, in the CostraMesh folder with its virtual environment active, check the tool with `python -m bridges.worker claude --check`.
+2. On your computer, in the CostraMesh folder with its virtual environment active, check the tool with `.venv/bin/python -m bridges.worker claude --check`.
 3. Run the commands that the office shows:
 
 ```sh
 read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN
-python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/builder
+.venv/bin/python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/builder
 ```
 
 The key can also come from `--token-file`, a file that only you can read. A server on another computer needs `https`.

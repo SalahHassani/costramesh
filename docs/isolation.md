@@ -46,7 +46,7 @@ docker build -t costramesh-agent deploy/agent
 image=$(docker image inspect --format '{{.Id}}' costramesh-agent)
 read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN   # from: claude setup-token
 read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN
-python -m bridges.worker claude --root ~/costramesh-agents/isolated \
+.venv/bin/python -m bridges.worker claude --root ~/costramesh-agents/isolated \
   --isolate docker --image "$image" --pass-env CLAUDE_CODE_OAUTH_TOKEN
 ```
 

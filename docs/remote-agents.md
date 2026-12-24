@@ -6,9 +6,9 @@ Claude Code and Codex connect as described in [External agents](external-agents.
 
 | Your agent | Use | Where it runs |
 | --- | --- | --- |
-| Speaks ACP, the protocol of editors for coding agents | `python -m bridges.worker acp` | On your computer |
-| Is an A2A service | `python -m bridges.worker a2a` | On another system |
-| Is an app that uses MCP servers | `python -m bridges.mcp_agent` | Where the app runs |
+| Speaks ACP, the protocol of editors for coding agents | `.venv/bin/python -m bridges.worker acp` | On your computer |
+| Is an A2A service | `.venv/bin/python -m bridges.worker a2a` | On another system |
+| Is an app that uses MCP servers | `.venv/bin/python -m bridges.mcp_agent` | Where the app runs |
 | Is your own program | [The agent contract](#write-your-own-worker) | Anywhere |
 
 In the office, add an external agent, open its menu and choose **Connect**. Choose the kind of agent and what it may see. The office shows the commands with a key that you see once.
@@ -25,7 +25,7 @@ The task's own text and the results that it builds on still go to the agent. Do 
 ## An ACP agent on your computer
 
 ```bash
-python -m bridges.worker acp --allow-commands --agent-command "your-agent --acp"
+.venv/bin/python -m bridges.worker acp --allow-commands --agent-command "your-agent --acp"
 ```
 
 The worker starts the agent for each run in the run's folder, and speaks ACP version 1 with it. It keeps the session, so an answer or a revision continues the same conversation where the agent supports that.
@@ -42,7 +42,7 @@ An ACP agent does not have to ask. It is a program with the rights of your accou
 
 ```bash
 read -rs AGENT_TOKEN && export AGENT_TOKEN
-python -m bridges.worker a2a --agent-url https://agent.example.com/a2a --agent-token-env AGENT_TOKEN
+.venv/bin/python -m bridges.worker a2a --agent-url https://agent.example.com/a2a --agent-token-env AGENT_TOKEN
 ```
 
 The worker sends the task as one message, follows the remote task and brings back its answer and files. It speaks A2A 1.0 over JSON-RPC. Add `--a2a-version 0.3` for older services. Leave out the token option when the service needs none.
