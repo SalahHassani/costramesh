@@ -106,3 +106,7 @@ Uses about ten runs. Use a small project of your own with tests, and at least tw
 2. Use **Answer a question with sources** for a question whose answer you know. Check every cited finding.
 3. Use **Write a document**. Expect one Markdown file, and invented facts in none of its parts.
 4. Do one of these again without a template, with your own words. Compare the time, the cost and the number of revisions in **Usage and Costs**. Change the templates where they did not help.
+
+## 12. Pilot with first-time testers (M80)
+
+Not run. The steps and the target are in the [pilot plan](m71-m80-report.md#pilot-plan). Real comparisons of one agent with and without a reviewer also belong here.

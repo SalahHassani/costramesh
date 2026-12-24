@@ -56,7 +56,7 @@ It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface
 
 ## Project status
 
-CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M70 are in this repository, and M32 to M70 are first versions. The [report of M61 to M70](docs/m61-m70-report.md) says what was tested and what was not.
+CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M80 are in this repository, and M32 to M80 are first versions. The [report of M71 to M80](docs/m71-m80-report.md) and the [one of M61 to M70](docs/m61-m70-report.md) say what was tested and what was not.
 
 | Area | State |
 |---|---|
@@ -352,6 +352,7 @@ python -m examples.mission_workspace
 python -m examples.office_browser
 python -m examples.refresh_browser
 python -m examples.office_work_browser
+python -m examples.first_mission_browser
 python -m examples.external_browser
 # Real agents, uses your Claude Code and Codex plans: python -m examples.feedback_mission
 ```
