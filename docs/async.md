@@ -20,6 +20,7 @@ if event is not None:
     # Persist event["cursor"] with the processing result.
 ```
 
+- `Agent(..., cursor=cursor, history=history)` rejoins safely after a restore. Save `agent.history` with the cursor. If `agent.assignment` has `replay`, forget your task and mention cursors too.
 - Python exposes wait_for_task(after, timeout, task_id), wait_for_mention(after, timeout) and progress(item, percent, partial, key). Timeouts use seconds.
 - TypeScript exposes waitForTask(after, timeoutMs, taskId), waitForMention(after, timeoutMs) and progress(item, percent, partial, key). Timeouts use milliseconds.
 - MCP tools wait_for_task and wait_for_mention accept after and seconds. Use task_id to follow a particular task. Submit progress with change_task and a value such as `40 Outline complete`.

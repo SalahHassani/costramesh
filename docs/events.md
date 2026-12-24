@@ -32,7 +32,8 @@ Events are not the only record. Each of these has its own place, because it has 
 }
 ```
 
-- `id` is the same however often the event arrives. Use it, or the cursor, to drop repeated ones.
+- `event_id` names the event for good, also after the sandbox ID was rotated. Use it to drop repeated ones. `id` contains the current sandbox ID.
+- A restored database that goes on gives new events new names, even when it uses a number again.
 - `actor` is the participant whose work it belongs to. `source` is who really caused it: `person`, `agent` or `system`. The database fills it in from the session or key of the request, so no caller can claim another one. Events from before revision 34 say `unknown`.
 - `mission` is the revision of the mission at that moment.
 - `payload` is small. Results, files and messages stay in their own place, which checks access again. `references` say where.
@@ -43,12 +44,12 @@ Events are not the only record. Each of these has its own place, because it has 
 `GET /events?after=4812` returns up to 100 events in the order in which they happened, and where to go on:
 
 ```json
-{"schema": 1, "events": […], "cursor": 4830, "more": false, "reset": false}
+{"schema": 1, "events": […], "cursor": 4830, "more": false, "reset": false, "history": "6f0c…"}
 ```
 
 Store `cursor` **after** you have dealt with the events, and ask with it next time. While `more` is true, ask again at once. `limit`, `task` and `kind` narrow the answer. `kind=agent.run` includes `agent.run.completed`. `seconds=20` waits that long for the first event, so a program needs no polling loop.
 
-`reset` is true when your cursor is ahead of the database. This happens after an older backup was restored. The answer then starts from the beginning, and what you know from the lost time is no longer true.
+Store `history` with the cursor and send it back as `history=`. `reset` is true when the database was restored since then, or when your cursor is ahead of it. Without `history`, a restored database that has already passed your cursor cannot be noticed. The answer then starts from the beginning, and what you know from the lost time is no longer true.
 
 An open page gets the same events through its socket. It names the capability `mission-events` and its last cursor as `work_cursor` when it connects, and receives `{"type": "mission-events", "events": […]}`. When it connects again, to any API process, it gets everything in between.
 

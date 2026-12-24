@@ -237,6 +237,18 @@ def routes(access):
                     "Nobody has accepted the results of: "
                     + ", ".join(open_results[:10]),
                 )
+            # Accepted before decisions were recorded: that one stands, with its own time.
+            old = db.execute(
+                """select m.accepted_by,(select max(e.created) from work_events e
+                    where e.room=m.room and e.kind='mission.completed'
+                      and (e.payload->>'revision')::int=m.revision)
+                from primary_missions m where m.room=%s and m.accepted_revision=m.revision
+                  and not exists(select 1 from mission_acceptances d where d.room=m.room
+                    and d.revision=m.revision and d.reopened is null)""",
+                (room,),
+            ).fetchone()
+            if old:
+                return decision((None, None, *old))
             found = manifest(db, room, mission, rows)
             digest = hashlib.sha256(
                 json.dumps(found, sort_keys=True, default=str).encode()

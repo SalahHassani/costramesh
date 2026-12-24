@@ -910,6 +910,35 @@ def missions(db, room, before=None, only=None):
     return found
 
 
+def accepted_files(db, room, entries, known):
+    """The accepted file versions. Those that no run returned have no more history."""
+    made = {(str(one["file"]), one["version"]): one for one in known}
+    found = []
+    for entry in entries:
+        for file in entry.get("files", []):
+            place = (str(file.get("file") or file.get("id")), file["version"])
+            row = db.execute(
+                """select f.name,v.created from versions v join files f using(room,id)
+                where v.room=%s and v.id=%s and v.version=%s""",
+                (room, *place),
+            ).fetchone()
+            if not row:
+                continue  # Erased since. The record still names it.
+            found.append(
+                made.get(place)
+                or {
+                    "file": place[0],
+                    "version": place[1],
+                    "name": row[0],
+                    "created": row[1],
+                    "task": entry["task"],
+                    "tests": [],
+                    "accepted": {"by": entry["accepted_by"]},
+                }
+            )
+    return found
+
+
 def mission(db, room, revision):
     """One mission for its tabs. An earlier one shows the work done while it was valid."""
     item = next(iter(missions(db, room, only=revision)), None)
@@ -970,14 +999,7 @@ def mission(db, room, revision):
         for one in footprint.produced(db, room, key)["files"]
     ]
     if item["history"] == "recorded":
-        kept = {
-            (str(file.get("file") or file.get("id")), file["version"])
-            for entry in item["record"]["tasks"]
-            for file in entry.get("files", [])
-        }
-        files = [
-            one for one in files if (str(one.get("file")), one.get("version")) in kept
-        ]
+        files = accepted_files(db, room, item["record"]["tasks"], files)
     code = rows(
         db,
         f"""select w.id,w.task,p.name as project,w.state,w.head,w.base,{NAMED} as name
@@ -986,6 +1008,18 @@ def mission(db, room, revision):
         where w.room=%(room)s and w.task=any(%(keys)s) order by w.created""",
         span,
     )
+    if item["history"] == "recorded":
+        # The same task may have newer code by now. Only what was accepted belongs here.
+        heads = {
+            str(entry["workspace"]["id"]): entry["workspace"]["revision"]
+            for entry in item["record"]["tasks"]
+            if entry.get("workspace")
+        }
+        code = [
+            {**one, "head": heads[str(one["id"])]}
+            for one in code
+            if str(one["id"]) in heads
+        ]
     return {
         **item,
         "tasks": tasks,

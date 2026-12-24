@@ -159,6 +159,7 @@ begin
 PERMITS = """alter table usage_records add column
   reserved_requests int not null default 0 check(reserved_requests>=0);"""
 # The runtimes that count their own requests and stop at the number they were given.
+# CostraMesh counts those of a native agent itself, before each one is sent.
 COUNTED = ("a2a",)
 MILLION = Decimal(1_000_000)
 # Who sends the bill for a command line tool, unless its owner set it up otherwise.
@@ -712,7 +713,12 @@ def reserve(db, room, want, *, bound=None):
         # Seconds are the added time of all workers, not time on the clock.
         for field, used, held, counted in (
             ("seconds", "used_seconds", "held_seconds", True),
-            ("requests", "used_requests", "held_requests", want.runtime in COUNTED),
+            (
+                "requests",
+                "used_requests",
+                "held_requests",
+                want.runtime in (*COUNTED, "native"),
+            ),
         ):
             if limit[field] is None:
                 continue

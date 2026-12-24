@@ -239,12 +239,13 @@ LOOK = 2
 def routes(access, session):
     router = APIRouter()
 
-    def read(authorization, cursor, limit, task, kind):
+    def read(authorization, cursor, limit, task, kind, known):
         with access(authorization, "read") as (db, room, _):
             last = newest(db, room)
             # A restored database can be older than the reader. Start again then, because
             # new events would otherwise get numbers that the reader believes to know.
-            reset = cursor > last
+            current = history(db)
+            reset = cursor > last or bool(known and known != current)
             found = after(db, room, 0 if reset else cursor, limit + 1, task, kind)
         more, found = len(found) > limit, found[:limit]
         return {
@@ -253,6 +254,7 @@ def routes(access, session):
             "cursor": found[-1]["cursor"] if more else last,
             "more": more,
             "reset": reset,
+            "history": current,
         }
 
     @router.get("/events")
@@ -263,6 +265,7 @@ def routes(access, session):
         task: str = Query(default="", max_length=64),
         kind: str = Query(default="", max_length=64, pattern=r"^[a-z_.]*$"),
         seconds: float = Query(default=0, ge=0, le=30),
+        history: str = Query(default="", max_length=36),
     ):
         """All events after a cursor. With seconds, wait that long for the first one."""
         until = time.monotonic() + seconds
@@ -272,7 +275,7 @@ def routes(access, session):
         while True:
             known = news.changes[member.sandbox_id]
             answer = await asyncio.to_thread(
-                read, authorization, after, limit, task, kind
+                read, authorization, after, limit, task, kind, history
             )
             left = until - time.monotonic()
             if answer["events"] or answer["reset"] or left <= 0:

@@ -22,6 +22,7 @@ class Agent:
         tasks: bool = False,
         role: str = "worker",
         api_key: str | None = None,
+        history: str | None = None,
     ):
         self._signer = Ed25519PrivateKey.generate() if api_key else None
         self.name = name
@@ -40,11 +41,16 @@ class Agent:
                     if self._signer
                     else None,
                     "cursor": cursor,
+                    "history": history,
                     "capabilities": ["tasks"] if tasks else [],
                 }
             )
         )
         self.assignment = self.receive()
+        # Save it with the cursor. After a restore the server then says to read again.
+        self.history = self.assignment.get("history")
+        if "messages" in self.assignment.get("replay", []):
+            self.cursor = 0
         self.http = httpx.Client(
             base_url=url.replace("ws", "http", 1),
             headers={"Authorization": self.assignment["authorization"]},

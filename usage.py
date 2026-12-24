@@ -9,6 +9,8 @@ import ledger
 from access_control import protected
 
 DEFAULT_LIMIT = 100_000
+# One model step ends after this time, so it never needs to hold more of a time limit.
+STEP_SECONDS = 150
 SCHEMA = """
 create table room_usage_budgets(
  room bigint primary key references rooms on delete cascade, tokens int not null check(tokens>=0));
@@ -74,7 +76,12 @@ def reserve(db, room, agent, amount, agent_limit, route, output=0, task=None):
                     f"The local token allowance of this {name} is held by work in progress."
                 )
     want = ledger.Attempt(
-        agent, "native", route["provider"], route.get("model") or "", task=task
+        agent,
+        "native",
+        route["provider"],
+        route.get("model") or "",
+        task=task,
+        seconds=STEP_SECONDS,
     )
     price = ledger.estimate(want.model, amount - output, 0, output) if amount else None
     try:

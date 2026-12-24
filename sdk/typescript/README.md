@@ -25,7 +25,7 @@ try {
 ```
 
 - join accepts url, role, cursor and tasks. The default endpoint is ws://127.0.0.1:8787. Keep assignment.authorization private.
-- receive waits up to 10,000 ms by default. Pass null for no timeout. Use one reader. Save agent.cursor after processing messages and pass it to the next join.
+- receive waits up to 10,000 ms by default. Pass null for no timeout. Use one reader. Save agent.cursor after processing messages and pass it to the next join, together with assignment.history. If assignment.replay names messages or events, the server was restored: forget your cursors, those of tasks and mentions too.
 - post(text, key?) and task(action, value?, item?, key?) return request keys. Match acknowledgement or error events while handling interleaved chat and board snapshots.
 - workspace(), remember(text, source, kind?) and plan(goal, workers?) return promises. Use a fresh task item when submitting a change.
 - files() lists versions. upload(name, bytes, base?) accepts a Uint8Array and returns a file reference. Supply the latest version as base for edits. download(reference) returns a Uint8Array.
