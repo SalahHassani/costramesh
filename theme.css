@@ -83,3 +83,14 @@ label.inline{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;col
 #connectError:empty{display:none}
 #connectError{color:#d0453b}
 #addAgent{margin-top:8px;width:100%}
+
+/* Keys */
+#leakWarning{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-radius:12px;background:#fff1d6;color:#6d4300;border:1px solid #f0c979;font-size:14px}
+#leakWarning[hidden],#leakSend[hidden]{display:none}
+#leakText{flex:1 1 220px}
+#leakWarning button{padding:6px 12px}
+.removeLine{position:absolute;right:6px;top:4px;padding:2px 8px;font-size:12px;opacity:0;color:var(--muted)}
+article:hover .removeLine,.removeLine:focus-visible{opacity:1}
+article.removed{font-style:italic;color:var(--muted)}
+#scanFound button{display:block;margin-top:6px}
+@media(prefers-color-scheme:dark){#leakWarning{background:#33280d;color:#f4cf7b;border-color:#6b5316}}

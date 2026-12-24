@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 import grants
+import leaks
 
 LIMIT = 5 * 1024 * 1024
 SCHEMA = """
@@ -106,6 +107,7 @@ def routes(access):
             room,
             actor,
         ):
+            leaks.guard(db, room, filename)
             row = db.execute(
                 """select id,max(version) from files join versions using(room,id)
     where room=%s and name=%s group by id""",

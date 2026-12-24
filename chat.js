@@ -60,3 +60,46 @@ function suggestMode(text){
  offer.hidden=false
  offer.onclick=()=>{offer.hidden=true;chatMode('only:'+name)}
 }
+
+// Keys: warn before sending, remove afterwards. The server checks again in any case.
+let allowSecret=null
+function looksLikeKey(text){
+ if(/(?<![A-Za-z0-9])(cm|cmw|cmi|cmc)_[A-Za-z0-9_-]{20,}/.test(text))return 'own'
+ return /-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk|rk|pk)[-_](ant-|proj-|live_|test_)?[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[A-Z0-9]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}/.test(text)?'other':null
+}
+function warnLeak(kind,text,message){
+ if(text&&!$('body').value)$('body').value=text
+ $('leakText').textContent=message||(kind==='own'?'This looks like a CostraMesh key. It was not sent.':'This looks like a password or key. It was not sent.')
+ $('leakSend').hidden=kind==='own'
+ $('leakWarning').hidden=false
+}
+$('leakKeep').onclick=()=>{$('leakWarning').hidden=true;$('body').focus()}
+$('leakSend').onclick=()=>{allowSecret=$('body').value.trim();$('leakWarning').hidden=true;$('composer').requestSubmit()}
+async function removeMessage(number){
+ if(!confirm('Remove this message for everyone? Its text is deleted.'))return
+ const r=await fetch('/messages/'+number+'/remove',{method:'POST',headers:{Authorization:authorization,'X-Owner':owner||''}})
+ if(!r.ok)return report(Error('Only a coordinator can remove a message.'))
+ const gone=await r.json(),line=$('feed').querySelector('article[data-cursor="'+number+'"]')
+ if(!line)return
+ line.textContent=gone.text
+ line.className='removed'
+}
+function removeButton(line){
+ const b=document.createElement('button')
+ b.type='button';b.className='removeLine';b.textContent='Remove'
+ b.setAttribute('aria-label','Remove this message')
+ b.onclick=()=>removeMessage(line.dataset.cursor)
+ return b
+}
+$('scanKeys').onclick=async()=>{
+ const r=await fetch('/secrets/scan',{headers:{Authorization:authorization,'X-Owner':owner||''}})
+ if(!r.ok){$('scanFound').textContent='Only a coordinator can look for leaked keys.';return}
+ const found=await r.json()
+ $('scanFound').replaceChildren(document.createTextNode(found.length?found.length+' message(s) seem to hold a key. Replace each key, then remove the message.':'No stored message seems to hold a key.'))
+ for(const item of found){
+  const b=document.createElement('button')
+  b.type='button';b.textContent='Remove message from '+item.name
+  b.onclick=async()=>{await removeMessage(item.cursor);$('scanKeys').click()}
+  $('scanFound').append(b)
+ }
+}

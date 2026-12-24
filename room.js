@@ -76,6 +76,7 @@ function chatLine(m){
  line.className=m.human?(m.identity===nameTag?'mine':'person'):'agent'
  line.style.setProperty('--hue',[...m.identity].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7))
  line.dataset.initial=m.identity[0].toUpperCase()
+ line.append(removeButton(line))
  line.dataset.cursor=m.cursor
  line.append(tag,time,document.createElement('br'),m.text)
  return line
@@ -160,7 +161,7 @@ function connect(){
   }
   if(m.type==='chat'){renderChat(m);return}
   if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);return}
-  if(m.type==='error'){pending.delete(m.key);$('roomError').textContent=m.message;return}
+  if(m.type==='error'){if(m.leak)warnLeak(m.leak,JSON.parse(pending.get(m.key)||'{}').text,m.message);pending.delete(m.key);if(m.leak)return;$('roomError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
   if(!cursor)$('feed').replaceChildren()
   cursor=m.cursor
@@ -198,6 +199,9 @@ $('composer').onsubmit=async e=>{
  e.preventDefault()
  const text=$('body').value.trim()
  if(!text||socket.readyState!==1)return
+ const allow=allowSecret===text,found=!allow&&looksLikeKey(text)
+ if(found)return warnLeak(found)
+ allowSecret=null
  const key=crypto.randomUUID(),connection=socket
  let signature
  if(protectedRoom){
@@ -206,7 +210,8 @@ $('composer').onsubmit=async e=>{
   catch{report(Error('Message signing failed.'));return}
  }
  if(connection!==socket||connection.readyState!==1)return
- const packet=JSON.stringify({key,text,signature})
+ const packet=JSON.stringify({key,text,signature,allow})
+ $('leakWarning').hidden=true
  pending.set(key,packet);socket.send(packet);$('body').value='';$('chatOffer').hidden=true
 }
 $('leave').onclick=()=>{endTabSession();location.reload()}

@@ -84,7 +84,7 @@
 <section id="room" hidden>
 <div class="row roomNav"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
-<div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
+<div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
 <div id="roomError" role="alert"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
 <h2>Workspace</h2>
@@ -108,6 +108,8 @@
 <details><summary>Activity</summary><div id="activity"></div></details>
 </aside>
 <div id="chat"><h2>Conversation</h2><div id="feed" role="log" aria-label="Room messages"></div>
+<div id="leakWarning" role="alert" hidden><span id="leakText"></span>
+<button id="leakSend" type="button">Send anyway</button><button id="leakKeep" type="button" class="primary">Edit the message</button></div>
 <div id="chatBar" hidden>
 <div id="turnBar" data-busy="no"><span id="turnText" role="status"></span><span id="turnDots" role="img"></span><small id="chatDaily"></small></div>
 <label class="inline">Answering <select id="chatMode"></select></label>

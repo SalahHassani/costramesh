@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
+import leaks
 from access_control import protected
 from agent_registry import member_is_human
 
@@ -51,6 +52,7 @@ class Post(BaseModel):
     key: str = Field(min_length=1, max_length=100)
     text: str = Field(max_length=8000, pattern=r"\S")
     kind: EventKind = "message"
+    allow: bool = False
 
 
 def visible(db, room, actor, cid=None):
@@ -171,6 +173,7 @@ def routes(access):
         with access(authorization, "studio.write") as (db, room, actor):
             protected(db, room)
             require_thread(db, room, actor, cid)
+            leaks.guard(db, room, body.text, body.allow)
             if db.execute(
                 "select 1 from conversations where room=%s and id=%s and purpose='mission'",
                 (room, cid),

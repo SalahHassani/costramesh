@@ -58,6 +58,7 @@ import grants
 import invitations
 import isolated_tools
 import knowledge
+import leaks
 import knowledge_index
 import ledger
 import lifecycle
@@ -144,6 +145,8 @@ class Join(BaseModel):
 
 
 class Post(BaseModel):
+    # Send although it looks like a secret. Never works for keys of CostraMesh.
+    allow: bool = False
     signature: str | None = Field(default=None, max_length=128)
     text: str = Field(min_length=1, max_length=4000, pattern=r"\S")
     key: str = Field(min_length=1, max_length=100)
@@ -544,6 +547,7 @@ app.include_router(control_room.routes(access))
 app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
+app.include_router(leaks.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))
 app.include_router(connect.routes(access, session, store))
 app.include_router(knowledge.routes(access))
@@ -1012,8 +1016,11 @@ def advance(db, j, cursor, post, joining, previous):
                 None,
                 [],
             )
+        leak = leaks.refused(db, room, post.value)
         try:
             reason = collaboration.guard(db, room, j.name)
+            if leak:
+                raise ValueError(leaks.WARNING[leak])
             if (
                 reason
                 and not db.execute(
@@ -1059,8 +1066,16 @@ def advance(db, j, cursor, post, joining, previous):
         reason = collaboration.guard(db, room, j.name, post.text)
         if not reason and not j.human:
             reason = chat_turns.refusal(db, room, j.name, "turns" in j.capabilities)
+        leak = leaks.refused(db, room, post.text, post.allow)
         if response is not None:
             pass
+        elif leak:
+            response = {
+                "type": "error",
+                "key": post.key,
+                "message": leaks.WARNING[leak],
+                "leak": leak,
+            }
         elif reason and not duplicate:
             response = {"type": "error", "message": reason, "key": post.key}
         elif inserted := db.execute(

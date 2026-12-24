@@ -40,6 +40,12 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/audit/timeline` | session | `read` |
 | GET | `/capabilities` | session | `read` |
 | GET | `/charts.js` | **nothing** |  |
+| GET | `/chat` | session | `read` |
+| GET | `/chat.js` | **nothing** |  |
+| POST | `/chat/pass` | session | `post` |
+| POST | `/chat/settings` | session | `post` |
+| POST | `/chat/stop` | session | `post` |
+| POST | `/chat/working` | session | `post` |
 | GET | `/coding` | session | `code.read` |
 | GET | `/coding.js` | **nothing** |  |
 | POST | `/coding/apply` | session | `code.review` |
@@ -47,6 +53,11 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/coding/claim` | session | `code.write` |
 | POST | `/coding/release` | session | `code.write` |
 | POST | `/coding/stage` | session | `code.read` |
+| POST | `/connect` | session and owner token | `read` |
+| GET | `/connect.js` | **nothing** |  |
+| POST | `/connect/progress` | **nothing** |  |
+| POST | `/connect/redeem` | **nothing** |  |
+| GET | `/connect/{cid}` | session | `read` |
 | GET | `/conversations` | session | `read` |
 | POST | `/conversations` | session | `studio.write` |
 | GET | `/conversations/{cid}/messages` | session | `read` |
@@ -110,6 +121,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/memory` | session | `memory.write` |
 | POST | `/memory/{mid}/approve` | session | `memory.approve` |
 | GET | `/messages` | session | `read` |
+| POST | `/messages/{number}/remove` | session and owner token | `post` |
 | GET | `/metrics` | session |  |
 | GET | `/mission_workspace.js` | **nothing** |  |
 | GET | `/missions` | session | `mission.read` |
@@ -208,6 +220,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/runtime/worker/messages` | session | `studio.write` |
 | POST | `/runtime/worker/messages/receive` | session | `studio.write` |
 | POST | `/sandboxes` | creation code, if the operator set one |  |
+| GET | `/secrets/scan` | session and owner token | `read` |
 | GET | `/security/events` | session | `mission.observe` |
 | GET | `/shared-memory` | session | `read` |
 | POST | `/shared-memory` | session | `studio.write` |
@@ -236,6 +249,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | PUT | `/templates/{key}` | session | `mission.manage` |
 | POST | `/templates/{key}/preview` | session | `read` |
 | POST | `/templates/{key}/start` | session | `mission.manage` |
+| GET | `/theme.css` | **nothing** |  |
 | POST | `/tools` | session | `tool.share` |
 | GET | `/tools/executions` | session | `read` |
 | GET | `/tools/registry` | session | `read` |

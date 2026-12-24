@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 import execution_profiles
+import leaks
 import planning
 import tool_runtime
 from access_control import protected
@@ -1276,6 +1277,7 @@ def routes(access):
         files = unpack(data)
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
+            leaks.guard(db, room, name)
             shas = store_blobs(db, room, list(files.values()))
             tree = dict(zip(files, shas))
             pid = uuid4()
