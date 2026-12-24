@@ -82,15 +82,19 @@ def test_open_sandboxes_take_chat_agents_only(client):
 
 
 def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
-    calls = []
+    calls, prompts = [], []
+    lost: list[bool] = []
 
     class Tool:
         returncode, pid = 0, 0
 
         def __init__(self, line, **kwargs):
             calls.append(line)
+            if lost and "--resume" in line:
+                self.returncode = 1
 
         def communicate(self, given, timeout):
+            prompts.append(given)
             answer = {
                 "result": "PASS" if len(calls) == 2 else "Hello.",
                 "session_id": "s1",
@@ -102,19 +106,37 @@ def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
 
     class Fake:
         name = "claude"
-        http = type("Http", (), {"post": lambda self, path: sent.append(path)})()
+        cursor = 200
+        http = type("Http", (), {"post": lambda self, path, json: sent.append(path)})()
 
-        def messages(self, after):
-            return [{"identity": "sam", "text": "hi", "cursor": 5}] if after < 5 else []
+        def newest(self):
+            last = self.cursor
+            return [
+                {"identity": "sam", "text": f"m{n}.", "cursor": n}
+                for n in range(last - 99, last + 1)
+            ]
 
-        def post(self, text):
-            sent.append(text)
+        def post(self, text, turn, read):
+            sent.append((text, turn, read))
 
     data = {"tool": "claude-code", "name": "claude"}
     chat = join.Chat(tmp_path / "agent.json", data, "claude")
-    chat.turn(Fake())
-    chat.turn(Fake())
-    assert sent == ["Hello.", "/chat/pass"]
+    peer = Fake()
+    chat.turn(peer, 3)
+    peer.cursor += 1
+    chat.turn(peer, 4)
+    assert sent == [("Hello.", 3, 200), "/chat/pass"]
+    # A long conversation is not read from its start, and later only what is new.
+    assert "m200." in prompts[0] and "m170." not in prompts[0]
+    assert "m201." in prompts[1] and "m200." not in prompts[1]
     assert "--resume" not in calls[0] and calls[1][-2:] == ["--resume", "s1"]
     assert "--tools" in calls[0] and calls[0][calls[0].index("--tools") + 1] == ""
     assert (tmp_path / "agent.json").stat().st_mode & 0o777 == 0o600
+    # Nothing new costs no model call, and a lost session starts anew.
+    chat.turn(peer, 5)
+    assert len(calls) == 2
+    lost.append(True)
+    peer.cursor += 1
+    chat.turn(peer, 6)
+    assert "--resume" in calls[2] and "--resume" not in calls[3]
+    assert sent[-1] == ("Hello.", 6, 202)

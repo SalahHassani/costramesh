@@ -87,5 +87,16 @@ def test_a_chat_turn_gets_no_tools_whatever_a_message_says(monkeypatch):
     assert line[line.index("--tools") + 1] == ""
     assert "--restricted" in line and "--strict-mcp-config" in line
     codex = join.tool_command("codex", "codex", None)
-    assert 'sandbox_mode="read-only"' in codex and "--ignore-user-config" in codex
+    assert "--ignore-user-config" in codex and "features.shell_tool=false" in codex
+    assert any('":root"="deny"' in part for part in codex)
     assert "MESH_API_KEY" not in join.environment(("ANTHROPIC_API_KEY",))
+
+
+def test_a_codex_that_keeps_its_shell_may_not_chat(tmp_path):
+    tool = tmp_path / "codex"
+    for state, safe in (("false", True), ("true", False)):
+        tool.write_text(f"#!/bin/sh\necho 'shell_tool   stable   {state}'\n")
+        tool.chmod(0o755)
+        assert join.codex_is_safe(str(tool)) is safe
+    tool.write_text("#!/bin/sh\nexit 2\n")
+    assert join.codex_is_safe(str(tool)) is False

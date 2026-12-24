@@ -48,6 +48,9 @@ class Progress(Code):
 
 def command(url, code):
     """A line that also works outside the virtual environment."""
+    if Path("/.dockerenv").exists():
+        # The server's own paths mean nothing on the person's computer.
+        return " ".join(("./costra", "join", shlex.quote(url), shlex.quote(code)))
     script = Path(__file__).with_name("join.py")
     return " ".join(
         shlex.quote(part) for part in (sys.executable, str(script), url, code)

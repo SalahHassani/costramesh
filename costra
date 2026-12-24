@@ -1,5 +1,6 @@
 #!/bin/sh
 # CostraMesh on your own computer: ./costra start | stop | status | update | backup | restore | doctor
+# ./costra join ADDRESS CODE connects an agent to a server that runs elsewhere.
 set -eu
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -36,4 +37,8 @@ if [ "$(cat .venv/.requirements 2>/dev/null)" != "$wanted" ]; then
     echo "$wanted" >.venv/.requirements
 fi
 
+if [ "${1:-}" = join ]; then
+    shift
+    exec .venv/bin/python join.py "$@"
+fi
 exec .venv/bin/python -m local_run "$@"

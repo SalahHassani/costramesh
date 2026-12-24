@@ -11,7 +11,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -23,6 +22,8 @@ from costramesh import Agent
 
 ROOT = Path(__file__).resolve().parent
 PASS = "PASS"
+# A new agent, or one that was away, reads only the end of a long conversation.
+RECENT = 30
 # The office names the tool "claude-code", the worker program names it "claude".
 NAMES = {"claude-code": "claude", "codex": "codex"}
 RULES = (
@@ -78,6 +79,44 @@ class Report:
             pass
 
 
+# Without these, a message could make Codex read files or run commands. Reading is denied
+# a second time, for a version that names one of the tools differently.
+CODEX_OFF = (
+    *("shell_tool", "unified_exec", "view_image", "apps", "plugins", "browser_use"),
+    *("computer_use", "in_app_browser", "image_generation", "goals", "hooks"),
+    *("sleep_tool", "multi_agent", "memories"),
+)
+CODEX_SAFE = [
+    part
+    for setting in (
+        *(f"features.{name}=false" for name in CODEX_OFF),
+        "agents.enabled=false",
+        'web_search="disabled"',
+        'approval_policy="never"',
+        'default_permissions="chat"',
+        'permissions.chat.filesystem={":root"="deny",":minimal"="read"}',
+    )
+    for part in ("-c", setting)
+]
+
+
+def codex_is_safe(binary):
+    """Whether this Codex really switches its shell off. Another version may not."""
+    done = subprocess.run(
+        [binary, "features", "list", *CODEX_SAFE],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    states = {
+        words[0]: words[-1]
+        for words in map(str.split, done.stdout.splitlines())
+        if words
+    }
+    return done.returncode == 0 and states.get("shell_tool") == "false"
+
+
 def tool_command(tool, binary, session):
     """A chat turn gets no tools, no settings of the user and an empty folder."""
     if tool == "claude-code":
@@ -102,10 +141,7 @@ def tool_command(tool, binary, session):
         "--skip-git-repo-check",
         "--ignore-user-config",
         "--ignore-rules",
-        "-c",
-        'sandbox_mode="read-only"',
-        "-c",
-        'approval_policy="never"',
+        *CODEX_SAFE,
     ]
     return [*line, *([session] if session else []), "-"]
 
@@ -131,16 +167,21 @@ def read_answer(tool, output, session):
     return text, session
 
 
+class Stopped(Exception):
+    """The turn was taken away while the tool worked."""
+
+
 class Chat:
     def __init__(self, path, data, binary):
         self.path, self.data, self.binary = path, data, binary
-        self.work = tempfile.mkdtemp(prefix="costramesh-chat-")
+        # Always the same empty folder: Claude Code finds its session only from there.
+        self.work = path.with_suffix(".work")
+        self.work.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    def ask(self, messages, taken_away=None):
-        new = (
-            "\n".join(f"{m['identity']}: {m['text']}" for m in messages)
-            or "(say hello and what you can do)"
-        )
+    def ask(self, messages, taken_away=None, hello=False):
+        new = "\n".join(f"{m['identity']}: {m['text']}" for m in messages)
+        if hello:
+            new += "\n(You just joined. Say hello and what you can do in one sentence.)"
         tool = self.data["tool"]
         process = subprocess.Popen(
             tool_command(tool, self.binary, self.data.get("session")),
@@ -164,41 +205,53 @@ class Chat:
                 if late or taken_away and taken_away():
                     end_group(process.pid)
                     process.wait()
-                    raise ValueError(
-                        "Stopped." if not late else "The tool took too long."
+                    raise (
+                        ValueError("The tool took too long.") if late else Stopped()
                     ) from None
         if process.returncode:
             raise ValueError((error or out).strip()[-200:] or "The tool failed.")
         text, self.data["session"] = read_answer(tool, out, self.data.get("session"))
         return text.strip()
 
-    def turn(self, agent):
-        new = [
-            m
-            for m in agent.messages(self.data.get("seen", 0))
-            if m["identity"] != agent.name
-        ]
+    def turn(self, agent, number=None, hello=False):
+        seen = self.data.get("seen", 0)
+        recent = [m for m in agent.newest() if m["cursor"] > seen]
+        read = recent[-1]["cursor"] if recent else seen
+        new = [m for m in recent if m["identity"] != agent.name][-RECENT:]
+        mine = {"turn": number, "read": read}
 
         def taken_away():
             """Keep the turn while working. A person may have stopped it meanwhile."""
             try:
-                return agent.http.post("/chat/working").json().get("mine") is False
+                kept = agent.http.post("/chat/working", json={"turn": number})
+                return kept.json().get("mine") is False
             except (httpx.HTTPError, ValueError):
                 return False
 
+        if not new and not hello:
+            agent.http.post("/chat/pass", json=mine)
+            return
         try:
-            text = self.ask(new, taken_away)
+            try:
+                text = self.ask(new, taken_away, hello)
+            except (ValueError, OSError):
+                # The tool may have lost its session. A new one is better than silence.
+                if not self.data.pop("session", None):
+                    raise
+                text = self.ask(new, taken_away, hello)
+        except Stopped:
+            print("A person stopped this turn.", file=sys.stderr)
+            return
         except (ValueError, OSError) as error:
             print(f"No answer: {error}", file=sys.stderr)
-            agent.http.post("/chat/pass")
+            agent.http.post("/chat/pass", json={**mine, "failed": True})
             return
-        if new:
-            self.data["seen"] = new[-1]["cursor"]
+        self.data["seen"] = read
         save(self.path, self.data)
         if not text or text.strip(". ").upper() == PASS:
-            agent.http.post("/chat/pass")
+            agent.http.post("/chat/pass", json=mine)
         else:
-            agent.post(text[:4000])
+            agent.post(text[:4000], turn=number, read=read)
 
     def run(self, report):
         url = self.data["url"].replace("http", "ws", 1)
@@ -227,7 +280,7 @@ class Chat:
                         and event["grant_no"] != handled
                     ):
                         handled = event["grant_no"]
-                        self.turn(agent)
+                        self.turn(agent, handled, event.get("hello", False))
                     elif event["type"] == "error":
                         print(event["message"], file=sys.stderr)
             except KeyboardInterrupt:
@@ -314,6 +367,12 @@ def main(arguments=None):
     if not runtime.signed_in():
         report(
             problem=f"{runtime.program} is not signed in. Sign in with it once, then run this again with the agent's name."
+        )
+        raise SystemExit(1)
+    chats = data["can"] != "tasks"
+    if chats and data["tool"] == "codex" and not codex_is_safe(runtime.binary):
+        report(
+            problem="This Codex version cannot switch its shell off, so it may not chat. Update Codex and run this again with the agent's name."
         )
         raise SystemExit(1)
     report("signed in")
