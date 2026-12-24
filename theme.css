@@ -25,7 +25,8 @@ dialog{box-shadow:0 24px 64px #06102433}
 #turnBar[data-busy=yes]::before{background:#18a06a;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 5px #18a06a33}}
 @media(prefers-reduced-motion:reduce){#turnBar::before{animation:none!important}button{transition:none}}
-#turnDots{display:flex;gap:3px;flex-wrap:wrap}
+#turnBar{flex-wrap:wrap}
+#turnDots{display:flex;gap:3px;flex-wrap:nowrap;flex:none}
 #turnDots i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
 #turnDots i.used{background:var(--border)}
 label.inline{display:flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--muted)}
