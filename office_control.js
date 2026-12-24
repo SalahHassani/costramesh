@@ -31,9 +31,11 @@ const officeControl=ui=>{
    // 1. What are we trying to achieve?
    if(found.mission)parts.push(ui.missions.missionCard(found.mission,found))
    else{
-    const start=typed('article','','officeCard officeMission'),links=row();links.append(action('Set the objective',()=>ui.legacy('openMissionWorkspace'),true),action('Start from a template',()=>navigate('Missions','templates')),action('Add an agent',()=>navigate('Agents')))
+    const start=typed('article','','officeCard officeMission'),links=row();links.append(action('Set the objective',()=>ui.legacy('openMissionWorkspace')),action('Add an agent',()=>navigate('Agents')))
     start.append(typed('small','No mission yet'),typed('h3','Set a workspace objective'),typed('p','Write what should be reached, or start from a template. Then add an agent and give it a task.'),links);parts.push(start)
+    if(manageMission)links.prepend(action('Try a bug fix',()=>navigate('Example'),true),action('Use my project',()=>navigate('Missions','templates')),action('Invite your team',()=>ui.legacy('manageKeys')))
    }
+   if(found.mission?.objective?.startsWith('Example: '))parts.push(action('Continue the example',()=>navigate('Example'),true))
    const spent=found.budget&&budget(found.budget)
    parts.push(numbers([
     [s.missions===1?'Active mission':'Active missions',s.missions,'',()=>navigate('Missions')],['Running tasks',s.running,'',()=>navigate('Tasks',{filter:'running'})],
@@ -150,6 +152,26 @@ const officeControl=ui=>{
    if(first||!same){draw();return detail().catch(report)}
   })
  }
+ // The first mission. It shows what will happen before anything is written.
+ async function example(view){
+  await source(view,()=>request('/example'),found=>{
+   const node=typed('article','','officeCard officeMission')
+   node.append(typed('small','Simulation · scripted agents, no model, no charges'),typed('h3',found.objective))
+   if(!found.available){node.append(typed('p','This sandbox has its own mission. Try the example in a new one.'));swap(panel,[node]);return}
+   for(const text of [...found.roles,found.permissions,found.isolation,found.cost,found.needs])node.append(typed('p',text,'officeText'))
+   for(const [name,text] of Object.entries(found.files)){const box=typed('details');box.append(typed('summary',name+(name==='ticket.py'?' · has the bug':' · the failing case')),typed('pre',text));node.append(box)}
+   const step=found.next
+   if(step&&manageMission)node.append(typed('p','Next: '+step.label),action(step.label,async()=>{
+    if(step.action==='start')await request('/example/start','POST')
+    else if(step.action==='accept_task')await request('/plan/tasks/'+step.task+'/accept','POST',{revision:step.revision})
+    else await request('/operations/accept','POST',{revision:step.revision})
+    await refresh()
+   },true))
+   if(found.started)node.append(action('Read the results',()=>navigate('Tasks')))
+   if(found.started&&!step)node.append(typed('p','Done. You accepted the fix, the review and the mission.','officeText'))
+   swap(panel,[node])
+  })
+ }
  const mode=item=>item.runtime==='native'?'Inside CostraMesh':[item.access==='write'?'may change files':'reads only',item.commands&&'may run commands',item.isolated&&'only in a container'].filter(Boolean).join(', ')
  async function monitor(view){
   const body=typed('div','','officeColumn');panel.append(body)
@@ -219,5 +241,5 @@ const officeControl=ui=>{
   group.onchange=agent.onchange=()=>{shown=[];load().catch(report)}
   await source(view,()=>load(),()=>{})
  }
- return {overview,approvals,monitor,infrastructure,activity}
+ return {overview,approvals,monitor,infrastructure,activity,example}
 }

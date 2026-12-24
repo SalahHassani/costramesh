@@ -46,6 +46,7 @@ import conversations
 import coordination
 import evaluation
 import events
+import example
 import federation
 import footprint
 import gateway
@@ -522,6 +523,7 @@ app.include_router(conversations.routes(access))
 app.include_router(knowledge.routes(access))
 app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
+app.include_router(example.routes(access))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(templates.routes(access))

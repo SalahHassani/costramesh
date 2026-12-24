@@ -401,3 +401,30 @@ def test_the_overview_costs_the_same_with_one_or_twenty_agents(client, monkeypat
         twenty, found = look()
         assert len(found["agents"]) == 20
         assert twenty - one < 10, (one, twenty)
+
+
+def test_the_first_mission_reaches_an_accepted_result_without_a_model(client):
+    with client.websocket_connect("/stream") as ws:
+        headers = owner(ws, create(client))
+        shown = client.get("/example", headers=headers).raise_for_status().json()
+        assert shown["simulated"] and shown["next"]["action"] == "start"
+        assert client.get("/plan/tasks", headers=headers).json() == []
+        client.post("/example/start", headers=headers).raise_for_status()
+        again = client.post("/example/start", headers=headers).raise_for_status()
+        first = again.json()["next"]
+        tasks = client.get("/plan/tasks", headers=headers).json()
+        assert len(tasks) == 2 and "failed before the change" in tasks[0]["result"]
+        steps = []
+        step = first
+        while step:
+            steps.append(step["action"])
+            path = (
+                f"/plan/tasks/{step['task']}/accept"
+                if step["action"] == "accept_task"
+                else "/operations/accept"
+            )
+            client.post(
+                path, headers=headers, json={"revision": step["revision"]}
+            ).raise_for_status()
+            step = client.get("/example", headers=headers).json()["next"]
+        assert steps == ["accept_task", "accept_task", "accept_mission"]

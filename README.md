@@ -246,6 +246,10 @@ If a key was ever shown to someone else, revoke it and create a new one.
 | The chat agent cannot join | Check that `MESH_NAME` matches the participant name and that the key has not expired. Member keys last 24 hours unless you choose longer |
 | `claude` or `codex` is not found | Install its command line tool and open a new terminal |
 
+## Try a bug fix first
+
+In a new **Protected** sandbox, open the **Virtual office** and choose **Try a bug fix**. It shows the files and what will happen, then you start it and accept the results. It needs no model and costs nothing. The builder and reviewer are scripted; the test runs on your computer.
+
 ## First mission without a model
 
 1. Create a **Protected** sandbox. Open **Mission desk** and keep the garden example selected. Leave the reader blank and set the model limit to zero.

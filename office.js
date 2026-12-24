@@ -648,7 +648,7 @@
  const control=officeControl(ui),admin=officeAdmin(ui)
  const views=ui.pages={Overview:control.overview,Missions:ui.missions.page,Tasks:ui.tasks.page,Agents:agents,Conversations:conversations,'Shared Memory':officeMemory(ui),Knowledge:knowledge,'Files and Artifacts':artifacts,
   'Execution Monitor':control.monitor,'Activity Timeline':control.activity,Approvals:control.approvals,'Audit Trail':auditTrail,'Workers and Infrastructure':control.infrastructure,
-  'Usage and Costs':admin.usage,'Agent Capabilities':admin.capabilities,Permissions:admin.permissions,Integrations:admin.integrations,Settings:settings}
+  Example:control.example,'Usage and Costs':admin.usage,'Agent Capabilities':admin.capabilities,Permissions:admin.permissions,Integrations:admin.integrations,Settings:settings}
  const controls=new Map()
  async function navigate(next,selection){
   const view=++turn

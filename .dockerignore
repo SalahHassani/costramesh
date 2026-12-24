@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !server.py
+!example.py
 !secret_files.py
 !recovery.py
 !doctor.py

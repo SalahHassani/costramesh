@@ -65,6 +65,7 @@ def manifest(db, room, mission, tasks):
                 "revision": task["revision"],
                 "result": hashlib.sha256((task["result"] or "").encode()).hexdigest(),
                 "accepted_by": task["accepted"],
+                **handed_in(db, room, key),
                 **deliverables(db, room, key),
                 "checks": [
                     {"id": str(cid), "file": file, "version": version, "state": state}
@@ -89,6 +90,16 @@ def manifest(db, room, mission, tasks):
         "objective": mission["objective"],
         "tasks": entries,
     }
+
+
+def handed_in(db, room, key):
+    """Files that a result without a run named in its event."""
+    row = db.execute(
+        """select payload->'files' from work_events where room=%s and task=%s
+        and kind='task.completed' and payload ? 'files' order by cursor desc limit 1""",
+        (room, key),
+    ).fetchone()
+    return {"files": row[0]} if row and row[0] else {}
 
 
 def decision(row):
