@@ -154,6 +154,12 @@ begin
   where room=new.room and state='ready' and checkpoint ? 'budget_wait';
  end if; return null; end $$;
 """
+# What a running attempt may still send is held apart from what was reported, so that two
+# leases are never allowed the same remainder.
+PERMITS = """alter table usage_records add column
+  reserved_requests int not null default 0 check(reserved_requests>=0);"""
+# The runtimes that count their own requests and stop at the number they were given.
+COUNTED = ("a2a",)
 MILLION = Decimal(1_000_000)
 # Who sends the bill for a command line tool, unless its owner set it up otherwise.
 BILLED_BY = {"claude-code": "anthropic", "codex": "openai"}
@@ -280,8 +286,9 @@ def begin(db, room, held, *, reference, run=None, step=None, lease=None, request
     """Write the reservation down in the transaction that starts the attempt."""
     db.execute(
         """insert into usage_records(room,reference,run,step,agent,worker,lease,runtime,task,
-          provider,model,reserved_tokens,reserved_usd,estimate,most_seconds,requests,state)
-        values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'held')""",
+          provider,model,reserved_tokens,reserved_usd,estimate,most_seconds,requests,
+          reserved_requests,state)
+        values(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'held')""",
         (
             room,
             reference,
@@ -299,6 +306,7 @@ def begin(db, room, held, *, reference, run=None, step=None, lease=None, request
             held.estimate,
             held.seconds,
             requests,
+            held.requests or 0 if held.runtime in COUNTED else 0,
         ),
     )
 
@@ -364,7 +372,10 @@ def sending(db, room, reference, ordinal, call, *, approved=False):
             if (
                 limit["requests"] is not None
                 # The record already counts one request for this step.
-                and limit["used_requests"] - (held[2] or 0) + ordinal
+                and limit["used_requests"]
+                + limit["held_requests"]
+                - (held[2] or 0)
+                + ordinal
                 > limit["requests"]
             ):
                 raise Refused(f"The request limit of {name} is reached.")
@@ -479,9 +490,14 @@ LIMITS = """select l.scope,l.subject,l.tokens,l.amount_usd,l.seconds,l.attempts,
     count(u.reference) filter (where u.amount_usd is null and u.state<>'released'),
     count(u.reference) filter (where u.state='unknown'),
     count(u.reference) filter (where u.state<>'released'),
-    coalesce(sum(u.requests),0)::bigint,
+    coalesce(sum(coalesce(u.requests,
+      case when u.state='unknown' then u.reserved_requests else 0 end)),0)::bigint,
     coalesce(sum(extract(epoch from coalesce(u.closed,clock_timestamp())-u.created))
-      filter (where u.state<>'released'),0)::bigint
+      filter (where u.state<>'released'),0)::bigint,
+    coalesce(sum(u.reserved_requests)
+      filter (where u.state='held' and u.requests is null),0)::bigint,
+    coalesce(sum(greatest(u.most_seconds-extract(epoch from clock_timestamp()-u.created),0))
+      filter (where u.state='held'),0)::bigint
   from usage_limits l left join usage_records u on u.room=l.room and (l.scope='mission'
     or (l.scope='agent' and u.agent::text=l.subject)
     or (l.scope='worker' and u.worker::text=l.subject)
@@ -519,6 +535,8 @@ def limits(db, room, agent=None, worker=None, task=None, provider=None, *, every
         "used_attempts",
         "used_requests",
         "used_seconds",
+        "held_requests",
+        "held_seconds",
     ]
     found = [
         dict(zip(names, row, strict=True))
@@ -691,12 +709,22 @@ def reserve(db, room, want, *, bound=None):
                 want.left = free if want.left is None else min(want.left, free)
                 if want.amount is not None:
                     want.amount = min(want.amount, free)
-        if limit["seconds"] is not None:
-            left = max(limit["seconds"] - limit["used_seconds"], 1)
-            want.seconds = min(left, want.seconds or left)
-        if limit["requests"] is not None:
-            left = limit["requests"] - limit["used_requests"]
-            want.requests = min(left, left if want.requests is None else want.requests)
+        # Seconds are the added time of all workers, not time on the clock.
+        for field, used, held, counted in (
+            ("seconds", "used_seconds", "held_seconds", True),
+            ("requests", "used_requests", "held_requests", want.runtime in COUNTED),
+        ):
+            if limit[field] is None:
+                continue
+            free = limit[field] - limit[used] - (limit[held] if counted else 0)
+            if free <= 0:
+                raise Refused(
+                    f"The {field} of the usage limit of {name} are reserved for work in "
+                    "progress.",
+                    waiting=True,
+                )
+            most = getattr(want, field)
+            setattr(want, field, free if most is None else min(free, most))
     if want.estimate == "guess" and want.left is None:
         want.amount = None  # Without a limit in dollars a guess would only mislead.
     return want
@@ -776,7 +804,9 @@ def attempts(db, room, state=None, limit=100):
 
 NOTE = (
     "Limits here decide whether CostraMesh starts more work. They are not a ceiling for "
-    "the provider's invoice. Set a spending limit at the provider for that."
+    "the provider's invoice. Set a spending limit at the provider for that. "
+    "Only A2A agents count and stop at a number of requests; command line tools "
+    "do not report theirs. Seconds are the added time of all workers."
 )
 
 

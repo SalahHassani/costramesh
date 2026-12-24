@@ -3,14 +3,17 @@
 import json
 import time
 
+from gateway_worker import Worker
 from office_team import agent, mission, owner, start, submit, task
 from test_agent_runtime import wait_state
-from test_budgets import attempts
+from test_budgets import attempts, desk, queue
 from test_membership import create
 
 import model_adapters
 import server
 from schema import VERSION
+
+__all__ = ["desk"]  # A fixture of the budget tests.
 
 
 def answer(calls, outcomes):
@@ -147,3 +150,62 @@ def test_the_migration_adds_the_call_table(client):
     with server.store.connect() as db:
         assert db.execute("select revision from mesh_schema").fetchone()[0] == VERSION
         db.execute("select 1 from model_calls")
+
+
+def a2a_worker(client, desk, headers, aid, slots):
+    worker = Worker(client, desk[3].token, runtime="a2a")
+    worker.slots = slots
+    worker.register().raise_for_status()
+    return worker
+
+
+def test_two_leases_share_one_request_allowance(desk):
+    client, headers, aid, _ = desk
+    remote = a2a_worker(client, desk, headers, aid, 2)
+    limit(client, headers, scope="agent", subject=aid, requests=5)
+    queue(desk, "one", "two")
+    first = remote.claim()
+    assert first["limits"]["requests"] == 5
+    assert remote.claim() is None  # Nothing is left to permit.
+    remote.on(first, "usage", json={"usage": {"requests": 2}}).raise_for_status()
+    second = remote.claim()
+    assert second["limits"]["requests"] == 3
+    # A lost lease keeps its permit counted until something is reported.
+    remote.on(
+        second, "stop", json={"key": "stop-second", "reason": "gone", "retry": False}
+    ).raise_for_status()
+    [mine] = client.get("/usage/spending", headers=headers).json()["limits"]
+    assert mine["used_requests"] == 5
+
+
+def test_a_task_no_worker_can_do_does_not_hide_the_next(desk):
+    client, headers, aid, worker = desk
+    needs = [{"capability": "run.isolated"}]
+    boxed = Worker(client, worker.token, runtime="claude-code")
+    boxed.send(
+        "POST",
+        "register",
+        json={
+            "instance": boxed.instance,
+            "runtime": boxed.runtime,
+            "version": "1.0",
+            "environment": {"host": "box", "isolation": "container"},
+            "capabilities": ["run.isolated"],
+            "slots": 1,
+        },
+    ).raise_for_status()
+    for number in range(8):
+        task(client, headers, f"special{number}", aid, priority=3, requires=needs)
+        answer = client.post(
+            "/runtime/runs",
+            headers=headers,
+            json={
+                "key": f"special{number}",
+                "task": f"special{number}",
+                "allow_provider": True,
+                "external": {"isolated": True, "access": "write"},
+            },
+        )
+        assert answer.status_code == 202, answer.text
+    queue(desk, "plain")
+    assert worker.claim()["task"] == "plain"

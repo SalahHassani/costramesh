@@ -4,6 +4,7 @@ from psycopg.errors import DeadlockDetected
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    39: "alter table usage_records drop column reserved_requests",
     # close_attempt keeps its new body: revision 31 drops it, and it names model_calls.
     38: "drop table model_calls",
     37: """drop trigger reopen_task on work_tasks; drop function reopen_task;

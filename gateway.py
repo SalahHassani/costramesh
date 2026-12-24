@@ -424,7 +424,7 @@ def offers(caller, instance, process):
           and (t.revision<>a.task_revision or not exists(
             select 1 from work_dependencies d join work_tasks p on p.room=d.room and p.key=d.requires
             where d.room=a.room and d.task=a.task and p.status<>'completed'))
-        order by (t.body->>'priority')::int desc,a.created,a.id limit 8""",
+        order by (t.body->>'priority')::int desc,a.created,a.id""",
         (room, caller.agent, worker[3] == "container"),
     ).fetchall()
     return worker, candidates
@@ -456,6 +456,21 @@ def claim(caller, body, policy):
                 db, room, run, "failed", "Attempt limit reached.", lost=True
             )
             continue
+        # Checked first: a task this worker cannot do must not pause or hold anything.
+        missing = capabilities.unmet(
+            db, room, caller.agent, item.get("requires"), body.instance
+        )
+        if missing:
+            # Named by what the task needs, so two workers give the same reason.
+            needs = ", ".join(need["capability"] for need in item["requires"])
+            wait_for_budget(
+                db,
+                room,
+                run,
+                "Waiting for a worker that offers: " + needs,
+                "agent.run.waiting_for_worker",
+            )
+            continue
         want = attempt_of(run, body.instance, worker)
         if agent_runtime.cost_unapproved(
             db,
@@ -476,10 +491,6 @@ def claim(caller, body, policy):
                 # A person raises the limit and resumes the run.
                 agent_runtime.block_task(db, room, run, "paused", str(error))
             continue
-        if capabilities.unmet(
-            db, room, caller.agent, item.get("requires"), body.instance
-        ):
-            continue  # Another worker of this agent may have it.
         if agent_runtime.own_task(db, room, run, item):
             return start(caller, body.instance, worker, run, item, principal[7], want)
     return None
@@ -505,7 +516,7 @@ def attempt_of(run, instance, worker):
     )
 
 
-def wait_for_budget(db, room, run, reason):
+def wait_for_budget(db, room, run, reason, kind="usage.waiting"):
     """The run stays in the queue. Say so once, not at every look of a worker."""
     if run["checkpoint"].get("waits_for") == reason:
         return
@@ -520,7 +531,7 @@ def wait_for_budget(db, room, run, reason):
         room,
         run["task"],
         "system:usage",
-        "usage.waiting",
+        kind,
         run=str(run["id"]),
         reason=reason,
     )

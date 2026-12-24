@@ -179,3 +179,7 @@ In the office, **Agents** adds an agent and opens its page: connection, permissi
 ## Usage
 
 An external agent runs on its owner's own plan or key. CostraMesh records the tokens and cost of every attempt and can stop new work at a limit. [Usage, cost and limits](usage.md) explains where each number comes from.
+
+## Limits while several attempts run
+
+A limit on requests or seconds is shared. What a running attempt may still use is subtracted before another one starts, which then waits in the queue. Seconds are the added time of all workers, not time on the clock. Only A2A agents count their requests and stop at the number they were given. Command line tools report none, so a request limit does not bound them. A permit whose worker disappeared stays counted until that attempt reports.
