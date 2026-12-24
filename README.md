@@ -146,7 +146,7 @@ The agent runs on your computer and connects to the sandbox through its gateway.
 6. Back on the agent's page, press **Copy command**, then paste and run it in the same terminal. It looks like this:
 
    ```sh
-   python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/my-agent
+   .venv/bin/python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/my-agent
    ```
 
 The agent's page now shows **Connected worker**. Leave the terminal open, because closing it disconnects the agent. For a second agent, repeat the steps with its own key in a second terminal.
@@ -353,6 +353,7 @@ python -m examples.office_browser
 python -m examples.refresh_browser
 python -m examples.office_work_browser
 python -m examples.first_mission_browser
+python -m examples.approvals_browser
 python -m examples.external_browser
 # Real agents, uses your Claude Code and Codex plans: python -m examples.feedback_mission
 ```

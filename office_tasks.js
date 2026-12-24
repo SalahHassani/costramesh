@@ -84,6 +84,8 @@ const officeTasks=ui=>{
    node.append(trace)
   }
   if(!manageMission)return node
+  // Each question or result belongs to one step, so a draft never lands on the next one.
+  const draft=run.id+':'+run.step_count
   let vouch=null
   async function send(command,message='',charged=null){
    // A redrawn button is a new one, so a second press is stopped here.
@@ -92,7 +94,7 @@ const officeTasks=ui=>{
    sending.add(run.id)
    try{
     await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged,confirmed:!!vouch?.checked})
-    drafts.delete(run.id);await refresh()
+    drafts.delete(draft);drafts.delete(run.id);await refresh()
    }finally{sending.delete(run.id)}
   }
   if(['ready','running','waiting_for_tool'].includes(run.state)&&!run.directive)controls.append(action('Pause',()=>send('pause')))
@@ -105,9 +107,9 @@ const officeTasks=ui=>{
   if(run.state==='waiting_for_human'&&pending)node.append(delegationCard(pending))
   else if(['waiting_for_human','verifying'].includes(run.state)){
    const planned=team.tasks?.find(item=>item.key===run.task)
-   const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(run.id)||''})
-   response.dataset.draft=run.id
-   response.oninput=()=>drafts.set(run.id,response.value)
+   const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(draft)||''})
+   response.dataset.draft=draft
+   response.oninput=()=>drafts.set(draft,response.value)
    if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
    else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))
    let lacking=false
@@ -121,7 +123,7 @@ const officeTasks=ui=>{
      if(found.contract.some(item=>!item.met))controls.append(action('Accept with gaps',async()=>{
       if(!response.value.trim())throw Error('Write the reason in the text field first.')
       await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_contract:true,without_reviews:lacking,confirmed:!!vouch?.checked})
-      drafts.delete(run.id);await refresh()
+      drafts.delete(draft);await refresh()
      }))
     }).catch(report)
    }
@@ -133,7 +135,7 @@ const officeTasks=ui=>{
     controls.append(action('Accept without reviews',async()=>{
      if(!response.value.trim())throw Error('Write the reason in the text field first.')
      await request('/runtime/runs/'+run.id+'/control','POST',{action:'accept',version:run.version,message:response.value,without_reviews:true,confirmed:!!vouch?.checked})
-     drafts.delete(run.id);await refresh()
+     drafts.delete(draft);await refresh()
     }))
    }
   }

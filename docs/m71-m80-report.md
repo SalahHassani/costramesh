@@ -11,7 +11,7 @@ Baseline `724fc33`, schema 37. These milestones end at schema 42. CostraMesh is 
 | M73 | All inputs reach the agent with revision and review state. New tasks start on accepted inputs | same, `test_platform_workflow.py` |
 | M74 | An acceptance is a stored record. Repeats count once; earlier missions keep their names and versions | same |
 | M75 | Lasting event IDs, immediate mention waits, replay after restore, bounded chat history | same |
-| M76 | A slow page load can no longer blank an answer while you type | `examples.control_browser`, 20 runs |
+| M76 | A slow page load can no longer blank an answer while you type | `examples.approvals_browser` |
 | M77 | The overview costs the same with 1 or 20 agents | query count in `test_model_calls.py` |
 | M78 | **Try a bug fix**: a first mission with no model or key | `examples.first_mission_browser` at phone width, by keyboard |
 | M79 | Accepted missions export as a package that checks itself and applies to its base | `test_model_calls.py` |
@@ -27,13 +27,26 @@ Baseline `724fc33`, schema 37. These milestones end at schema 42. CostraMesh is 
 - **Event identity** is derived from the event's number and time, so no old record had to be rewritten.
 - **Export** is downloaded from the mission page or the example; `GET /export` is its preview. There is no separate preview screen.
 
+## Independent check
+
+A second reviewer read the changes against the specification, repeated the tests and fixed what the [changelog](../CHANGELOG.md) lists (`tests/test_delivery_review.py`). Measured on a 4-core cloud machine:
+
+- **Approvals (M76):** 20 rounds with delayed and reordered reads, lost requests, double presses, progress arriving while typing, and an answer from elsewhere. Nothing was lost or sent twice (`examples.approvals_browser`).
+- **Slow reader (M75):** 10,000 messages of 500 characters to a reader that paused arrived complete and in order, and the server's memory stayed at about 100 MB. A mention at position 10,000 was found in 0.05 seconds.
+- **Overview (M77), p50/p95 in ms**, without active workers:
+
+| Agents | One viewer | Five viewers |
+|---|---|---|
+| 1 | 13 / 34 | 91 / 125 |
+| 10 | 16 / 21 | 91 / 117 |
+| 20 | 15 / 20 | 97 / 128 |
+
 ## Not done or not checked
 
 - **Pilot with five first-time testers: not run.** Nobody was recruited. The plan is below.
 - **Comparing normal work, one supervised agent and a reviewer: not run.** It needs real models.
 - Screen reader check of the approval page: not run. Keyboard use was checked only on the example path.
-- M75 was not load-tested with a slow reader of 10,000 messages. The server waits for the socket to drain, and the client limit is in code without its own test.
-- M77 timings (p50/p95) were not measured, only the number of database reads.
+- The limit of 1,000 unread packets in the TypeScript client is in code without its own test.
 - Funded model tests, live third-party agents, a second computer, public TLS and an independent security review stay [open](real-runs.md).
 
 ## Upgrade and rollback

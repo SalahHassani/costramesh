@@ -133,14 +133,20 @@ const officeMissions=ui=>{
   controls.append(action('Objective and task editor',()=>ui.legacy('openMissionWorkspace')),action('Mission templates',()=>navigate('Missions','templates')))
   if(manageMission)controls.append(action('Plan with an agent',()=>plannerForm(controls,view)))
   panel.append(controls,now,past)
+  let older=[],oldest=0
+  const more=async()=>{
+   const found=await request('/office/missions?before='+oldest);older.push(...found);await refresh()
+  }
   await source(view,()=>Promise.all([request('/office/missions'),request('/office/overview')]),([missions,state])=>{
-   const [first,...earlier]=missions
+   const last=missions.at(-1)?.revision,[first,...recent]=missions
+   const earlier=[...recent,...older.filter(item=>item.revision<last)]
+   oldest=(earlier.at(-1)||first)?.revision||0
    swap(now,first?[typed('h3','Current mission'),missionCard(first,state)]:[empty('No objective yet. Write one in the editor, or start from a template.')])
    swap(past,earlier.length?[typed('h3','Earlier objectives'),...earlier.map(item=>{
     const line=action('',()=>navigate('Missions',{revision:item.revision})),head=row();line.className='officeItem state-'+looks[item.state]
     head.append(typed('strong',item.objective),badge(words[item.state],looks[item.state]))
     line.append(head,typed('small',['revision '+item.revision,time(item.created)+' to '+time(item.until),item.accepted?'accepted by '+item.accepted.by:'by '+item.actor].join(' · ')));return line
-   })]:[])
+   }),...(oldest>1?[action('Show earlier objectives',more)]:[])]:[])
   })
  }
  // The current mission in short. The overview shows the same card.
@@ -152,12 +158,11 @@ const officeMissions=ui=>{
   node.append(progress(office.tasks))
   if(now.halted)node.append(typed('p','The mission is stopped. No new agent steps will start.','officeAlert'))
   if(now.accepted)node.append(typed('p','Accepted by '+now.accepted_by+'.'))
+  if(item.reopened)node.append(typed('p','Reopened after it was accepted.','officeWorker'))
   links.append(action('Open mission',()=>navigate('Missions',{revision:item.revision}),true),action('Task graph',()=>navigate('Missions',{revision:item.revision,tab:'Task Graph'})))
+  if(manageMission&&item.accepted)links.append(action('Download package',()=>download('/export/package','costramesh-mission.zip')))
   if(manageMission&&!now.accepted){
    const ready=office.approvals.find(one=>one.kind==='mission')
-   if(item.history==='partial')links.append(typed('p','Partial history: this objective was never accepted, so tasks show their names and state as they are today.','officeWorker'))
-   if(item.reopened)links.append(typed('p','Reopened after it was accepted.','officeWorker'))
-   if(manageMission&&item.accepted&&item.history!=='partial'&&item.state==='completed')links.append(action('Download package',()=>download('/export/package','costramesh-mission.zip')))
    if(ready)links.append(action('Accept mission',async()=>{await request('/operations/accept','POST',{revision:item.revision});await refresh()},true))
    links.append(action(now.halted?'Resume mission':'Stop mission',async()=>{
     if(!now.halted&&!confirm('Stop new agent steps and tool calls in this mission?'))return
@@ -235,6 +240,7 @@ const officeMissions=ui=>{
     const stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.status)),parts=[]
     if(office?.mission)parts.push(missionCard(found,office))
     else parts.push(facts([['Constraints',found.constraints]]),progress(found.tasks))
+    if(found.history==='partial')parts.push(typed('p','Partial history: no acceptance was recorded for this objective, so its tasks show their names and state as they are today.','officeWorker'))
     parts.push(ui.numbers([['Tasks',found.tasks.length],['Agents that worked',found.agents.length],['Files',found.files.length],['Code workspaces',found.code.length]]))
     if(stuck.length)parts.push(typed('h3','Blocked or failed'),...stuck.map(task=>taskLine(task,revision)))
     parts.push(typed('h3','Tasks'),...(found.tasks.length?found.tasks.map(task=>taskLine(task,revision)):[empty('No task belongs to this mission.')]))

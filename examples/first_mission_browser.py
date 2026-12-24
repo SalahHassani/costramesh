@@ -47,6 +47,17 @@ def main():
         with page.expect_download() as download:
             press("Download the reviewed package")
         assert download.value.suggested_filename == "costramesh-mission.zip"
+        # The mission page offers it too, and lists the accepted files.
+        page.locator("#virtualOffice").get_by_role("button", name="Menu").click()
+        page.locator("#virtualOffice nav").get_by_role(
+            "button", name="Missions", exact=True
+        ).click()
+        expect(
+            content.get_by_role("button", name="Download package", exact=True)
+        ).to_be_visible()
+        press("Open mission")
+        content.get_by_role("tab", name="Files", exact=True).press("Enter")
+        expect(content.get_by_role("button", name="Download example-")).to_have_count(3)
         assert not errors, errors
         browser.close()
     print("first mission: ok")

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Independent check of M71 to M80, fixed:**
+  - The command that the office shows for connecting an agent now starts with `.venv/bin/python`, so it works without activating the environment. With another Python, `bridges` says what to do instead of failing with a traceback.
+  - A native run failed when an A2A agent held the rest of a request limit. It now waits. A native step holds at most 150 seconds of a time limit, not all that is left.
+  - **Download package** never appeared on the mission page. It does now, with a note for reopened missions and for objectives without a recorded acceptance. Older objectives can be listed past the first hundred.
+  - An earlier mission listed newer code of a reused task, and left out accepted files that no agent run had returned.
+  - Accepting again a mission that was accepted before revision 41 replaced who accepted it and when. The first acceptance now stands.
+  - `GET /events` and the Python client know the `history` of the database, so a program notices a restore even when the numbers have already passed its cursor.
+  - An unsent answer could appear under the agent's next question. On a phone, opening the menu from the example raised an error.
 - **M80:** [report](docs/m71-m80-report.md) of M71 to M79 with what was not done, and a plan for the pilot with first-time testers, which has not been run.
 - **M79, added:** an accepted mission can be downloaded as a package with its changes, results, checks, reviews and costs, and a script that checks it and applies it to the recorded base. It applies today's access rules and leaves out restricted or removed files. [Export](docs/export.md)
 - **M78, added:** **Try a bug fix** on an empty office runs a first mission without a model, key or container. A scripted builder and reviewer are labelled as simulations, the bundled test really runs before and after the fix, and you accept the results in the usual way. Choices that differ from the plan: the check runs on this computer instead of in a container, because only code shipped with CostraMesh is run.

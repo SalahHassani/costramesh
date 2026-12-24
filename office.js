@@ -340,8 +340,8 @@
    const token=issued.get(profile.id)
    steps.hidden=!token
    if(!token)return
-   const command=tool.value==='mcp'?'MESH_URL='+location.origin+' MESH_WORKER_TOKEN_FILE=/path/to/key python -m bridges.mcp_agent'
-    :'python -m bridges.worker '+tool.value+' --url '+location.origin+' --root ~/costramesh-agents/'+profile.id.slice(0,8)+(toolOptions[tool.value]||'')
+   const command=tool.value==='mcp'?'MESH_URL='+location.origin+' MESH_WORKER_TOKEN_FILE=/path/to/key .venv/bin/python -m bridges.mcp_agent'
+    :'.venv/bin/python -m bridges.worker '+tool.value+' --url '+location.origin+' --root ~/costramesh-agents/'+profile.id.slice(0,8)+(toolOptions[tool.value]||'')
    steps.replaceChildren(typed('p',tool.value==='mcp'?'Save the key in a file that only you can read, and add the last line as a local MCP server in your app. The key is shown only now.':'Run these in the CostraMesh folder on your computer. Paste the key when the first command waits for it. The key is shown only now.'),
     ...(tool.value==='mcp'?[]:[typed('pre','read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN')]),action('Copy worker key',()=>navigator.clipboard.writeText(token)),typed('pre',command),action('Copy command',()=>navigator.clipboard.writeText(command)))
   }
@@ -672,7 +672,7 @@
  }
  $('officeMenu').onclick=()=>{
   const open=$('officeMenu').getAttribute('aria-expanded')!=='true';menu(open)
-  if(open)controls.get(tab).focus()
+  if(open)(controls.get(tab)||controls.get('Overview')).focus()
  }
  $('openOffice').onclick=()=>{
   $('officeConnection').textContent=authorization?'Connected':'Reconnecting…'
