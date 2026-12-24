@@ -502,9 +502,7 @@ def failover(store):
                   and a.created<clock_timestamp()-interval '120 seconds'
                   and not exists(select 1 from gateway_workers w where w.room=a.room
                     and w.agent=a.agent and w.heartbeat>clock_timestamp()-interval '120 seconds')
-                  and not exists(select 1 from work_dependencies d join work_tasks p
-                    on p.room=d.room and p.key=d.requires where d.room=a.room and d.task=a.task
-                    and p.status<>'completed')))
+                  and inputs_ready(a.room,a.task)))
             order by a.created limit 1 for update of r skip locked"""
         ).fetchone()
         if not row:
@@ -565,14 +563,11 @@ def progress(db, room):
             {"run": rid, "task": task, "state": state, "note": note}
         )
     completed = {item["key"] for item in tasks if item["status"] == "completed"}
+    ready = [item for item in tasks if item["dependencies_satisfied"]]
     return {
         "tasks": {"total": len(tasks), **counts},
         "percent": round(100 * len(completed) / counted) if counted else 0,
-        "next": [
-            item["key"]
-            for item in tasks
-            if item["status"] == "waiting" and completed.issuperset(item["depends_on"])
-        ],
+        "next": [item["key"] for item in ready if item["status"] == "waiting"],
         "agents": [
             {**item, "runs": current.get(item["agent"], [])}
             for item in registry(db, room)

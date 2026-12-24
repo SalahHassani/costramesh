@@ -421,9 +421,7 @@ def offers(caller, instance, process):
           and a.settings->>'runtime'='external'
           and (%s or coalesce(a.settings->'external'->>'isolated','false')='false')
           and not exists(select 1 from primary_missions h where h.room=a.room and h.halted)
-          and (t.revision<>a.task_revision or not exists(
-            select 1 from work_dependencies d join work_tasks p on p.room=d.room and p.key=d.requires
-            where d.room=a.room and d.task=a.task and p.status<>'completed'))
+          and (t.revision<>a.task_revision or inputs_ready(a.room,a.task))
         order by (t.body->>'priority')::int desc,a.created,a.id""",
         (room, caller.agent, worker[3] == "container"),
     ).fetchall()
@@ -677,7 +675,7 @@ def sources(payload):
     return [
         (name, item)
         for name, item in found
-        if item.get("files") or item.get("workspace")
+        if item.get("files") or item.get("workspace") or item.get("truncated")
     ]
 
 
@@ -710,6 +708,13 @@ def read_inputs(caller, rid, lease):
         files.append((path, content))
 
     for name, source in sources(payload):
+        if source.get("truncated"):
+            full, revision = db.execute(
+                "select result,revision from work_tasks where room=%s and key=%s",
+                (room, name),
+            ).fetchone()
+            if revision == source["revision"]:
+                add(f"{name}/result.md", full.encode())
         for file in source.get("files") or []:
             row = db.execute(
                 """select v.content from versions v join files f using(room,id)

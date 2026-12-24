@@ -87,6 +87,7 @@ class Task(BaseModel):
     requires: list[Need] = Field(default_factory=list, max_length=12)
     reviews: int = Field(default=0, ge=0, le=3)
     contract: Contract | None = None
+    inputs: Literal["accepted", "provisional"] = "accepted"
 
 
 # Finished is what an agent says. Accepted is what somebody else decided.
@@ -98,6 +99,39 @@ create function reopen_task() returns trigger language plpgsql as $$ begin
 create trigger reopen_task before update on work_tasks for each row
  when (new.status<>'completed' and new.accepted is not null) execute function reopen_task();
 """
+
+
+# One rule for whether a task may start. By default it needs accepted inputs. A task marked
+# provisional starts on finished ones, and cannot be accepted until they are accepted too.
+# Tasks that already exist keep the earlier behaviour.
+INPUTS = """
+update work_tasks set body=body||'{"inputs":"provisional"}';
+create function inputs_accepted(r bigint, k text) returns boolean language sql stable as $$
+ select not exists(select 1 from work_dependencies d join work_tasks p
+   on p.room=d.room and p.key=d.requires
+   where d.room=r and d.task=k and (p.status<>'completed' or p.accepted is null)) $$;
+create function inputs_ready(r bigint, k text) returns boolean language sql stable as $$
+ select inputs_accepted(r,k) or (not exists(select 1 from work_dependencies d
+     join work_tasks p on p.room=d.room and p.key=d.requires
+     where d.room=r and d.task=k and p.status<>'completed')
+   and exists(select 1 from work_tasks t where t.room=r and t.key=k
+     and t.body->>'inputs'='provisional')) $$;
+-- When an input stops being accepted, so does everything built on it, level by level.
+create function unaccept_dependents() returns trigger language plpgsql as $$ begin
+ update work_tasks t set accepted=null from work_dependencies d
+   where d.room=new.room and d.requires=new.key and t.room=d.room and t.key=d.task
+     and t.accepted is not null;
+ return null; end $$;
+create trigger unaccept_dependents after update of status,accepted on work_tasks for each row
+ when (old.accepted is not null and new.accepted is null)
+ execute function unaccept_dependents();
+"""
+STALE = "An input of this task is not accepted. Accept the inputs first."
+
+
+def require_inputs(db, room, key):
+    if not db.execute("select inputs_accepted(%s,%s)", (room, key)).fetchone()[0]:
+        raise HTTPException(409, STALE)
 
 
 class Accept(BaseModel):
@@ -142,9 +176,7 @@ def task_rows(db, room):
         }
         for key, body, owner, rev, state, result, attempts, accepted, ready in db.execute(
             """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,t.accepted,
-              not exists(select 1 from work_dependencies d join work_tasks p
-               on p.room=d.room and p.key=d.requires
-               where d.room=t.room and d.task=t.key and p.status<>'completed')
+              inputs_ready(t.room,t.key)
             from work_tasks t where t.room=%s order by (t.body->>'priority')::int desc,t.key""",
             (room,),
         )
@@ -518,7 +550,12 @@ def routes(access):
                 else %s end where room=%s and key=%s returning status""",
                 (
                     body.result,
-                    actor if member_is_human(db, room, actor) else None,
+                    actor
+                    if member_is_human(db, room, actor)
+                    and db.execute(
+                        "select inputs_accepted(%s,%s)", (room, key)
+                    ).fetchone()[0]
+                    else None,
                     body.outcome,
                     body.outcome,
                     room,
@@ -543,6 +580,7 @@ def routes(access):
         """A person takes over the result of a worker that finished without a review."""
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
+            require_inputs(db, room, key)
             if not db.execute(
                 """update work_tasks set accepted=%s where room=%s and key=%s and revision=%s
                 and status='completed' and accepted is null returning key""",

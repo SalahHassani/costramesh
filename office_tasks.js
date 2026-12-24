@@ -309,7 +309,7 @@ const officeTasks=ui=>{
     const item=action('',()=>open(task.key)),line=row();item.className='officeItem state-'+(busy?run.state:task.status);item.dataset.task=task.key
     item.setAttribute('aria-current',task.key===chosen?'true':'false')
     line.append(typed('strong',task.title),badge(busy?state(run.state):task.status==='completed'?(task.accepted?'Accepted':'Not accepted'):state(task.status),busy?run.state:task.status==='completed'&&!task.accepted?'proposed':task.status))
-    item.append(line,typed('small',[task.key,agent?.name||'nobody assigned',task.depends_on.length&&!task.dependencies_satisfied&&'waits for '+task.depends_on.join(', '),busy&&run.checkpoint.progress].filter(Boolean).join(' · ')))
+    item.append(line,typed('small',[task.key,agent?.name||'nobody assigned',task.inputs==='provisional'&&task.depends_on.length&&'may start on unaccepted inputs',task.depends_on.length&&!task.dependencies_satisfied&&'waits for '+task.depends_on.join(', '),busy&&run.checkpoint.progress].filter(Boolean).join(' · ')))
     return item
    }))
    if(!latest.tasks.length)left.append(empty('No mission tasks. Make them in the editor, from a template, or let an agent plan them.'))

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M73, changed:** new tasks start only on accepted inputs, unless saved with `"inputs": "provisional"`; earlier tasks keep the old behaviour. Every input now reaches the agent (the ninth and later ones were left out, and results were cut at 1,200 characters), each with its revision and review state. Losing an acceptance reaches everything built on it. Schema revision 40.
 - **M72, fixed:** two running attempts were each allowed the whole request limit, and a worker saw only its first eight waiting tasks, so tasks it could not do hid one it could. Requests and seconds now held by running attempts are subtracted before the next one starts, and all waiting tasks are considered. Only A2A agents count requests. Schema revision 39.
 - **M71, fixed:** a fallback model could be called after the request limit was used up, or when its price was unknown and that was refused, and two requests counted as one. Every request is now checked and recorded on its own (`calls` in `GET /usage/attempts`). A run whose budget is only held by other work now waits in the queue and resumes by itself. Schema revision 38.
 

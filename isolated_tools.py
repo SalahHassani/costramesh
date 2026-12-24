@@ -48,9 +48,7 @@ def dispatch(store, policy):
         item = db.execute(
             """select r.id,j.task from wasm_jobs j join rooms r on r.id=j.room
             join work_tasks t on t.room=j.room and t.key=j.task
-            where t.status='waiting' and not exists(
-                select 1 from work_dependencies d join work_tasks p on p.room=d.room and p.key=d.requires
-                where d.room=j.room and d.task=j.task and p.status<>'completed')
+            where t.status='waiting' and inputs_ready(j.room,j.task)
             order by r.id,j.task limit 1 for update of r skip locked"""
         ).fetchone()
         if not item:

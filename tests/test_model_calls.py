@@ -3,6 +3,7 @@
 import json
 import time
 
+import pytest
 from gateway_worker import Worker
 from office_team import agent, mission, owner, start, submit, task
 from test_agent_runtime import wait_state
@@ -143,6 +144,62 @@ def wait_for(client, headers, rid, ready, seconds=15):
     raise AssertionError(run)
 
 
+def test_a_finished_but_unaccepted_input_does_not_unlock(desk):
+    client, headers, aid, worker = desk
+    task(client, headers, "base", aid)
+    task(client, headers, "strict", aid, depends_on=["base"])
+    task(client, headers, "early", aid, depends_on=["base"], inputs="provisional")
+    with server.store.connect() as db:
+        db.execute(
+            "update work_tasks set status='completed',result=%s where key='base'",
+            ("x" * 2000 + "THE FACT",),
+        )
+    ready = {
+        item["key"]: item["dependencies_satisfied"]
+        for item in client.get("/plan/tasks", headers=headers).json()
+    }
+    assert (ready["strict"], ready["early"]) == (False, True)
+    start(client, headers, "early", allow_provider=True)
+    [found] = worker.claim()["context"]["dependency_results"]
+    assert found["review"] == "provisional" and found["result"].endswith("THE FACT")
+    with server.store.connect() as db:
+        assert not db.execute(
+            "select inputs_accepted(room,key) from work_tasks where key='early'"
+        ).fetchone()[0]
+
+
+@pytest.mark.parametrize("count", [0, 9, 25])
+def test_every_input_reaches_the_packet(desk, count):
+    client, headers, aid, worker = desk
+    keys = [f"in{number:02}" for number in range(count)]
+    for key in keys:
+        task(client, headers, key)
+    task(client, headers, "join", aid, depends_on=keys)
+    with server.store.connect() as db:
+        db.execute(
+            """update work_tasks set status='completed',accepted='Owner',result=%s
+            where key<>'join'""",
+            ("y" * 2000,),
+        )
+    start(client, headers, "join", allow_provider=True)
+    found = worker.claim()["context"]["dependency_results"]
+    assert [item["task"] for item in found] == keys
+    assert all(item["truncated"] == (count * 2000 > 30000) for item in found)
+
+
+def test_losing_an_acceptance_reaches_every_level(desk):
+    client, headers, _, _ = desk
+    task(client, headers, "a")
+    task(client, headers, "b", depends_on=["a"])
+    task(client, headers, "c", depends_on=["b"])
+    task(client, headers, "other")
+    with server.store.connect() as db:
+        db.execute("update work_tasks set status='completed',accepted='Owner'")
+        db.execute("update work_tasks set accepted=null where key='a'")
+        found = dict(db.execute("select key,accepted from work_tasks").fetchall())
+    assert found == {"a": None, "b": None, "c": None, "other": "Owner"}
+
+
 def test_the_migration_adds_the_call_table(client):
     from old_schema import upgrade
 
@@ -209,3 +266,4 @@ def test_a_task_no_worker_can_do_does_not_hide_the_next(desk):
         assert answer.status_code == 202, answer.text
     queue(desk, "plain")
     assert worker.claim()["task"] == "plain"
+

@@ -233,10 +233,7 @@ def note(db, room, run, item):
 
 def task(db, room, key):
     cursor = db.execute(
-        """select t.key,t.body,t.status,t.revision,
-            not exists(select 1 from work_dependencies d join work_tasks p
-               on p.room=d.room and p.key=d.requires
-               where d.room=t.room and d.task=t.key and p.status<>'completed')
+        """select t.key,t.body,t.status,t.revision,inputs_ready(t.room,t.key)
         from work_tasks t where t.room=%s and t.key=%s""",
         (room, key),
     )
@@ -588,6 +585,7 @@ def control(db, room, rid, actor, body, policy):
             body.confirmed,
         )
         check_acceptance(db, room, run, actor, body)
+        planning.require_inputs(db, room, run["task"])
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
             if current_evidence(db, room, reference["id"]) != (

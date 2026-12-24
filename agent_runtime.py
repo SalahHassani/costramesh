@@ -72,6 +72,36 @@ def deliverables(db, room, task):
     }
 
 
+# Characters of earlier results that travel inside one packet.
+INLINE = 30_000
+
+
+def inputs_of(db, room, subject, own):
+    """Every task that this one builds on, with the version and review state of each."""
+    rows = db.execute(
+        """select d.requires,coalesce(t.result,''),t.revision,t.accepted
+        from work_dependencies d join work_tasks t on t.room=d.room and t.key=d.requires
+        where d.room=%s and d.task=%s and d.requires<>%s and t.status='completed'
+        order by d.requires""",
+        (room, subject, own),
+    ).fetchall()
+    share = INLINE
+    if sum(len(row[1]) for row in rows) > INLINE:
+        share = INLINE // len(rows)
+    return [
+        {
+            "task": name,
+            "revision": revision,
+            "review": "accepted" if accepted else "provisional",
+            "result": result[:share],
+            "length": len(result),
+            "truncated": len(result) > share,
+            **deliverables(db, room, name),
+        }
+        for name, result, revision, accepted in rows
+    ]
+
+
 def work_packet(db, room, run, task, config):
     """Collect what an agent may know about its task, whatever runtime it uses."""
     mission = planning.mission(db, room)
@@ -82,20 +112,7 @@ def work_packet(db, room, run, task, config):
         "select role,instructions from mission_roles where room=%s and agent=%s",
         (room, run["agent"]),
     ).fetchone()
-    dependencies = [
-        {
-            "task": name,
-            "result": (result or "")[:1200],
-            **deliverables(db, room, name),
-        }
-        for name, result in db.execute(
-            """select d.requires,t.result from work_dependencies d join work_tasks t
-                 on t.room=d.room and t.key=d.requires
-            where d.room=%s and d.task=%s and d.requires<>%s and t.status='completed'
-            order by d.requires limit 8""",
-            (room, subject, task["key"]),
-        )
-    ]
+    dependencies = inputs_of(db, room, subject, task["key"])
     match_text = task["title"] + " " + task["instructions"]
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{4,30}", match_text.casefold())))[:8]
     findings = []
@@ -365,6 +382,20 @@ def prepare_step(db, room, run, item, config):
         return None
     receive_messages(db, room, run, config)
     context = build_context(db, room, run, item, config)
+    cut = [
+        entry["task"]
+        for entry in json.loads(context.messages[0]["content"])["dependency_results"]
+        if entry["truncated"]
+    ]
+    if cut:
+        # A model called from here cannot fetch the rest, so it must not guess it.
+        reason = (
+            "These inputs are too long to pass on in full: "
+            + ", ".join(cut)
+            + ". Give the task to a command line agent, or shorten or split the inputs."
+        )
+        block_task(db, room, run, "failed", reason)
+        return None
     language = item.get("output_language") or planning.mission(db, room).get(
         "output_language"
     )
@@ -472,10 +503,8 @@ def claim(store, policy):
                 not coalesce((a.checkpoint->>'tool_review')::boolean,false)
                 or coalesce((a.checkpoint->>'tool_approved')::boolean,false))) or
               (a.state='running' and a.deadline<=clock_timestamp()) or
-              (a.state='ready' and (t.revision<>a.task_revision or not exists(
-                select 1 from work_dependencies d join work_tasks p
-                  on p.room=d.room and p.key=d.requires
-                where d.room=a.room and d.task=a.task and p.status<>'completed'))))
+              (a.state='ready' and (t.revision<>a.task_revision
+                or inputs_ready(a.room,a.task))))
               and (a.state<>'ready' or coalesce((a.checkpoint->'budget_wait'->>'retry_at')
                 ::timestamptz,'-infinity')<=clock_timestamp())
             order by a.created,a.id limit 1 for update of r skip locked"""

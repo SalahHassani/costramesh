@@ -50,7 +50,7 @@ flowchart TB
 
 1. The server checks who is asking and what they may do, then saves the work in PostgreSQL.
 2. Workers pick up queued tasks and run agents one saved step at a time. By default they run inside the server process.
-3. An agent's result waits for review. Tasks that depend on it start only after it is accepted.
+3. An agent's result waits for review. Tasks that depend on it start only after it is accepted, unless you mark them to start on unaccepted results.
 
 It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface with no build step. The [blueprint](docs/blueprint/README.md) and [agent runtime guide](docs/runtime.md) go deeper.
 
