@@ -37,8 +37,8 @@ import resources
 import shared_memory
 import teamwork
 import workspaces
+from access_control import protected
 from agent_registry import Tag, check_human
-from coding import protected
 
 SCHEMA = """
 alter table agents add column paused boolean not null default false;

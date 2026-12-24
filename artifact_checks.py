@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import execution_profiles
 import planning
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table artifact_checks(

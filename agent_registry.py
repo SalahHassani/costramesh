@@ -14,7 +14,7 @@ import agent_actions
 import languages
 import model_router
 import vault
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table agents(

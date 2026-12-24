@@ -18,9 +18,9 @@ import coordination
 import planning
 import tool_catalog
 import usage
+from access_control import protected
 from agent_registry import Tag
 from capabilities import Need
-from coding import protected
 
 SCHEMA = """
 alter table work_questions add column agent uuid;

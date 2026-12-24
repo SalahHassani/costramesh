@@ -3,6 +3,7 @@
 import json
 import time
 
+import psycopg
 import pytest
 from gateway_worker import Worker
 from office_team import agent, events, mission, owner, spec, start, submit, task
@@ -371,3 +372,32 @@ def test_a_reader_of_another_history_starts_again(client):
         assert again["history"] == joined["history"]
         assert "messages" in again["replay"]
 
+
+def test_the_overview_costs_the_same_with_one_or_twenty_agents(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        headers = owner(ws, create(client))
+        mission(client, headers)
+        counted: list = []
+        cursor = psycopg.Cursor.execute
+
+        def count(method):
+            def run(self, query, *args, **kwargs):
+                counted.append(str(query))
+                return method(self, query, *args, **kwargs)
+
+            return run
+
+        def look():
+            monkeypatch.setattr(psycopg.Cursor, "execute", count(cursor))
+            counted.clear()
+            found = client.get("/office/overview", headers=headers).json()
+            monkeypatch.setattr(psycopg.Cursor, "execute", cursor)
+            return len(counted), found
+
+        agent(client, headers, "Agent0")
+        one, _ = look()
+        for number in range(1, 20):
+            agent(client, headers, f"Agent{number}")
+        twenty, found = look()
+        assert len(found["agents"]) == 20
+        assert twenty - one < 10, (one, twenty)

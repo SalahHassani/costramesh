@@ -17,8 +17,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 import planning
 import plugins
 import redaction
+from access_control import protected
 from agent_actions import Category, Contribution, Evidence
-from coding import protected
 
 CATEGORIES = {
     "fact": "Stable information about the project",

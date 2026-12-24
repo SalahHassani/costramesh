@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table if not exists circles(

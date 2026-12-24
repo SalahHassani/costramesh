@@ -16,7 +16,7 @@ import languages
 import ledger
 import planning
 import tool_catalog
-from coding import protected
+from access_control import protected
 
 ACTIVE = (
     "ready",

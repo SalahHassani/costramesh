@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 import planning
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 alter table knowledge_versions add column details jsonb not null default '{}'::jsonb;

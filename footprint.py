@@ -16,8 +16,8 @@ import audit_chain
 import evaluation
 import events
 import planning
+from access_control import protected
 from agent_messages import people_only
-from coding import protected
 from redaction import redact
 
 SCHEMA_NAME = "costramesh.task-footprint"

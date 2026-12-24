@@ -15,7 +15,7 @@ import ledger
 import model_adapters
 import model_router
 import usage
-from coding import protected
+from access_control import protected
 
 choose = model_router.choose
 

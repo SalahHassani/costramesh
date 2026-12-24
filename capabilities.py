@@ -444,8 +444,8 @@ def chosen(needs, settings, outside):
 
 def routes(access):
     import planning
+    from access_control import protected
     from agent_messages import people_only
-    from coding import protected
 
     router = APIRouter()
 

@@ -8,8 +8,8 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 import planning
+from access_control import protected
 from agent_registry import member_is_human
-from coding import protected
 
 SCHEMA = """
 create table mission_roles(

@@ -13,9 +13,9 @@ import events
 import execution_profiles
 import languages
 import redaction
+from access_control import protected
 from agent_registry import Tag, member_is_human
 from capabilities import Need
-from coding import protected
 from contracts import Contract
 
 SCHEMA = """

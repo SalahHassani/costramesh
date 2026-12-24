@@ -213,9 +213,7 @@ class Authenticator:
   where k.room=%s and k.name=%s and a.human=%s and k.expires>now()""",
             (room, j.name, j.human),
         ).fetchone()
-        return bool(
-            row and secrets.compare_digest(row[0], j.key_digest)
-        )
+        return bool(row and secrets.compare_digest(row[0], j.key_digest))
 
 
 class PolicyEngine:
@@ -223,3 +221,10 @@ class PolicyEngine:
         if isinstance(actor, tuple) and len(actor) == 4 and actor[3] == "key":
             return action in actor[1] and action in ALLOWED.get(actor[2], set())
         return True
+
+
+def protected(db, room):
+    if not db.execute(
+        "select 1 from rooms where id=%s and security='key'", (room,)
+    ).fetchone():
+        raise HTTPException(403, "Use a protected room for coding work.")

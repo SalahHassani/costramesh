@@ -18,7 +18,7 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import planning
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table usage_records(

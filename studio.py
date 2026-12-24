@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from coding import protected
+from access_control import protected
 from efficiency import Options, compare, evaluate
 
 SCHEMA = """

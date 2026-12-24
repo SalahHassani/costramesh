@@ -5,6 +5,7 @@ Nothing here is stored. Each answer is read from the records in one snapshot, so
 never mixes two moments. Reading changes nothing, and a decision always goes through the
 route that checks it, never through this module."""
 
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
@@ -21,8 +22,8 @@ import security
 import shared_memory
 import usage
 import worker_status
+from access_control import protected
 from agent_messages import people_only
-from coding import protected
 
 DAY = "interval '24 hours'"
 FAULTS = list(agent_contract.FAULTS)
@@ -417,36 +418,64 @@ def crew(db, room, actor):
         (room,),
     ):
         held.setdefault(agent, []).append(task)
+    # One read for all agents, so the page costs the same with one agent or with twenty.
+    # The full proof of each capability stays on the agent's own page.
     found = []
-    for agent, name, shared in db.execute(
-        """select id,name,shared from agents where room=%s and (shared or owner=%s)
-        order by name,id limit 100""",
-        (room, actor),
-    ).fetchall():
-        reader = agent_contract.Reader(db, room, agent)
-        slots = (
-            number(
-                db,
-                """select coalesce(sum(w.slots),0) from gateway_workers w
-                join gateway_credentials c on c.room=w.room and c.id=w.credential
-                where w.room=%s and w.agent=%s and c.revoked is null
-                  and c.expires>clock_timestamp()
-                  and w.heartbeat>clock_timestamp()-interval '45 seconds'""",
-                (room, agent),
-            )
-            if reader.outside
-            else 1
+    for row in rows(
+        db,
+        """with mine as (
+            select id,name,shared,paused,config from agents
+            where room=%(room)s and (shared or owner=%(actor)s) order by name,id limit 100),
+          keys as (
+            select agent,bool_or(revoked is null and expires>clock_timestamp()) as live
+            from gateway_credentials where room=%(room)s group by agent),
+          online as (
+            select w.agent,coalesce(sum(w.slots),0) as slots from gateway_workers w
+            join gateway_credentials c on c.room=w.room and c.id=w.credential
+            where w.room=%(room)s and c.revoked is null and c.expires>clock_timestamp()
+              and w.heartbeat>clock_timestamp()-interval '45 seconds' group by w.agent),
+          load as (
+            select agent,count(*) filter(where state='running') as running,
+              count(*) filter(where state='ready') as queued,
+              count(*) filter(where state=any(%(waiting)s)) as waiting
+            from agent_runs where room=%(room)s group by agent)
+          select m.id,m.name,m.shared,m.paused,m.config,c.agent is not null as provider_key,
+            k.agent is not null as issued,coalesce(k.live,false) as live,
+            o.agent is not null as online,coalesce(o.slots,0) as slots,
+            coalesce(l.running,0) as running,coalesce(l.queued,0) as queued,
+            coalesce(l.waiting,0) as waiting
+          from mine m
+          left join agent_credentials c on c.room=%(room)s and c.agent=m.id
+          left join keys k on k.agent=m.id left join online o on o.agent=m.id
+          left join load l on l.agent=m.id order by m.name,m.id""",
+        {"room": room, "actor": actor, "waiting": list(agent_contract.WAITING)},
+    ):
+        outside = row["config"]["provider"] == "external"
+        reader = SimpleNamespace(
+            outside=outside,
+            issued=row["issued"],
+            awake=row["online"]
+            if outside
+            else row["provider_key"]
+            or row["config"]["provider"] in ("deterministic", "ollama"),
+            config=row["config"],
+            agent={
+                "paused": row["paused"],
+                "shared": row["shared"],
+                "key": row["live"] if outside else row["provider_key"],
+            },
         )
-        load = agent_contract.workload_of(db, room, agent, slots)
+        load = {name: row[name] for name in ("running", "queued", "waiting")}
+        load["slots"] = int(row["slots"]) if outside else 1
         state, reason = agent_contract.presence(reader, load, models)
         found.append(
             {
-                "agent": agent,
-                "name": name,
-                "shared": shared,
+                "agent": row["id"],
+                "name": row["name"],
+                "shared": row["shared"],
                 "state": state,
                 "reason": reason,
-                "tasks": held.get(agent, []),
+                "tasks": held.get(row["id"], []),
                 **load,
             }
         )

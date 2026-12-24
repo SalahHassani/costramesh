@@ -7,7 +7,7 @@ from uuid import uuid4
 import psycopg
 from fastapi import APIRouter, Header
 
-from coding import protected
+from access_control import protected
 
 LOG = logging.getLogger(__name__)
 SCHEMA = """

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import planning
 import worker_status
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 alter table primary_missions add column halted boolean not null default false;

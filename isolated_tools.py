@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 import contracts
 import planning
 import plugins
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table wasm_jobs(

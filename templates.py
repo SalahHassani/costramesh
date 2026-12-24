@@ -16,9 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 import coordination
 import planning
 import workspaces
+from access_control import protected
 from agent_registry import Permission, Tag
 from capabilities import Need
-from coding import protected
 from contracts import Contract
 from template_library import LIBRARY
 

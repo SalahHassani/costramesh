@@ -14,8 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 import conversations
 import knowledge_index
 import planning
+from access_control import protected
 from agent_registry import member_is_human
-from coding import protected
 
 SCHEMA = """
 alter table conversations add column purpose text not null default 'thread'

@@ -33,8 +33,8 @@ from referencing.exceptions import Unresolvable
 
 import agent_runs
 import planning
+from access_control import protected
 from agent_messages import people_only
-from coding import protected
 
 SCHEMA = """
 create table registered_tools(

@@ -29,9 +29,9 @@ from starlette.concurrency import run_in_threadpool
 import execution_profiles
 import planning
 import tool_runtime
+from access_control import protected
 from agent_messages import people_only
 from artifact_checks import auth_tuple, authorized
-from coding import protected
 
 SCHEMA = """
 create table code_blobs(

@@ -17,7 +17,7 @@ import planning
 import scheduling
 import teamwork
 import tool_catalog
-from coding import protected
+from access_control import protected
 from context_builder import Context
 
 SCHEMA = """

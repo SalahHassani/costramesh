@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 import grants
 import knowledge_index
-from coding import protected
+from access_control import protected
 
 SCHEMA = """
 create table knowledge_entries(

@@ -6,8 +6,8 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from access_control import protected
 from agent_registry import member_is_human
-from coding import protected
 
 SCHEMA = """
 create table conversations(

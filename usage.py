@@ -6,7 +6,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 import ledger
-from coding import protected
+from access_control import protected
 
 DEFAULT_LIMIT = 100_000
 SCHEMA = """

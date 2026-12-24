@@ -11,7 +11,7 @@ from fastapi import APIRouter, Header, HTTPException
 
 import capabilities
 import worker_status
-from coding import protected
+from access_control import protected
 
 SCHEMA_NAME = "costramesh.agent-contract"
 VERSION = 1

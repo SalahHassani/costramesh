@@ -13,7 +13,7 @@ import psycopg
 from fastapi import APIRouter, Header, Query
 
 import websocket_access
-from coding import protected
+from access_control import protected
 
 LOG = logging.getLogger("costramesh.security")
 # What is watched: table, the field that names the subject, and the names for a new, a

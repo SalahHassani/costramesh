@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
+from access_control import protected
 from git_fixture import FILES, SCOPES, analyze, build, overlaps
 
 SCHEMA = """
@@ -57,13 +58,6 @@ class Review(Lease):
     candidate: str = Field(pattern=r"^[a-f0-9]{32}$")
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
     head: int = Field(ge=0)
-
-
-def protected(db, room):
-    if not db.execute(
-        "select 1 from rooms where id=%s and security='key'", (room,)
-    ).fetchone():
-        raise HTTPException(403, "Use a protected room for coding work.")
 
 
 def project(db, room):

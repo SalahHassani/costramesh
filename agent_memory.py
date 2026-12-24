@@ -15,8 +15,8 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 import planning
 import shared_memory
+from access_control import protected
 from agent_actions import Contribution, NewMemory
-from coding import protected
 
 SCHEMA = """
 create table agent_memories(

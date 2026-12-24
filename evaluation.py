@@ -13,7 +13,7 @@ from uuid import UUID
 from fastapi import APIRouter, Header, Query
 
 import agent_runs
-from coding import protected
+from access_control import protected
 
 SCHEMA_NAME = "costramesh.run-report"
 VERSION = 1

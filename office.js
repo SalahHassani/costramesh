@@ -664,7 +664,7 @@
  function reportOffice(err){if(modal.open)error.textContent=err.message}
  function schedule(){
   clearTimeout(debounce)
-  debounce=setTimeout(()=>{if(modal.open&&authorization&&refresh)refresh().catch(reportOffice)},150)
+  debounce=setTimeout(()=>{if(modal.open&&authorization&&refresh&&!document.hidden)refresh().catch(reportOffice)},150)
  }
  for(const [title,names] of Object.entries(groups)){
   const group=typed('div','','officeGroup'),label=typed('h3',title);label.id='office'+title;group.setAttribute('role','group');group.setAttribute('aria-labelledby',label.id)
@@ -684,5 +684,7 @@
  window.addEventListener('mesh-room-ended',()=>{drafts.clear();issued.clear();expanded.clear();modal.close()})
  window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
- setInterval(()=>{if(modal.open&&authorization&&refresh&&live.includes(tab))refresh().catch(reportOffice)},4000)
+ setInterval(()=>{if(modal.open&&authorization&&refresh&&live.includes(tab)&&!document.hidden)refresh().catch(reportOffice)},4000)
+ // Nothing is polled for a tab nobody looks at. It catches up when it is seen again.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&modal.open&&authorization&&refresh)refresh().catch(reportOffice)})
 })()
