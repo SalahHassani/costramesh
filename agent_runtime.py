@@ -336,6 +336,29 @@ def cost_unapproved(db, room, run, provider, runtime, route, reports_cost=False)
     return False
 
 
+def wait_for_budget(db, room, run, reason):
+    """Leave the run queued. No step is used, and it looks again after a settlement or
+    a few seconds, whichever comes first."""
+    first = "budget_wait" not in run["checkpoint"]
+    db.execute(
+        """update agent_runs set checkpoint=jsonb_set(checkpoint,'{budget_wait}',
+          jsonb_build_object('reason',%s::text,'retry_at',clock_timestamp()+interval '5 seconds'))
+        where room=%s and id=%s""",
+        (reason, room, run["id"]),
+    )
+    if first:
+        planning.event(
+            db,
+            room,
+            run["task"],
+            run["actor"],
+            "agent.run.waiting_for_budget",
+            run=str(run["id"]),
+            agent=str(run["agent"]),
+            reason=reason,
+        )
+
+
 def prepare_step(db, room, run, item, config):
     if run["step_count"] >= run["settings"]["max_steps"]:
         block_task(db, room, run, "failed", "Model step limit reached.")
@@ -380,9 +403,13 @@ def prepare_step(db, room, run, item, config):
             limit,
             run["task"],
         )
+    except usage.Busy as error:
+        wait_for_budget(db, room, run, str(error.detail))
+        return None
     except HTTPException as error:
         block_task(db, room, run, "failed", str(error.detail))
         return None
+    run["checkpoint"].pop("budget_wait", None)
     route["evidence"] = context.evidence
     fence = uuid4()
     number = run["step_count"] + 1
@@ -449,6 +476,8 @@ def claim(store, policy):
                 select 1 from work_dependencies d join work_tasks p
                   on p.room=d.room and p.key=d.requires
                 where d.room=a.room and d.task=a.task and p.status<>'completed'))))
+              and (a.state<>'ready' or coalesce((a.checkpoint->'budget_wait'->>'retry_at')
+                ::timestamptz,'-infinity')<=clock_timestamp())
             order by a.created,a.id limit 1 for update of r skip locked"""
         ).fetchone()
         if not candidate:
@@ -912,6 +941,40 @@ def finish(store, policy, step, state, output, receipt):
                 )
 
 
+def gate(store, policy, step):
+    approved: list = []
+
+    def check(db):
+        if not db.execute(
+            """select 1 from agent_runs where room=%s and id=%s and state='running'
+              and fence=%s and deadline>clock_timestamp() and directive is null""",
+            (step.room, step.run, step.fence),
+        ).fetchone():
+            return False
+        run = runs.load(db, step.room, step.run)
+        approved[:] = [
+            run["settings"].get("allow_unknown_cost")
+            or run["checkpoint"].get("cost_approved")
+        ]
+        return bool(runs.authorized(db, step.room, run, policy))
+
+    reserved = 0
+    if step.route["provider"] != "deterministic":
+        reserved = step.context.allowance(step.limit)
+    with store.connect() as db:
+        check(db)
+    return generation.calls(
+        store,
+        step.room,
+        f"run:{step.run}:{step.number}",
+        step.route,
+        reserved,
+        step.limit,
+        check,
+        approved=bool(approved and approved[0]),
+    )
+
+
 def dispatch(store, policy):
     step = claim(store, policy)
     if isinstance(step, ModelStep):
@@ -922,6 +985,7 @@ def dispatch(store, policy):
             step.context.system,
             step.context.messages,
             step.limit,
+            gate(store, policy, step),
         )
         receipt["latency_ms"] = round((monotonic() - started) * 1000)
         finish(store, policy, step, state, text, receipt)

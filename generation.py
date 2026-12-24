@@ -44,9 +44,45 @@ def record(row):
     return {"id": rid, "state": state, "route": route, "receipt": receipt}
 
 
-def run_model(route, secret, system, messages, limit):
+def calls(store, room, reference, route, tokens, output, check, approved=False):
+    """Gate and record each request of one step, each in its own short transaction.
+
+    `check` rereads the authorization under the sandbox lock. It returns False if the
+    request may no longer be sent."""
+
+    def before(ordinal, model):
+        with store.connect() as db:
+            if not db.execute(
+                "select 1 from rooms where id=%s for update", (room,)
+            ).fetchone() or not check(db):
+                return "The authorization for this request has ended."
+            call = {
+                "provider": route["provider"],
+                "model": model,
+                "reason": route["reason"] if ordinal == 1 else "fallback after refusal",
+                "tokens": tokens,
+                "output": output,
+            }
+            try:
+                ledger.sending(db, room, reference, ordinal, call, approved=approved)
+            except ledger.Refused as error:
+                return str(error)
+        return None
+
+    def after(ordinal, outcome, receipt):
+        with store.connect() as db:
+            ledger.answered(db, room, reference, ordinal, outcome, receipt)
+
+    return before, after
+
+
+def run_model(route, secret, system, messages, limit, gate=None):
+    before, after = gate or (lambda *_: None, lambda *_: None)
     attempts: list[dict[str, str]] = []
-    for model in [route["model"], *route["fallbacks"]]:
+    for ordinal, model in enumerate([route["model"], *route["fallbacks"]], 1):
+        refused = before(ordinal, model)
+        if refused:
+            return "failed", "", {"attempts": attempts, "reason": refused}
         try:
             result = model_adapters.complete(
                 route["provider"], model, secret, system, messages, limit
@@ -57,19 +93,25 @@ def run_model(route, secret, system, messages, limit):
             receipt = asdict(result)
             del receipt["text"]
             receipt.update(
-                model=model, attempts=[*attempts, {"model": model, "state": state}]
+                model=model,
+                selected_model=route["model"],
+                attempts=[*attempts, {"model": model, "state": state}],
             )
+            after(ordinal, state, receipt)
             return state, text[:8000], receipt
         except model_adapters.Rejected:
             attempts.append({"model": model, "state": "rejected"})
+            after(ordinal, "rejected", {})
         except model_adapters.UnknownOutcome:
             attempts.append({"model": model, "state": "indeterminate"})
+            after(ordinal, "indeterminate", {})
             return "indeterminate", "", {"attempts": attempts}
         except Exception:  # noqa: BLE001 - a hosted request may already be charged.
             state = (
                 "failed" if route["provider"] == "deterministic" else "indeterminate"
             )
             attempts.append({"model": model, "state": state})
+            after(ordinal, state, {})
             return state, "", {"attempts": attempts}
     return "failed", "", {"attempts": attempts}
 

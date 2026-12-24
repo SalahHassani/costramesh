@@ -206,7 +206,7 @@ const officeAdmin=ui=>{
  async function attempts(view){
   const body=typed('div','','officeColumn'),filter=field(panel,'Show',{type:'select',options:[['','All attempts'],['held','In progress'],['settled','Usage known'],['unknown','Usage unknown'],['released','Nothing used']]})
   panel.append(body);filter.onchange=()=>refresh().catch(report)
-  const dollars=value=>value===null?'':'$'+Number(value).toFixed(4),agents=new Map((await request('/agents')).map(agent=>[agent.id,agent.name])),states={held:'In progress',settled:'Known',unknown:'Unknown',released:'Nothing used'}
+  const dollars=value=>value===null?'':value>0&&value<0.01?'less than $0.01':'$'+Number(value).toFixed(4),agents=new Map((await request('/agents')).map(agent=>[agent.id,agent.name])),states={held:'In progress',settled:'Known',unknown:'Unknown',released:'Nothing used'}
   if(!current(view))return
   await source(view,()=>request('/usage/attempts?limit=200'+(filter.value?'&state='+filter.value:'')),items=>swap(body,[items.length?table(['Started','Task','Agent','Provider','Reserved','Used','Cost','Source','State'],
    items.map(item=>[time(item.started),item.task||'',agents.get(item.agent)||'Removed agent',[item.provider,item.model].filter(Boolean).join(' · '),number(item.reserved_tokens)+' tokens'+(item.reserved_usd!==null?', '+dollars(item.reserved_usd):''),number(item.used_tokens)+' tokens',item.amount_usd===null?'Unknown':dollars(item.amount_usd),item.basis,states[item.state]||item.state])):empty('No attempts.')]))

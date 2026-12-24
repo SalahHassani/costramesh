@@ -50,7 +50,7 @@ CLASSES = {
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
         knowledge_versions project_versions projects run_artifacts shared_memories
         shared_memory_decisions versions""",
-    ANALYTICS: "agent_run_steps storage_samples usage_records",
+    ANALYTICS: "agent_run_steps model_calls storage_samples usage_records",
 }
 KIND = {table: kind for kind, names in CLASSES.items() for table in names.split()}
 # A repeated request is recognised for a day. A worker retries for minutes.

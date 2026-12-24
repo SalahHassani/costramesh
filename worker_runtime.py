@@ -223,6 +223,33 @@ def reap_task_leases(store):
             planning.expire_leases(db, room[0])
 
 
+def gate(store, policy, job):
+    def check(db):
+        return db.execute(
+            """select 1 from generation_jobs where room=%s and run=%s and lease=%s
+              and expires>clock_timestamp()""",
+            (job.room, job.run, job.lease),
+        ).fetchone() and authorized(db, job.room, job.run, policy)
+
+    reserved = 0
+    with store.connect() as db:
+        row = db.execute(
+            "select reserved_tokens from generation_runs where room=%s and id=%s",
+            (job.room, job.run),
+        ).fetchone()
+        if row:
+            reserved = row[0]
+    return generation.calls(
+        store,
+        job.room,
+        f"reply:{job.run}",
+        job.route,
+        reserved,
+        job.context["limit"],
+        check,
+    )
+
+
 def dispatch_reply(store, policy):
     job = claim(store, policy)
     if not job:
@@ -234,6 +261,7 @@ def dispatch_reply(store, policy):
         job.context["system"],
         job.context["messages"],
         job.context["limit"],
+        gate(store, policy, job),
     )
     receipt["latency_ms"] = round((monotonic() - started) * 1000)
     finish(store, policy, job, state, text, receipt)

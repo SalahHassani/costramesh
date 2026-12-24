@@ -1,0 +1,149 @@
+"""One logical step can send several requests. Each one is checked and recorded."""
+
+import json
+import time
+
+from office_team import agent, mission, owner, start, submit, task
+from test_agent_runtime import wait_state
+from test_budgets import attempts
+from test_membership import create
+
+import model_adapters
+import server
+from schema import VERSION
+
+
+def answer(calls, outcomes):
+    def complete(_provider, model, *_):
+        calls.append(model)
+        if outcomes.pop(0) == "rejected":
+            raise model_adapters.Rejected
+        return model_adapters.Completion(json.dumps(submit("Done")), 90, 10)
+
+    return complete
+
+
+def limit(client, headers, **values):
+    client.put("/usage/limits", headers=headers, json=values).raise_for_status()
+
+
+def run_once(client, headers, key, aid, state, **values):
+    task(client, headers, key, aid)
+    rid = start(client, headers, key, allow_provider=True, **values)
+    wait_state(client, headers, rid, state)
+    return client.get(f"/runtime/runs/{rid}", headers=headers).json()
+
+
+def scene(client, ws, **values):
+    headers = owner(ws, create(client))
+    mission(client, headers)
+    ada = agent(
+        client,
+        headers,
+        "Ada",
+        provider="ollama",
+        model="first",
+        alternative_models=["second"],
+        **values,
+    )
+    return headers, ada
+
+
+def test_a_request_limit_stops_the_fallback(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        headers, ada = scene(client, ws)
+        calls: list = []
+        monkeypatch.setattr(model_adapters, "complete", answer(calls, ["rejected"]))
+        limit(client, headers, requests=1)
+        run_once(client, headers, "one", ada, "failed")
+        assert len(calls) == 1
+        [record] = attempts(client, headers)
+        assert (record["state"], record["requests"]) == ("released", 1)
+        assert [call["outcome"] for call in record["calls"]] == ["rejected"]
+
+
+def test_two_requests_make_two_call_records_and_one_result(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        headers, ada = scene(client, ws)
+        calls: list = []
+        outcomes = ["rejected", "completed"]
+        monkeypatch.setattr(model_adapters, "complete", answer(calls, outcomes))
+        limit(client, headers, requests=2)
+        run_once(client, headers, "one", ada, "verifying")
+        [record] = attempts(client, headers)
+        assert (record["requests"], record["used_tokens"]) == (2, 100)
+        assert [(c["model"], c["outcome"]) for c in record["calls"]] == [
+            (calls[0], "rejected"),
+            (calls[1], "completed"),
+        ]
+
+
+def test_an_unpriced_fallback_is_refused(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        headers = owner(ws, create(client))
+        mission(client, headers)
+        rates = {"input_cost_microunits": 1, "output_cost_microunits": 1}
+        ada = agent(
+            client,
+            headers,
+            "Ada",
+            provider="openai",
+            model="gpt-priced",
+            alternative_models=["gpt-unpriced"],
+            model_specs={"gpt-priced": rates},
+        )
+        client.put(
+            f"/agents/{ada}/credential",
+            headers={**headers, "X-Provider-Key": "synthetic-key"},
+        ).raise_for_status()
+        monkeypatch.setenv("MESH_MODEL_PRICES", '{"gpt-priced":{"input":1,"output":1}}')
+        client.put(
+            "/usage/policy", headers=headers, json={"unknown_cost": "refuse"}
+        ).raise_for_status()
+        calls: list = []
+        monkeypatch.setattr(model_adapters, "complete", answer(calls, ["rejected"]))
+        run_once(client, headers, "one", ada, "failed")
+        assert calls == ["gpt-priced"]
+
+
+def test_a_held_allowance_resumes_without_anyone(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        headers, ada = scene(client, ws)
+        calls: list = []
+        monkeypatch.setattr(model_adapters, "complete", answer(calls, ["completed"]))
+        with server.store.connect() as db:
+            room = db.execute("select id from rooms").fetchone()[0]
+            db.execute(
+                """insert into usage_records(room,reference,agent,runtime,
+                  reserved_tokens,state) values(%s,'held',%s,'native',20000,'held')""",
+                (room, ada),
+            )
+        limit(client, headers, tokens=21000)
+        task(client, headers, "one", ada)
+        rid = start(client, headers, "one", allow_provider=True)
+        run = wait_for(client, headers, rid, lambda r: "budget_wait" in r["checkpoint"])
+        assert (run["state"], run["step_count"]) == ("ready", 0)
+        assert "reserved" in run["checkpoint"]["budget_wait"]["reason"]
+        with server.store.connect() as db:
+            db.execute("delete from usage_records where reference='held'")
+        wait_for(client, headers, rid, lambda r: r["state"] == "verifying")
+        assert len(calls) == 1
+
+
+def wait_for(client, headers, rid, ready, seconds=15):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        run = client.get(f"/runtime/runs/{rid}", headers=headers).json()
+        if ready(run):
+            return run
+        time.sleep(0.1)
+    raise AssertionError(run)
+
+
+def test_the_migration_adds_the_call_table(client):
+    from old_schema import upgrade
+
+    upgrade(server.store, 37)
+    with server.store.connect() as db:
+        assert db.execute("select revision from mesh_schema").fetchone()[0] == VERSION
+        db.execute("select 1 from model_calls")

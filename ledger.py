@@ -124,6 +124,36 @@ create table usage_policies(
  actor text not null, changed timestamptz not null default clock_timestamp(),
  primary key(room,subject));
 """
+# Every request that leaves the server, one row each. A step can need several, when a model
+# refuses and another one is tried. The row is written before the request is sent, so a
+# worker that dies leaves it open and the trigger closes it as indeterminate.
+CALLS = """
+create table model_calls(
+ room bigint not null references rooms on delete cascade, reference text not null,
+ ordinal int not null check(ordinal>=1), provider text not null, model text not null,
+ reason text not null, price_basis text not null check(price_basis in ('price_list','unpriced')),
+ reserved_tokens bigint not null, reserved_usd numeric(14,6),
+ outcome text not null default 'sent', input_tokens bigint, output_tokens bigint,
+ started timestamptz not null default clock_timestamp(), ended timestamptz,
+ primary key(room,reference,ordinal));
+create or replace function close_attempt() returns trigger language plpgsql as $$
+declare attempt text := case tg_table_name
+  when 'agent_run_steps' then 'run:'||(to_jsonb(new)->>'run')||':'||(to_jsonb(new)->>'step')
+  else 'reply:'||(to_jsonb(new)->>'id') end;
+begin
+ if new.state not in ('queued','running') then
+  update model_calls set ended=clock_timestamp(),outcome='indeterminate'
+  where room=new.room and reference=attempt and ended is null;
+ end if;
+ if new.state not in ('queued','running','indeterminate') then
+  update usage_records set closed=clock_timestamp(),
+    state=case when state='held' then 'unknown' else state end
+  where room=new.room and closed is null and reference=attempt;
+  -- Budget was given back, so runs that wait for it may look again at once.
+  update agent_runs set checkpoint=checkpoint-'budget_wait'
+  where room=new.room and state='ready' and checkpoint ? 'budget_wait';
+ end if; return null; end $$;
+"""
 MILLION = Decimal(1_000_000)
 # Who sends the bill for a command line tool, unless its owner set it up otherwise.
 BILLED_BY = {"claude-code": "anthropic", "codex": "openai"}
@@ -297,12 +327,94 @@ def settle(db, room, agent, lease, values):
 
 
 def unused(db, room, reference):
-    """Nothing was sent, so nothing can have been spent."""
+    """Nothing was used. Requests that were sent and refused still count as requests."""
     db.execute(
-        """update usage_records set state='released',settled=true,requests=0,
+        """update usage_records set state='released',settled=true,
+          requests=(select count(*) from model_calls c
+            where c.room=usage_records.room and c.reference=usage_records.reference),
           closed=coalesce(closed,clock_timestamp())
         where room=%s and reference=%s and not settled""",
         (room, reference),
+    )
+
+
+def sending(db, room, reference, ordinal, call, *, approved=False):
+    """Check one request against the budgets as they are now, and write it down.
+
+    The caller holds the sandbox lock and commits before the request leaves. `call` names
+    provider, model, reason, the tokens it may use and how many of them are output."""
+    held = db.execute(
+        """select agent,task,requests,reserved_tokens,reserved_usd from usage_records
+        where room=%s and reference=%s and state='held'""",
+        (room, reference),
+    ).fetchone()
+    agent, task, _, own_tokens, own_usd = held or (None, None, None, 0, None)
+    provider, model, tokens = call["provider"], call["model"], call["tokens"]
+    output = min(call["output"], tokens)
+    price = estimate(model, tokens - output, 0, output) if tokens else None
+    if held:
+        if (
+            unknown_cost(provider, "native", model, False)
+            and (rule := policy(db, room, agent)) != "allow"
+            and not (rule == "approve" and approved)
+        ):
+            raise Refused(f"The cost of {model} is unknown, and that is not allowed.")
+        for limit in limits(db, room, agent, None, task, provider):
+            name = f"this {limit['scope']}"
+            if (
+                limit["requests"] is not None
+                # The record already counts one request for this step.
+                and limit["used_requests"] - (held[2] or 0) + ordinal
+                > limit["requests"]
+            ):
+                raise Refused(f"The request limit of {name} is reached.")
+            if limit["tokens"] is not None and (
+                limit["used_tokens"] + limit["held_tokens"] - own_tokens + tokens
+                > limit["tokens"]
+            ):
+                raise Refused(f"The token limit of {name} has no room for {model}.")
+            if (
+                limit["amount_usd"] is not None
+                and price is not None
+                and limit["used_usd"] + limit["held_usd"] - (own_usd or 0) + price
+                > limit["amount_usd"]
+            ):
+                raise Refused(f"The dollar limit of {name} has no room for {model}.")
+        db.execute(
+            """update usage_records set model=%s,requests=%s,reserved_usd=%s
+            where room=%s and reference=%s""",
+            (model, ordinal, price, room, reference),
+        )
+    db.execute(
+        """insert into model_calls(room,reference,ordinal,provider,model,reason,
+          price_basis,reserved_tokens,reserved_usd) values(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (
+            room,
+            reference,
+            ordinal,
+            provider,
+            model,
+            call["reason"],
+            "unpriced" if price is None else "price_list",
+            tokens,
+            price,
+        ),
+    )
+
+
+def answered(db, room, reference, ordinal, outcome, receipt):
+    """How one request ended. Only the first report of it counts."""
+    db.execute(
+        """update model_calls set ended=clock_timestamp(),outcome=%s,input_tokens=%s,
+          output_tokens=%s where room=%s and reference=%s and ordinal=%s and ended is null""",
+        (
+            outcome,
+            receipt.get("input_tokens"),
+            receipt.get("output_tokens"),
+            room,
+            reference,
+            ordinal,
+        ),
     )
 
 
@@ -639,7 +751,7 @@ def attempts(db, room, state=None, limit=100):
         "started",
         "closed",
     ]
-    return [
+    found = [
         dict(zip(names, row, strict=True))
         for row in db.execute(
             """select reference,run,step,agent,worker,task,runtime,provider,model,state,
@@ -650,6 +762,16 @@ def attempts(db, room, state=None, limit=100):
             (room, state, state, limit),
         )
     ]
+    calls: dict[str, list] = {}
+    fields = ["ordinal", "model", "reason", "price_basis", "reserved_usd", "outcome"]
+    fields += ["input_tokens", "output_tokens", "started", "ended"]
+    for reference, *values in db.execute(
+        f"""select reference,{",".join(fields)} from model_calls
+        where room=%s and reference=any(%s) order by reference,ordinal""",
+        (room, [item["reference"] for item in found]),
+    ):
+        calls.setdefault(reference, []).append(dict(zip(fields, values, strict=True)))
+    return [{**item, "calls": calls.get(item["reference"], [])} for item in found]
 
 
 NOTE = (

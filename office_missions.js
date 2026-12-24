@@ -266,7 +266,7 @@ const officeMissions=ui=>{
     typed('h3','Code'),found.code.length?table(['Project','Task','Agent','Revision','State',''],found.code.map(code=>[code.project,code.task,code.name,code.head+' on version '+code.base,state(code.state),action('Review '+code.project,()=>navigate('Files and Artifacts',code.id))])):empty('No code workspace belongs to this mission.')]))
   }
   async function usage(){
-   const dollars=value=>value===null?'':'$'+Number(value).toFixed(4)
+   const dollars=value=>value===null?'':value>0&&value<0.01?'less than $0.01':'$'+Number(value).toFixed(4)
    await source(view,read,found=>swap(body,found.usage===null?[empty('A coordinator can see what a mission costs.')]:[
     typed('p','Reported comes from the tool, estimated from your price list. They are never added together, and neither is an invoice.','officeMuted'),
     found.usage.length?table(['Task','Agent','Runs on','Tries','Tokens','Reported','Estimated','Unknown cost','Time'],found.usage.map(line=>[line.task||'',line.name,ui.runtimeName(line.runtime),number(line.attempts),number(line.tokens),dollars(line.reported_usd),dollars(line.estimated_usd),line.unknown?number(line.unknown)+' tries':'',officeCharts.span(line.seconds)])):empty('No agent has used anything yet.')]))

@@ -48,6 +48,7 @@ const officeTasks=ui=>{
   node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+(run.step_count===1?' step':' steps'),time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
   if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
   if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
+  if(run.state==='ready'&&checkpoint.budget_wait)node.append(typed('p','Waiting for budget. '+checkpoint.budget_wait.reason,'officeWorker'))
   if(run.directive)node.append(typed('p','Pending control · '+run.directive,'officeMuted'))
   if(checkpoint.handover){
    const taken=typed('details'),from=checkpoint.handover

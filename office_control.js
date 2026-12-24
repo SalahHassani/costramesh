@@ -15,7 +15,7 @@ const officeControl=ui=>{
   head.append(typed('strong',title));if(tag)head.append(badge(tag,look))
   node.append(head);if(note)node.append(typed('small',note));return node
  }
- const dollars=value=>'$'+Number(value).toFixed(2)
+ const dollars=value=>value>0&&value<0.01?'less than $0.01':'$'+Number(value).toFixed(2)
  function budget(money){
   if(money.fullest)return [money.fullest.percent+'%',money.fullest.scope==='mission'?'of the mission limit':'of the fullest limit',money.fullest.percent>=100?'bad':money.warnings.length?'wait':'']
   const known=[money.reported_usd!==null&&dollars(money.reported_usd)+' reported',money.estimated_usd!==null&&dollars(money.estimated_usd)+' estimated'].filter(Boolean)

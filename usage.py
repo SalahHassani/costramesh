@@ -21,6 +21,13 @@ update generation_runs set state='indeterminate',reserved_tokens=100000
 """
 
 
+class Busy(HTTPException):
+    """The budget is only held by work in progress, so waiting may be enough."""
+
+    def __init__(self, detail):
+        super().__init__(409, detail)
+
+
 class Allowance(BaseModel):
     tokens: int = Field(ge=0, le=10_000_000)
 
@@ -52,13 +59,20 @@ def reserve(db, room, agent, amount, agent_limit, route, output=0, task=None):
     """Check one model call against every budget. The caller stores what comes back."""
     held, used, _ = totals(db, room)
     personal_held, personal_used, _ = totals(db, room, agent)
-    if amount and (
-        held + used + amount > limit(db, room)
-        or personal_held + personal_used + amount > agent_limit
-    ):
-        raise HTTPException(
-            409, "The model request would exceed its local token allowance."
-        )
+    if amount:
+        for name, taken, spent, most in (
+            ("sandbox", held, used, limit(db, room)),
+            ("agent", personal_held, personal_used, agent_limit),
+        ):
+            if spent + amount > most:
+                raise HTTPException(
+                    409,
+                    f"The model request would exceed the local token allowance of this {name}.",
+                )
+            if spent + taken + amount > most:
+                raise Busy(
+                    f"The local token allowance of this {name} is held by work in progress."
+                )
     want = ledger.Attempt(
         agent, "native", route["provider"], route.get("model") or "", task=task
     )
@@ -66,6 +80,8 @@ def reserve(db, room, agent, amount, agent_limit, route, output=0, task=None):
     try:
         return ledger.reserve(db, room, want, bound=(amount, price))
     except ledger.Refused as error:
+        if error.waiting:
+            raise Busy(str(error)) from error
         raise HTTPException(409, str(error)) from error
 
 
