@@ -1,6 +1,6 @@
 // The control centre: what is going on, what waits for a person, and what the machines do.
 const officeControl=ui=>{
- const {typed,row,empty,action,field,facts,badge,table,swap,numbers,request,source,navigate,time,panel,state,number,current,report,refresh,runtimeName}=ui
+ const {download,typed,row,empty,action,field,facts,badge,table,swap,numbers,request,source,navigate,time,panel,state,number,current,report,refresh,runtimeName}=ui
  const ago=value=>{
   if(!value)return 'never'
   const seconds=Math.max(0,(Date.now()-Date.parse(value))/1000)
@@ -168,7 +168,7 @@ const officeControl=ui=>{
     await refresh()
    },true))
    if(found.started)node.append(action('Read the results',()=>navigate('Tasks')))
-   if(found.started&&!step)node.append(typed('p','Done. You accepted the fix, the review and the mission.','officeText'))
+   if(found.started&&!step)node.append(typed('p','Done. You accepted the fix, the review and the mission.','officeText'),action('Download the reviewed package',()=>download('/export/package','costramesh-mission.zip'),true))
    swap(panel,[node])
   })
  }

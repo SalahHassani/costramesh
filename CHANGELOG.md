@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M79, added:** an accepted mission can be downloaded as a package with its changes, results, checks, reviews and costs, and a script that checks it and applies it to the recorded base. It applies today's access rules and leaves out restricted or removed files. [Export](docs/export.md)
 - **M78, added:** **Try a bug fix** on an empty office runs a first mission without a model, key or container. A scripted builder and reviewer are labelled as simulations, the bundled test really runs before and after the fix, and you accept the results in the usual way. Choices that differ from the plan: the check runs on this computer instead of in a container, because only code shipped with CostraMesh is run.
 - **M77, changed:** the office overview asked the database about six times for every agent. It now costs the same with one agent or twenty. Hidden pages stop polling and catch up when seen. The protected-sandbox guard moved from `coding.py` to `access_control.py`, and `pytest.ini` removes the databases of passed tests.
 - **M76, fixed:** an approval view that finished loading while you were typing could replace the box with an empty one, so **Send answer** sent nothing and failed. Older loads are now dropped, what you typed survives a redraw, a decision cannot be sent twice, and an empty answer says what is missing. A decision also shows what the task was built on and what waits for it.

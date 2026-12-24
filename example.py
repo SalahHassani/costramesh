@@ -7,6 +7,7 @@ person or a model wrote is ever run here.
 """
 
 import difflib
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -165,11 +166,11 @@ def write(db, room, actor, before, after):
         db, room, actor, planning.Mission(revision=0, objective=OBJECTIVE)
     )
     files = [
-        resources.append(db, room, ACTOR, "example-" + name, text.encode())
-        for name, text in (
-            ("ticket.py", FIX),
-            ("test_ticket.py", TEST),
-            ("fix.patch", PATCH),
+        {**resources.append(db, room, ACTOR, "example-" + name, text.encode()), **path}
+        for name, text, path in (
+            ("ticket.py", FIX, {"path": "ticket.py"}),
+            ("test_ticket.py", TEST, {"path": "test_ticket.py"}),
+            ("fix.patch", PATCH, {}),
         )
     ]
     results = (
@@ -218,4 +219,10 @@ def write(db, room, actor, before, after):
                 {"command": COMMAND, "state": after, "on": "after the change"},
             ],
             files=files if not needs else [],
+            base={}
+            if needs
+            else {
+                "ticket.py": hashlib.sha256(BUG.encode()).hexdigest(),
+                "test_ticket.py": hashlib.sha256(TEST.encode()).hexdigest(),
+            },
         )

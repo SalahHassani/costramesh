@@ -1,7 +1,11 @@
 """One logical step can send several requests. Each one is checked and recorded."""
 
+import io
 import json
+import subprocess
+import sys
 import time
+import zipfile
 
 import psycopg
 import pytest
@@ -11,6 +15,7 @@ from test_agent_runtime import wait_state
 from test_budgets import attempts, desk, queue
 from test_membership import create, key_join
 
+import example
 import model_adapters
 import server
 from schema import VERSION
@@ -428,3 +433,36 @@ def test_the_first_mission_reaches_an_accepted_result_without_a_model(client):
             ).raise_for_status()
             step = client.get("/example", headers=headers).json()["next"]
         assert steps == ["accept_task", "accept_task", "accept_mission"]
+
+
+def test_the_accepted_package_applies_to_its_base(client, tmp_path):
+    with client.websocket_connect("/stream") as ws:
+        headers = owner(ws, create(client))
+        assert client.get("/export", headers=headers).status_code == 409
+        step = client.post("/example/start", headers=headers).json()["next"]
+        while step:
+            path = (
+                f"/plan/tasks/{step['task']}/accept"
+                if step["action"] == "accept_task"
+                else "/operations/accept"
+            )
+            client.post(path, headers=headers, json={"revision": step["revision"]})
+            step = client.get("/example", headers=headers).json()["next"]
+        first = client.get("/export/package", headers=headers).raise_for_status()
+        assert client.get("/export/package", headers=headers).content == first.content
+        package, base = tmp_path / "package", tmp_path / "base"
+        zipfile.ZipFile(io.BytesIO(first.content)).extractall(package)
+        base.mkdir()
+        (base / "ticket.py").write_text(example.BUG)
+        (base / "test_ticket.py").write_text(example.TEST)
+
+        def run(*args, cwd):
+            return subprocess.run(
+                [sys.executable, *args], cwd=cwd, capture_output=True, check=False
+            )
+
+        assert run(package / "verify.py", base, cwd=tmp_path).returncode == 0
+        assert run("-m", "unittest", "test_ticket", cwd=base).returncode == 0
+        # A base that moved on is noticed.
+        (base / "ticket.py").write_text("changed")
+        assert run(package / "verify.py", base, cwd=tmp_path).returncode != 0

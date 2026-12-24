@@ -44,6 +44,7 @@ import collaboration
 import control_room
 import conversations
 import coordination
+import deliverable
 import evaluation
 import events
 import example
@@ -524,6 +525,7 @@ app.include_router(knowledge.routes(access))
 app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(example.routes(access))
+app.include_router(deliverable.routes(access))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(templates.routes(access))

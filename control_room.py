@@ -971,7 +971,7 @@ def mission(db, room, revision):
     ]
     if item["history"] == "recorded":
         kept = {
-            (str(file["file"]), file["version"])
+            (str(file.get("file") or file.get("id")), file["version"])
             for entry in item["record"]["tasks"]
             for file in entry.get("files", [])
         }

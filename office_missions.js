@@ -157,6 +157,7 @@ const officeMissions=ui=>{
    const ready=office.approvals.find(one=>one.kind==='mission')
    if(item.history==='partial')links.append(typed('p','Partial history: this objective was never accepted, so tasks show their names and state as they are today.','officeWorker'))
    if(item.reopened)links.append(typed('p','Reopened after it was accepted.','officeWorker'))
+   if(manageMission&&item.accepted&&item.history!=='partial'&&item.state==='completed')links.append(action('Download package',()=>download('/export/package','costramesh-mission.zip')))
    if(ready)links.append(action('Accept mission',async()=>{await request('/operations/accept','POST',{revision:item.revision});await refresh()},true))
    links.append(action(now.halted?'Resume mission':'Stop mission',async()=>{
     if(!now.halted&&!confirm('Stop new agent steps and tool calls in this mission?'))return
