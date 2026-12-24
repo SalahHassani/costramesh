@@ -34,3 +34,9 @@ Each agent shows **Chat**, **Tasks** or both, and whether it is ready, busy or o
 Each sandbox has a daily limit of chat replies (100, or 0 to 10,000). The bar shows how many are used. When it is reached the agents stop and you can still write. The chat tools do not report tokens, so their token use is unknown.
 
 A time or request limit of **Usage and Costs** is now shared: each start takes what is left divided by the agents waiting to start, at least 120 seconds or 3 requests. A running agent gets more time before its part ends, and unused parts go back at once. A request count of an A2A agent is not raised while it runs.
+
+## Few rights
+
+A chat turn gets no tools, no settings of yours and no keys, whatever a message says. **Stop** and **Stop all agents** also end the running tool within a few seconds. **Stop all agents** sets the chat to Quiet, pauses the agents and stops the mission.
+
+A task agent uses a container when Docker or Podman is installed and `MESH_AGENT_IMAGE` names the image ([isolation](isolation.md)). Otherwise the agent card says that tasks run as you. A new agent may only execute tasks. More rights are given for one hour at most, from the agent card, and are taken back by themselves. Only people can give rights.

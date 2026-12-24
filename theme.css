@@ -124,3 +124,5 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #devicesError:empty{display:none}
 #devicesError{color:#d0453b}
 #passkeyJoin[hidden],#recoveryPanel[hidden]{display:none}
+.agentCard .rights{flex-basis:100%;font-size:12px;padding:4px 8px}
+#stopAll{color:#b3261e;border-color:#e3a6a1}

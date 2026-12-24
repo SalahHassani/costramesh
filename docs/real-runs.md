@@ -123,3 +123,7 @@ Uses a little of your plans.
 ## Passkeys on your own device (M86)
 
 Open `http://localhost:8787`, then **My devices → Add a passkey** with your fingerprint or PIN. Leave, and use **Sign in with a passkey**. Sign the session out on a second browser and expect the first to stop. Tests used a simulated authenticator.
+
+## A real tool in a container from the one-line connect (M87)
+
+Needs Docker and the image of docs/isolation.md. Set `MESH_AGENT_IMAGE` to its digest, add an agent with **Tasks**, and expect no "without a container" note. Then ask it to read a file of your home folder and expect it to fail.

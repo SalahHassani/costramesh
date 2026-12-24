@@ -29,6 +29,8 @@ function renderRoster(){
    tag.textContent=can
    card.append(tag)
   }
+  if(a.tasks&&a.contained===false){const p=document.createElement('p');p.textContent='Tasks run as you, without a container.';card.append(p)}
+  if(a.tasks&&!$('addAgent').hidden)card.append(rightPicker(a))
   if(a.problem){const p=document.createElement('p');p.textContent=a.problem;card.append(p)}
   return card
  }))
@@ -111,3 +113,21 @@ function renderChips(tasks){
 }
 window.addEventListener('mesh-office-connected',()=>setTimeout(refreshRoster,300))
 setInterval(()=>{if(!document.hidden&&!$('room').hidden)refreshRoster()},5000)
+// More rights only for an hour, and only when a person picks them.
+function rightPicker(a){
+ const pick=document.createElement('select')
+ pick.className='rights'
+ pick.setAttribute('aria-label','Give '+a.name+' one more right for an hour')
+ pick.replaceChildren(new Option('+ Right for 1 hour',''),...[['task.plan','Plan tasks'],['task.delegate','Hand on tasks'],['task.review','Review'],['agent.message','Message agents'],['knowledge.publish','Publish findings']].map(([v,l])=>new Option(l,v)))
+ pick.onchange=async()=>{
+  if(!pick.value)return
+  try{await taskSend('/agents/'+a.agent+'/grant','POST',{permission:pick.value,minutes:60});pick.options[0].text='Given for 1 hour'}
+  catch(err){pick.options[0].text=err.message}
+  pick.value=''
+ }
+ return pick
+}
+$('stopAll').onclick=async()=>{
+ if(!confirm('Stop every agent now? Chat is set to Quiet, agents are paused and the mission is stopped.'))return
+ try{await taskSend('/stop-all','POST');refreshRoster()}catch(err){report(err)}
+}

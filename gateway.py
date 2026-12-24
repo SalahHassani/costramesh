@@ -33,6 +33,7 @@ import knowledge
 import knowledge_index
 import ledger
 import planning
+import rights
 import resources
 import shared_memory
 import teamwork
@@ -1085,6 +1086,8 @@ def beat(caller, body, *, alone=False):
         worker_event(
             db, room, caller.agent, "agent.worker.returned", instance=str(body.instance)
         )
+    if not alone:
+        rights.expire(db, room)
     halted = db.execute(
         "select 1 from primary_missions where room=%s and halted", (room,)
     ).fetchone()

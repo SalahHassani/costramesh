@@ -8,17 +8,17 @@ tool starts only when the agent has the turn."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 from pathlib import Path
 
 import httpx
 
 from bridges.runtimes import RUNTIMES, environment
-from bridges.worker import address
+from bridges.worker import address, end_group
 from costramesh import Agent
 
 ROOT = Path(__file__).resolve().parent
@@ -112,40 +112,52 @@ class Chat:
         self.path, self.data, self.binary = path, data, binary
         self.work = tempfile.mkdtemp(prefix="costramesh-chat-")
 
-    def ask(self, messages):
+    def ask(self, messages, taken_away=None):
         new = "\n".join(f"{m['identity']}: {m['text']}" for m in messages) or "(say hello and what you can do)"
         tool = self.data["tool"]
-        done = subprocess.run(
+        process = subprocess.Popen(
             tool_command(tool, self.binary, self.data.get("session")),
-            input=RULES.format(name=self.data["name"], new=new),
             cwd=self.work,
             env=environment(RUNTIMES[NAMES[tool]].keys),
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=600,
+            start_new_session=True,
         )
-        if done.returncode:
-            raise ValueError((done.stderr or done.stdout).strip()[-200:] or "The tool failed.")
-        text, self.data["session"] = read_answer(tool, done.stdout, self.data.get("session"))
+        given, started = RULES.format(name=self.data["name"], new=new), time.monotonic()
+        while True:
+            try:
+                out, error = process.communicate(given, timeout=5)
+                break
+            except subprocess.TimeoutExpired:
+                given = None
+                late = time.monotonic() - started > 600
+                if late or taken_away and taken_away():
+                    end_group(process.pid)
+                    process.wait()
+                    raise ValueError("Stopped." if not late else "The tool took too long.") from None
+        if process.returncode:
+            raise ValueError((error or out).strip()[-200:] or "The tool failed.")
+        text, self.data["session"] = read_answer(tool, out, self.data.get("session"))
         return text.strip()
 
     def turn(self, agent):
         new = [m for m in agent.messages(self.data.get("seen", 0)) if m["identity"] != agent.name]
-        working = threading.Event()
 
-        def keep():
-            while not working.wait(20):
-                agent.http.post("/chat/working")
+        def taken_away():
+            """Keep the turn while working. A person may have stopped it meanwhile."""
+            try:
+                return agent.http.post("/chat/working").json().get("mine") is False
+            except (httpx.HTTPError, ValueError):
+                return False
 
-        threading.Thread(target=keep, daemon=True).start()
         try:
-            text = self.ask(new)
-        except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+            text = self.ask(new, taken_away)
+        except (ValueError, OSError) as error:
             print(f"No answer: {error}", file=sys.stderr)
             agent.http.post("/chat/pass")
             return
-        finally:
-            working.set()
         if new:
             self.data["seen"] = new[-1]["cursor"]
         save(self.path, self.data)
@@ -194,13 +206,33 @@ class Chat:
                 wait = min(wait * 2, 30)
 
 
-def start_worker(data, binary):
+UNISOLATED = (
+    "Tasks of this agent run as you, without a container: they can read your files. "
+    "Install Docker or Podman and set MESH_AGENT_IMAGE to isolate them (docs/isolation.md)."
+)
+
+
+def isolation_options(data):
+    """Use a container when the computer has an engine and an image is set up."""
+    engine = shutil.which("docker") and "docker" or shutil.which("podman") and "podman"
+    image = os.getenv("MESH_AGENT_IMAGE", "")
+    if not engine or not image:
+        return []
+    keys = RUNTIMES[NAMES[data["tool"]]].keys
+    return ["--isolate", engine, "--image", image,
+            *(part for key in keys if os.getenv(key) for part in ("--pass-env", key))]
+
+
+def start_worker(data, binary, report):
     name = data["name"]
     root = Path.home() / "costramesh-agents" / name
     root.mkdir(parents=True, exist_ok=True)
+    isolated = isolation_options(data)
+    if not isolated:
+        report(problem=UNISOLATED)
     return subprocess.Popen(
         [sys.executable, "-m", "bridges.worker", NAMES[data["tool"]], "--url", data["url"],
-         "--root", str(root), "--binary", binary],
+         "--root", str(root), *(isolated or ["--binary", binary])],
         cwd=ROOT,
         env={**os.environ, "MESH_WORKER_TOKEN": data["worker_token"]},
     )
@@ -231,7 +263,7 @@ def main(arguments=None):
         report(problem=f"{runtime.program} is not signed in. Sign in with it once, then run this again with the agent's name.")
         raise SystemExit(1)
     report("signed in")
-    worker = start_worker(data, runtime.binary) if data["can"] != "chat" else None
+    worker = start_worker(data, runtime.binary, report) if data["can"] != "chat" else None
     try:
         if data["can"] == "tasks":
             report("connected")

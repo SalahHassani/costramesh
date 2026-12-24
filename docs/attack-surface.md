@@ -21,6 +21,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/agents/{agent}/capabilities` | session | `read` |
 | POST | `/agents/{agent}/capabilities/{name}/proofs` | session | `mission.manage` |
 | GET | `/agents/{agent}/contract` | session | `read` |
+| POST | `/agents/{agent}/grant` | session | `studio.write` |
 | PUT | `/agents/{aid}` | session | `studio.write` |
 | DELETE | `/agents/{aid}/credential` | session | `studio.write` |
 | PUT | `/agents/{aid}/credential` | session | `studio.write` |
@@ -245,6 +246,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/shared-memory/{reference}` | session | `read` |
 | POST | `/shared-memory/{reference}/decisions` | session | `mission.manage` |
 | POST | `/shared-memory/{reference}/erase` | session and owner token | `mission.manage` |
+| POST | `/stop-all` | session | `post` |
 | WebSocket | `/stream` | sandbox ID, name and member key |  |
 | GET | `/studio.js` | **nothing** |  |
 | GET | `/studio/circles` | session | `studio.read` |

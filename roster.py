@@ -48,6 +48,12 @@ def roster(db, room):
     ).fetchall():
         item = entry(name)
         item["tasks"] = agent
+        item["agent"] = agent
+        item["contained"] = not db.execute(
+            """select 1 from gateway_workers w where w.room=%s and w.agent=%s::uuid
+            and w.details->'environment'->>'isolation'='none'""",
+            (room, agent),
+        ).fetchone()
         if seen:
             item["state"] = "busy" if busy or item["state"] == "busy" else "ready"
     for name, problem in db.execute(

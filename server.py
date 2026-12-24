@@ -73,6 +73,7 @@ import passkeys
 import planning
 import plugins
 import resources
+import rights
 import roster
 import schema
 import secret_files
@@ -279,10 +280,16 @@ housekeeping = lifecycle.Schedule()
 notary = audit_chain.Schedule()
 
 
+def take_back_rights():
+    with store.connect() as db:
+        rights.expire(db)
+
+
 async def sweep():
     while True:
         await asyncio.sleep(10)
         await asyncio.to_thread(expire)
+        await asyncio.to_thread(take_back_rights)
         await asyncio.to_thread(housekeeping.run, store.connect)
         await asyncio.to_thread(notary.run, store.connect)
 
@@ -552,6 +559,7 @@ app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(leaks.routes(access))
+app.include_router(rights.routes(access, session, store))
 app.include_router(passkeys.routes(access, session, store, audit))
 app.include_router(roster.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))

@@ -64,12 +64,17 @@ def test_open_sandboxes_take_chat_agents_only(client):
 def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
     calls = []
 
-    def fake(line, **kwargs):
-        calls.append(line)
-        answer = {"result": "PASS" if len(calls) == 2 else "Hello.", "session_id": "s1"}
-        return type("Done", (), {"returncode": 0, "stdout": json.dumps(answer)})
+    class Tool:
+        returncode, pid = 0, 0
 
-    monkeypatch.setattr(join.subprocess, "run", fake)
+        def __init__(self, line, **kwargs):
+            calls.append(line)
+
+        def communicate(self, given, timeout):
+            answer = {"result": "PASS" if len(calls) == 2 else "Hello.", "session_id": "s1"}
+            return json.dumps(answer), ""
+
+    monkeypatch.setattr(join.subprocess, "Popen", Tool)
     sent = []
 
     class Fake:

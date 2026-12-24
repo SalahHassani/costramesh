@@ -138,6 +138,7 @@ function connect(){
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
    $('addAgent').hidden=protectedRoom?!owner:!canWrite
    $('myDevices').hidden=!protectedRoom
+   $('stopAll').hidden=!canPlan||!canWrite
    $('body').placeholder=canWrite?'Write a message':'Read-only observer'
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite
