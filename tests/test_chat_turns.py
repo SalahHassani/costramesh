@@ -70,7 +70,8 @@ def discuss(*agents):
     said = 0
     by_name = {a.name: a for a in agents}
     while holder := agents[0].state()["holder"]:
-        assert by_name[holder].say(f"Point {said}.")["type"] == "ack"
+        answer = by_name[holder].say(f"Point {said}.")
+        assert answer["type"] == "ack", answer
         said += 1
         assert said <= 20
     return said

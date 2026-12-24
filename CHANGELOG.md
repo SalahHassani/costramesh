@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M90, trial and release check:** twenty fixed chat questions (17 right), `python -m release_package` for a signed preview, review/ and docs/release-preview.md. Real-agent runs, the five-person trial and the outside review are not done.
 - **M89, one command:** `./costra start|stop|update|backup|restore|doctor`, daily backups with seven kept and their age on the page, and an update that goes back if it fails. See docs/local.md.
 - **M88, a stronger server** (schema 49): the app works as an account that cannot change the audit records, members and addresses have per-minute limits, `python -m vault_rotate`, a dependency check on every push, and the container image again has every module. See docs/strength.md.
 - **M87, few rights** (schema 48): task agents use a container when set up and say so when not, rights for one hour, **Stop all agents**, and a stopped chat turn ends the tool.

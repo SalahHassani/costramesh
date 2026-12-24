@@ -13,3 +13,5 @@ __pycache__/
 # Local walkthrough recordings
 /docs/m1-demo.webm
 /docs/m2-demo.webm
+dist/
+*.key

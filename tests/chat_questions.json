@@ -1,0 +1,28 @@
+{
+  "agents": {
+    "claude": "design, writing, documents, wording and planning",
+    "codex": "python code, tests, debugging, database and errors"
+  },
+  "questions": [
+    ["Why do the python tests fail on Monday?", "codex"],
+    ["Can you improve the wording of our welcome page?", "claude"],
+    ["The database query is slow, what should we check?", "codex"],
+    ["Help me with planning next week.", "claude"],
+    ["I get errors when I log in.", "codex"],
+    ["Write two documents for the new members.", "claude"],
+    ["Is there a bug in this code?", "codex"],
+    ["What would a calmer design look like?", "claude"],
+    ["Debugging the worker takes forever, any idea?", "codex"],
+    ["Please check my writing before I send it.", "claude"],
+    ["claude, what do you make of the failing tests?", "claude"],
+    ["codex, can you draft the announcement?", "codex"],
+    ["How do I make the login page friendlier?", "claude"],
+    ["The server crashes with a stack trace.", "codex"],
+    ["Which colour fits the header?", "claude"],
+    ["Add a test for the upload function.", "codex"],
+    ["Summarise what we agreed in our documents.", "claude"],
+    ["The migration broke the database.", "codex"],
+    ["Give the meeting notes a clear structure.", "claude"],
+    ["Refactor this function, please.", "codex"]
+  ]
+}
