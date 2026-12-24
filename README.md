@@ -71,16 +71,23 @@ Use synthetic data and keep the server on your own machine for now. See the [ope
 
 ## Start locally
 
-You need Linux x86-64, Python 3.12, Git and a regular (non-root) user account.
+You need Linux x86-64, Python 3.11 or 3.12 with `venv`, Git and a regular (non-root) user account.
 
 ```sh
 git clone https://github.com/SalahHassani/costramesh.git
 cd costramesh
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m uvicorn server:app --host 127.0.0.1 --port 8787 --ws-max-size 65536
+./costra start
 ```
+
+The first start installs what it needs. It also makes one backup a day and keeps seven.
+
+| Command | What it does |
+|---|---|
+| `./costra stop` | Stops the server and the backups |
+| `./costra update` | Backs up, updates and checks; goes back if anything fails |
+| `./costra backup` | Makes a checked backup in `.data/backups` |
+| `./costra restore [folder]` | Restores the newest or the named backup into a separate copy |
+| `./costra doctor` | Checks the installation and says what to do next |
 
 Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. The browser defaults to a persistent protected sandbox. Clear **Keep this sandbox until I close it** for a seven-day protected preview, or choose **Open** for a disposable room.
 
@@ -265,7 +272,7 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 | Sandboxes and access | [Workspace](docs/workspace.md) · [Export a reviewed mission](docs/export.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
 | Missions and collaboration | [Virtual office](docs/office.md) · [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
 | Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [External agents](docs/external-agents.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |
-| Security and operations | [Security boundaries and reporting](docs/security.md) · [Threat model and review](docs/threat-model.md) · [Attack surface](docs/attack-surface.md) · [Trusted and isolated execution](docs/isolation.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) · [Failures and recovery](docs/failures.md) · [Performance and load](docs/performance.md) · [Events](docs/events.md) · [Validate your agents](docs/validation.md) · [Data lifecycle](docs/retention.md) · [Usage, cost and limits](docs/usage.md) · [What an agent can do](docs/capabilities.md) · [The agent contract](docs/agent-contract.md) · [Audit trail](docs/audit-trail.md) · [Shared memory](docs/shared-memory.md) · [Agent memory](docs/memory.md) · [How agents are chosen](docs/scheduling.md) · [Agents working together](docs/collaboration.md) · [Mission templates](docs/templates.md) · [Agents with their own protocol](docs/remote-agents.md) · [Deployment](docs/deployment.md) · [A stronger server](docs/strength.md) · [Runbooks](docs/runbooks.md) |
+| Security and operations | [Security boundaries and reporting](docs/security.md) · [Threat model and review](docs/threat-model.md) · [Attack surface](docs/attack-surface.md) · [Trusted and isolated execution](docs/isolation.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) · [Failures and recovery](docs/failures.md) · [Performance and load](docs/performance.md) · [Events](docs/events.md) · [Validate your agents](docs/validation.md) · [Data lifecycle](docs/retention.md) · [Usage, cost and limits](docs/usage.md) · [What an agent can do](docs/capabilities.md) · [The agent contract](docs/agent-contract.md) · [Audit trail](docs/audit-trail.md) · [Shared memory](docs/shared-memory.md) · [Agent memory](docs/memory.md) · [How agents are chosen](docs/scheduling.md) · [Agents working together](docs/collaboration.md) · [Mission templates](docs/templates.md) · [Agents with their own protocol](docs/remote-agents.md) · [Deployment](docs/deployment.md) · [A stronger server](docs/strength.md) · [One command](docs/local.md) · [Runbooks](docs/runbooks.md) |
 | Architecture | [Project status](docs/project-summary.md) · [External agent milestones](docs/external-agents-status.md) · [Foundation milestones](docs/foundation-status.md) · [Report of M61 to M70](docs/m61-m70-report.md) · [Runs left to do](docs/real-runs.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) · [M25–M31 architecture and acceptance coverage](docs/verification.md) |
 | Design history | [M0 sandbox](docs/design/m0.md) · [M1 task board](docs/design/m1.md) · [M2 interoperability](docs/design/m2.md) · [M3 trust model](docs/design/m3.md) · [M7 coding workspace](docs/design/m7.md) |
 | Protocol specifications | [Chat and replay](spec/v0.1.md) · [Task transitions](spec/tasks.md) · [Notice missions](spec/missions.md) · [Federation](spec/federation.md) |

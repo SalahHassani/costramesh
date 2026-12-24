@@ -103,6 +103,7 @@
 !workspace.css
 !vault_rotate.py
 !db_roles.py
+!local_run.py
 !rights.py
 !passkeys.py
 !roster.py

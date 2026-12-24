@@ -1,0 +1,39 @@
+#!/bin/sh
+# CostraMesh on your own computer: ./costra start | stop | status | update | backup | restore | doctor
+set -eu
+cd "$(dirname "$(readlink -f "$0")")"
+
+fail() {
+    echo "$1" >&2
+    echo "Next step: $2" >&2
+    exit 1
+}
+
+[ "$(id -u)" != 0 ] || fail "The local database does not run as root." "Run ./costra as your normal user."
+
+if [ ! -x .venv/bin/python ]; then
+    python=""
+    for name in python3.12 python3.11 python3; do
+        if command -v "$name" >/dev/null 2>&1 &&
+            "$name" -c 'import sys; sys.exit(not (3, 11) <= sys.version_info[:2] <= (3, 12))'; then
+            python="$name"
+            break
+        fi
+    done
+    [ -n "$python" ] || fail "Python 3.11 or 3.12 is needed." "Install it, for example: sudo apt install python3.12 python3.12-venv"
+    echo "Preparing CostraMesh. The first time takes a few minutes."
+    "$python" -m venv .venv || {
+        rm -rf .venv
+        fail "Python could not make its environment." "Install the venv package, for example: sudo apt install python3.12-venv"
+    }
+fi
+
+wanted=$(sha256sum requirements.txt | cut -d' ' -f1)
+if [ "$(cat .venv/.requirements 2>/dev/null)" != "$wanted" ]; then
+    echo "Installing what CostraMesh needs."
+    .venv/bin/python -m pip install -q -r requirements.txt ||
+        fail "The installation stopped." "Check your internet connection, then run ./costra again."
+    echo "$wanted" >.venv/.requirements
+fi
+
+exec .venv/bin/python -m local_run "$@"

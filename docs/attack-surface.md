@@ -39,6 +39,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/audit/report` | session | `read` |
 | GET | `/audit/tasks/{task}` | session | `read` |
 | GET | `/audit/timeline` | session | `read` |
+| GET | `/backup-age` | session | `read` |
 | GET | `/capabilities` | session | `read` |
 | GET | `/charts.js` | **nothing** |  |
 | GET | `/chat` | session | `read` |

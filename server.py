@@ -7,6 +7,7 @@ import secrets
 import time
 from collections import Counter
 from contextlib import asynccontextmanager, contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 from queue import Empty, Full, LifoQueue
 from typing import Literal
@@ -73,6 +74,7 @@ import outbound
 import passkeys
 import planning
 import plugins
+import recovery
 import resources
 import rights
 import roster
@@ -741,6 +743,21 @@ app.include_router(collaboration.routes(access, policy, audit))
 @app.get("/release")
 def release_report():
     return FileResponse(Path(__file__).with_name("release.html"))
+
+
+@app.get("/backup-age")
+def backup_age(authorization: str = Header(default="")):
+    """Hours since the newest backup of a server run with ./costra, for its members."""
+    with access(authorization, "read"):
+        folder = os.getenv("MESH_BACKUPS", "")
+        found = recovery.dated(Path(folder)) if folder and Path(folder).is_dir() else []
+        if not found:
+            return {"kept": bool(folder), "hours": None}
+        made = datetime.strptime(found[-1].name, recovery.DATED).replace(tzinfo=UTC)
+        return {
+            "kept": True,
+            "hours": round((datetime.now(UTC) - made).total_seconds() / 3600, 1),
+        }
 
 
 @app.get("/ready")

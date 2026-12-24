@@ -148,7 +148,7 @@ function connect(){
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'
    attempt=0
-   authorization=m.authorization;refresh().catch(report)
+   authorization=m.authorization;refresh().catch(report);showBackupAge()
    window.dispatchEvent(new Event('mesh-office-connected'))
    pending.forEach(p=>s.send(p));return
   }
@@ -308,4 +308,13 @@ function renderBoard(items){
    board.append(card)
   }
  }
+}
+
+// Only a server run with ./costra keeps daily backups and says how old the newest is.
+async function showBackupAge() {
+  const reply = await fetch('/backup-age', {headers: {Authorization: authorization}})
+  if (!reply.ok) return
+  const {kept, hours} = await reply.json()
+  const age = hours < 1 ? 'less than an hour' : hours < 48 ? `${Math.round(hours)} hours` : `${Math.round(hours / 24)} days`
+  $('backupAge').textContent = !kept ? '' : hours === null ? 'No backup yet' : `Newest backup: ${age} old`
 }
