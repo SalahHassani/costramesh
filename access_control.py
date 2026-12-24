@@ -8,6 +8,8 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+import passkeys
+
 SCHEMA = """
 create table if not exists member_keys(
  room bigint, name text, digest bytea not null, expires timestamptz not null,
@@ -130,6 +132,7 @@ def revoke(db, room, name):
 
     A new key for the same name must not bring back worker keys that somebody created
     with the old one."""
+    passkeys.forget(db, room, name)
     if not db.execute(
         "delete from member_keys where room=%s and name=%s", (room, name)
     ).rowcount:
@@ -213,7 +216,9 @@ class Authenticator:
   where k.room=%s and k.name=%s and a.human=%s and k.expires>now()""",
             (room, j.name, j.human),
         ).fetchone()
-        return bool(row and secrets.compare_digest(row[0], j.key_digest))
+        if row and secrets.compare_digest(row[0], j.key_digest):
+            return True
+        return j.human and passkeys.session_valid(db, room, j.name, j.key_digest)
 
 
 class PolicyEngine:

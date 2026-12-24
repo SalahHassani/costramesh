@@ -155,6 +155,17 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/outbound` | session | `outbound.request` |
 | POST | `/outbound/{rid}/execute` | session | `outbound.execute` |
 | POST | `/outbound/{rid}/review` | session and owner token | `outbound.review` |
+| GET | `/passkeys.js` | **nothing** |  |
+| POST | `/passkeys/confirm/options` | session | `read` |
+| POST | `/passkeys/confirm/verify` | session | `post` |
+| GET | `/passkeys/devices` | session | `read` |
+| POST | `/passkeys/login/options` | **nothing** |  |
+| POST | `/passkeys/login/verify` | **nothing** |  |
+| POST | `/passkeys/recover` | **nothing** |  |
+| POST | `/passkeys/register/options` | session | `post` |
+| POST | `/passkeys/register/verify` | session | `post` |
+| DELETE | `/passkeys/sessions/{sid}` | session | `post` |
+| DELETE | `/passkeys/{pid}` | session | `post` |
 | POST | `/peer/v1/pull` | signature of a paired peer |  |
 | GET | `/peers.js` | **nothing** |  |
 | POST | `/plan` | session | `plan` |

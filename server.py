@@ -69,6 +69,7 @@ import missions
 import operations
 import orchestration
 import outbound
+import passkeys
 import planning
 import plugins
 import resources
@@ -511,6 +512,8 @@ def access(authorization, action):
                     raise HTTPException(429, reason)
             yield db, row[0], j.name
             if not reading:
+                if j.key_digest:
+                    passkeys.touch(db, row[0], j.key_digest)
                 audit.write(db, row[0], j.name, action)
     finally:
         # Only now, because this transaction held the sandbox and was rolled back.
@@ -549,6 +552,7 @@ app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(leaks.routes(access))
+app.include_router(passkeys.routes(access, session, store, audit))
 app.include_router(roster.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))
 app.include_router(connect.routes(access, session, store))
@@ -586,6 +590,11 @@ def chat_script():
 @app.get("/theme.css")
 def theme_styles():
     return FileResponse(Path(__file__).with_name("theme.css"))
+
+
+@app.get("/passkeys.js")
+def passkey_script():
+    return FileResponse(Path(__file__).with_name("passkeys.js"))
 
 
 @app.get("/roster.js")
@@ -778,6 +787,7 @@ def issue_key(
 ):
     with access(authorization, "key.issue") as (db, room, actor):
         plugins.owner(db, room, x_owner)
+        passkeys.require(db, room, actor, session(authorization).key_digest)
         if (
             member.name == actor
             or not db.execute(
@@ -796,6 +806,7 @@ def revoke_key(
 ):
     with access(authorization, "key.revoke") as (db, room, actor):
         plugins.owner(db, room, x_owner)
+        passkeys.require(db, room, actor, session(authorization).key_digest)
         if (
             member.name == actor
             or not db.execute(
@@ -813,7 +824,7 @@ def revoke_key(
 
 
 @app.post("/admin")
-def admin(cmd: Admin):
+def admin(cmd: Admin, authorization: str = Header(default="")):
     with store.read_transaction() as db:
         row = db.execute(
             "select id,owner from rooms where invite=%s and expires>now()",
@@ -836,6 +847,12 @@ def admin(cmd: Admin):
             raise HTTPException(403)
         audit.write(db, room, "owner", cmd.action)
         if cmd.action == "close":
+            # Where people use passkeys, closing needs one of them. Recovery stays open.
+            if db.execute("select 1 from passkeys where room=%s", (room,)).fetchone():
+                found = session(authorization)
+                if not found or found.sandbox_id != cmd.sandbox_id:
+                    raise HTTPException(403, passkeys.CONFIRM)
+                passkeys.require(db, room, found.name, found.key_digest)
             schema.remove_rooms(db, "id=%s", (room,))
             return {"closed": True}
         if cmd.action == "recover":
@@ -972,6 +989,8 @@ def advance(db, j, cursor, post, joining, previous):
     room, version, security, j.signing_scope, j.persistent = row
     if not auth.valid(db, room, security, j):
         raise PermissionError(room)
+    if writing and j.key_digest:
+        passkeys.touch(db, room, j.key_digest)
     if joining:
         if not policy.check(j.name, "join", room):
             raise PermissionError

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M86, safer sign-in** (schema 47): passkeys, recovery codes, **My devices**, short sessions, and the passkey again before risky actions. See [docs/passkeys.md](docs/passkeys.md).
 - **M85, fair limits** (schema 46): a start takes a fair part of a time or request limit, a running agent can get more time, and the chat has a daily reply limit with a meter.
 - **M84, clear roles and tasks from the chat** (schema 45): agent cards with Chat, Tasks and state, a reason with a fix when nobody answers, and **Make this a task** with a draft that a person starts.
 - **M83, keys stay out of the chat:** a pasted key is warned about and refused, in the chat, office conversations, task text and file names. Coordinators can remove a message and search stored ones.

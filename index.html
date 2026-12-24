@@ -67,6 +67,10 @@
 <button id="recoverKey" type="button">Get a new member key</button></details>
 </div>
 <button id="join">Join</button>
+<button id="passkeyJoin" type="button" hidden>Sign in with a passkey</button>
+<details id="recoveryPanel" hidden><summary>Lost your passkey devices?</summary>
+<label for="recoveryCode">Recovery code</label><input id="recoveryCode" autocomplete="off" maxlength="40">
+<button id="recoveryJoin" type="button">Sign in once with this code</button></details>
 <details id="requestAccessPanel">
 <summary>Request access with an invitation code</summary>
 <label for="enrollmentCode">Invitation code</label>
@@ -82,7 +86,7 @@
 </form>
 </section>
 <section id="room" hidden>
-<div class="row roomNav"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="leave">Leave</button></div>
+<div class="row roomNav"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="myDevices" hidden>My devices</button><button id="leave">Leave</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
 <div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small></div>
 <div id="roomError" role="alert"></div>
@@ -195,6 +199,14 @@
 <p id="draftError" role="alert"></p>
 <div class="row"><button class="primary">Start the task</button><button type="button" data-dismiss>Cancel</button></div>
 </form></dialog>
+<dialog id="devices" aria-labelledby="devicesTitle">
+<div class="row"><h2 id="devicesTitle">My devices</h2><button id="exitDevices" type="button">Close</button></div>
+<p id="devicesHint">A passkey signs you in with your fingerprint, face or device PIN.</p>
+<div class="row"><input id="passkeyLabel" aria-label="Name of this device" placeholder="Name of this device" maxlength="60"><button id="addPasskey" type="button" class="primary">Add a passkey</button></div>
+<div id="passkeyList"></div>
+<h3>Signed in</h3><div id="sessionList"></div>
+<div id="recoveryShow" hidden><h3>Recovery codes</h3><p>Print or write these down now. Each works once. They are not shown again.</p><pre id="recoveryCodes"></pre></div>
+<p id="devicesError" role="alert"></p></dialog>
 <dialog id="peerDesk" aria-labelledby="peerTitle">
 <div class="row"><h2 id="peerTitle">Peer link</h2><button id="exitPeers">Done</button></div>
 <p role="alert" id="peerError"></p><div id="peerContent"></div></dialog>
@@ -258,5 +270,5 @@
 </form>
 <div id="outcome" hidden></div>
 </dialog>
-<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/workspace.js"></script>
+<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/passkeys.js"></script><script src="/workspace.js"></script>
 <script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

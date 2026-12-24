@@ -71,7 +71,7 @@ function suggestMode(text){
 // Keys: warn before sending, remove afterwards. The server checks again in any case.
 let allowSecret=null
 function looksLikeKey(text){
- if(/(?<![A-Za-z0-9])(cm|cmw|cmi|cmc)_[A-Za-z0-9_-]{20,}/.test(text))return 'own'
+ if(/(?<![A-Za-z0-9])(cm|cmw|cmi|cmc|cms)_[A-Za-z0-9_-]{20,}/.test(text))return 'own'
  return /-----BEGIN [A-Z ]*PRIVATE KEY|\b(sk|rk|pk)[-_](ant-|proj-|live_|test_)?[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[A-Z0-9]{16}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}/.test(text)?'other':null
 }
 function warnLeak(kind,text,message){

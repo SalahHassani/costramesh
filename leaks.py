@@ -10,7 +10,7 @@ from fastapi import APIRouter, Header, HTTPException
 import access_control as acl
 import redaction
 
-OURS = re.compile(r"(?<![A-Za-z0-9])(?:cm|cmw|cmi|cmc)_[A-Za-z0-9_-]{20,}")
+OURS = re.compile(r"(?<![A-Za-z0-9])(?:cm|cmw|cmi|cmc|cms)_[A-Za-z0-9_-]{20,}")
 # An owner token has no prefix, so it is compared with the one of this sandbox.
 BARE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])")
 WARNING = {

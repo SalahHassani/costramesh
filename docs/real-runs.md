@@ -119,3 +119,7 @@ Uses a little of your plans.
 2. Add Codex the same way. Ask a question without any @name. Expect one answer, then a short discussion that stops after at most 6 messages.
 3. Choose **Only claude**, ask again, and expect Codex to stay silent. Press **Stop** during an answer and expect that it never appears.
 4. Leave both waiting for an hour. The usage pages of your plans should show nothing new.
+
+## Passkeys on your own device (M86)
+
+Open `http://localhost:8787`, then **My devices → Add a passkey** with your fingerprint or PIN. Leave, and use **Sign in with a passkey**. Sign the session out on a second browser and expect the first to stop. Tests used a simulated authenticator.

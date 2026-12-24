@@ -116,3 +116,11 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #draftError:empty{display:none}
 #draftError{color:#d0453b}
 #chatMeter{width:90px;height:10px;margin-left:auto}
+
+/* Devices */
+#devices{width:min(560px,94vw)}
+.deviceRow{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:14px;overflow-wrap:anywhere}
+#recoveryCodes{columns:2;font-size:15px;background:var(--wash);border-radius:12px;padding:14px}
+#devicesError:empty{display:none}
+#devicesError{color:#d0453b}
+#passkeyJoin[hidden],#recoveryPanel[hidden]{display:none}

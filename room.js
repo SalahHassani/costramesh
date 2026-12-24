@@ -42,7 +42,7 @@ $('entry').onsubmit=async e=>{
   if($('security').value==='key'){
    memberKey=$('memberKey').value.trim();owner=$('ownerKey').value.trim()||null
    if(!id||!memberKey)throw Error('Enter the room ID and a key or invitation.')
-   if(!memberKey.startsWith('cm_')){
+   if(!/^cms?_/.test(memberKey)){
     const result=await request('/invitations/redeem',{sandbox_id:id,name:nameTag,human:true,invitation:memberKey})
     memberKey=result.api_key
     $('roomError').textContent='Invitation accepted. Copy your member key before leaving to rejoin.'
@@ -137,6 +137,7 @@ function connect(){
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
    $('addAgent').hidden=protectedRoom?!owner:!canWrite
+   $('myDevices').hidden=!protectedRoom
    $('body').placeholder=canWrite?'Write a message':'Read-only observer'
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite

@@ -76,7 +76,7 @@ function openDraft(message,text,name){
  $('draftError').textContent=''
  $('taskDraft').showModal()
 }
-async function send(path,method,data){
+async function taskSend(path,method,data){
  const r=await fetch(path,{method,headers:{Authorization:authorization,'Content-Type':'application/json'},body:data&&JSON.stringify(data)})
  const answer=await r.json()
  if(!r.ok)throw Error(typeof answer.detail==='string'?answer.detail:'The task was not started.')
@@ -87,11 +87,11 @@ $('draftForm').onsubmit=async e=>{
  const key='chat-'+crypto.randomUUID().slice(0,8),agent=$('draftAgent').value
  const name=$('draftAgent').selectedOptions[0].text.split(' (')[0]
  try{
-  if(!await chatGet('/plan/mission'))await send('/plan/mission','PUT',{revision:0,objective:$('draftName').value})
-  await send('/plan/tasks','PUT',{key,title:$('draftName').value,instructions:$('draftText').value,
+  if(!await chatGet('/plan/mission'))await taskSend('/plan/mission','PUT',{revision:0,objective:$('draftName').value})
+  await taskSend('/plan/tasks','PUT',{key,title:$('draftName').value,instructions:$('draftText').value,
    criteria:'A person accepts the result.',assignee:agent})
-  await send('/runtime/runs','POST',{key,task:key,allow_provider:true,allow_unknown_cost:true})
-  if(draftFrom)await send('/chat/tasks','POST',{task:key,message:draftFrom,agent:name})
+  await taskSend('/runtime/runs','POST',{key,task:key,allow_provider:true,allow_unknown_cost:true})
+  if(draftFrom)await taskSend('/chat/tasks','POST',{task:key,message:draftFrom,agent:name})
   $('taskDraft').close()
   refreshRoster()
  }catch(err){$('draftError').textContent=err.message}

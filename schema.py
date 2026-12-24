@@ -24,6 +24,7 @@ import lifecycle
 import membership
 import operations
 import orchestration
+import passkeys
 import planning
 import security
 import shared_memory
@@ -35,7 +36,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 46
+VERSION = 47
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -218,6 +219,9 @@ def migrate(db, previous):
     if previous < 46:
         db.execute(chat_turns.DAILY)
         db.execute("update mesh_schema set revision=46")
+    if previous < 47:
+        db.execute(passkeys.SCHEMA)
+        db.execute("update mesh_schema set revision=47")
 
 
 def rollback_indexes(db):

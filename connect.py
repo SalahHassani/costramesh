@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 import access_control as acl
 import chat_turns
+import passkeys
 import plugins
 
 SCHEMA = """
@@ -129,6 +130,7 @@ def routes(access, session, store):
         with access(authorization, "key.issue" if protected else "post") as (db, room, actor):
             if protected:
                 plugins.owner(db, room, x_owner)
+                passkeys.require(db, room, actor, found.key_digest)
             elif wanted.can != "chat":
                 raise HTTPException(409, "Tasks need a protected sandbox.")
             if db.execute(
