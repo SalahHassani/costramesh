@@ -4,6 +4,7 @@ import io
 import json
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 
@@ -387,7 +388,7 @@ def test_the_overview_costs_the_same_with_one_or_twenty_agents(client, monkeypat
 
         def count(method):
             def run(self, query, *args, **kwargs):
-                counted.append(str(query))
+                counted.append((threading.get_ident(), str(query)))
                 return method(self, query, *args, **kwargs)
 
             return run
@@ -397,7 +398,9 @@ def test_the_overview_costs_the_same_with_one_or_twenty_agents(client, monkeypat
             counted.clear()
             found = client.get("/office/overview", headers=headers).json()
             monkeypatch.setattr(psycopg.Cursor, "execute", cursor)
-            return len(counted), found
+            # The background worker reads at the same time, on threads of its own.
+            [mine] = {thread for thread, query in counted if "with mine as" in query}
+            return sum(thread == mine for thread, _ in counted), found
 
         agent(client, headers, "Agent0")
         one, _ = look()
