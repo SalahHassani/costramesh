@@ -1,6 +1,11 @@
 """Mission stop, mission acceptance and operational state without private content."""
 
+import hashlib
+import json
+from uuid import uuid4
+
 from fastapi import APIRouter, Header, HTTPException
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 import planning
@@ -13,7 +18,88 @@ alter table primary_missions add column accepted_revision int;
 alter table primary_missions add column accepted_by text;
 alter table primary_missions add column accepted_note text;
 """
+# What a person accepted, written down once and never edited, so that later changes to
+# tasks and files do not rewrite history. Reopening only adds the time.
+DECISIONS = """
+create table mission_acceptances(
+ room bigint not null references rooms on delete cascade, id uuid not null,
+ revision int not null, digest text not null, manifest jsonb not null,
+ actor text not null, note text not null,
+ created timestamptz not null default clock_timestamp(), reopened timestamptz,
+ primary key(room,id));
+create index mission_acceptance_revision on mission_acceptances(room,revision,created);
+create function reopen_mission() returns trigger language plpgsql as $$ begin
+ update mission_acceptances set reopened=clock_timestamp()
+   where room=new.room and revision=old.accepted_revision and reopened is null;
+ return null; end $$;
+create trigger reopen_mission after update of accepted_revision on primary_missions
+ for each row when (old.accepted_revision is not null
+   and new.accepted_revision is distinct from old.accepted_revision
+   and old.accepted_revision=new.revision)
+ execute function reopen_mission();
+-- A task that loses its acceptance takes the acceptance of the mission with it.
+create function reopen_with_task() returns trigger language plpgsql as $$ begin
+ update primary_missions set accepted_revision=null
+   where room=new.room and accepted_revision is not null;
+ return null; end $$;
+create trigger reopen_with_task after update of status,accepted on work_tasks
+ for each row when (old.accepted is not null and new.accepted is null)
+ execute function reopen_with_task();
+"""
 QUEUE_LIMIT = 100
+
+
+def manifest(db, room, mission, tasks):
+    """The exact versions that a decision is about. It holds no time, so the same state
+    always gives the same digest."""
+    from agent_runtime import deliverables
+
+    entries = []
+    for task in sorted(tasks, key=lambda row: row["key"]):
+        key = task["key"]
+        entries.append(
+            {
+                "task": key,
+                "title": task["title"],
+                "state": task["status"],
+                "revision": task["revision"],
+                "result": hashlib.sha256((task["result"] or "").encode()).hexdigest(),
+                "accepted_by": task["accepted"],
+                **deliverables(db, room, key),
+                "checks": [
+                    {"id": str(cid), "file": file, "version": version, "state": state}
+                    for cid, file, version, state in db.execute(
+                        """select id,file,version,state from artifact_checks
+                        where room=%s and task=%s order by created,id""",
+                        (room, key),
+                    )
+                ],
+                "reviews": [
+                    {"id": str(rid), "verdict": verdict, "resolution": resolution}
+                    for rid, verdict, resolution in db.execute(
+                        """select id,verdict,resolution from agent_reviews
+                        where room=%s and task=%s order by created,id""",
+                        (room, key),
+                    )
+                ],
+            }
+        )
+    return {
+        "mission": mission["revision"],
+        "objective": mission["objective"],
+        "tasks": entries,
+    }
+
+
+def decision(row):
+    did, digest, actor, created = row
+    return {
+        "accepted": True,
+        "decision": did,
+        "digest": digest,
+        "by": actor,
+        "at": created,
+    }
 
 
 class Stop(BaseModel):
@@ -119,7 +205,11 @@ def routes(access):
             protected(db, room)
             mission = planning.mission(db, room)
             if not mission or mission["revision"] != body.revision:
-                raise HTTPException(409, "Reload the current objective.")
+                current = mission["revision"] if mission else 0
+                raise HTTPException(
+                    409,
+                    f"Reload the current objective. It is at revision {current}.",
+                )
             rows = planning.task_rows(db, room)
             if not rows or any(
                 row["status"] not in ("completed", "cancelled") for row in rows
@@ -136,14 +226,44 @@ def routes(access):
                     "Nobody has accepted the results of: "
                     + ", ".join(open_results[:10]),
                 )
+            found = manifest(db, room, mission, rows)
+            digest = hashlib.sha256(
+                json.dumps(found, sort_keys=True, default=str).encode()
+            ).hexdigest()
+            # A second approver, or a repeat after a lost answer, gets the first decision.
+            earlier = db.execute(
+                """select d.id,d.digest,d.actor,d.created from mission_acceptances d
+                join primary_missions m on m.room=d.room and m.accepted_revision=d.revision
+                where d.room=%s and d.reopened is null order by d.created desc limit 1""",
+                (room,),
+            ).fetchone()
+            if earlier and earlier[1] == digest:
+                return decision(earlier)
+            if earlier:
+                raise HTTPException(
+                    409,
+                    "The mission was accepted in another state. Reopen it first.",
+                )
+            did = uuid4()
+            made = db.execute(
+                """insert into mission_acceptances(room,id,revision,digest,manifest,actor,note)
+                values(%s,%s,%s,%s,%s,%s,%s) returning id,digest,actor,created""",
+                (room, did, body.revision, digest, Jsonb(found), actor, body.note),
+            ).fetchone()
             db.execute(
                 """update primary_missions set accepted_revision=revision,accepted_by=%s,
                 accepted_note=%s where room=%s""",
                 (actor, body.note, room),
             )
             planning.event(
-                db, room, None, actor, "mission.completed", revision=body.revision
+                db,
+                room,
+                None,
+                actor,
+                "mission.completed",
+                revision=body.revision,
+                decision=str(did),
             )
-            return {"accepted": True}
+            return decision(made)
 
     return router

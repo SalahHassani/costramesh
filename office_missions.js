@@ -155,6 +155,8 @@ const officeMissions=ui=>{
   links.append(action('Open mission',()=>navigate('Missions',{revision:item.revision}),true),action('Task graph',()=>navigate('Missions',{revision:item.revision,tab:'Task Graph'})))
   if(manageMission&&!now.accepted){
    const ready=office.approvals.find(one=>one.kind==='mission')
+   if(item.history==='partial')links.append(typed('p','Partial history: this objective was never accepted, so tasks show their names and state as they are today.','officeWorker'))
+   if(item.reopened)links.append(typed('p','Reopened after it was accepted.','officeWorker'))
    if(ready)links.append(action('Accept mission',async()=>{await request('/operations/accept','POST',{revision:item.revision});await refresh()},true))
    links.append(action(now.halted?'Resume mission':'Stop mission',async()=>{
     if(!now.halted&&!confirm('Stop new agent steps and tool calls in this mission?'))return

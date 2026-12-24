@@ -5,7 +5,7 @@ import time
 
 import pytest
 from gateway_worker import Worker
-from office_team import agent, mission, owner, start, submit, task
+from office_team import agent, events, mission, owner, spec, start, submit, task
 from test_agent_runtime import wait_state
 from test_budgets import attempts, desk, queue
 from test_membership import create
@@ -266,4 +266,50 @@ def test_a_task_no_worker_can_do_does_not_hide_the_next(desk):
         assert answer.status_code == 202, answer.text
     queue(desk, "plain")
     assert worker.claim()["task"] == "plain"
+
+
+def accept(client, headers, revision=1):
+    return client.post(
+        "/operations/accept", headers=headers, json={"revision": revision}
+    )
+
+
+def finish_all():
+    with server.store.connect() as db:
+        db.execute(
+            "update work_tasks set status='completed',accepted='Owner',result='r'"
+        )
+
+
+def test_an_acceptance_counts_once_and_keeps_its_history(desk):
+    client, headers, _, _ = desk
+    task(client, headers, "first")
+    finish_all()
+    one = accept(client, headers).raise_for_status().json()
+    again = accept(client, headers).raise_for_status().json()
+    assert again["decision"] == one["decision"] and again["at"] == one["at"]
+    assert len(events(client, headers, "mission.completed")) == 1
+    # A new task reopens it, and Missions and Overview say the same.
+    task(client, headers, "second")
+    [listed] = client.get("/office/missions", headers=headers).json()
+    assert (listed["state"], listed["reopened"]) == ("active", True)
+    finish_all()
+    two = accept(client, headers).raise_for_status().json()
+    assert two["decision"] != one["decision"]
+    # A new objective renames the task. The accepted one keeps what it had then.
+    mission(client, headers, revision=1, objective="Next", affected=["first"])
+    client.put(
+        "/plan/tasks",
+        headers=headers,
+        json=spec("first", title="Renamed", revision=task_revision(client, headers)),
+    ).raise_for_status()
+    old = client.get("/office/missions/1", headers=headers).json()
+    assert old["history"] == "recorded"
+    assert {t["key"]: t["title"] for t in old["tasks"]}["first"] != "Renamed"
+    assert accept(client, headers).status_code == 409
+
+
+def task_revision(client, headers, key="first"):
+    rows = client.get("/plan/tasks", headers=headers).json()
+    return next(row["revision"] for row in rows if row["key"] == key)
 

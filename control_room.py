@@ -826,24 +826,52 @@ def monitor(db, room):
 # ---- Missions and agents ------------------------------------------------------------------
 
 
-def missions(db, room):
-    """Every objective that this sandbox has had, newest first."""
+def missions(db, room, before=None, only=None):
+    """Every objective that this sandbox has had, newest first, 100 at a time."""
     now = standing(db, room)
-    accepted = {item["revision"]: item for item in finished(db, room)}
+    # The live state is the one column. An earlier objective keeps its last decision.
+    accepted = {
+        revision: {"by": actor, "at": created, "reopened": reopened}
+        for revision, actor, created, reopened in db.execute(
+            """select distinct on (revision) revision,actor,created,reopened
+            from mission_acceptances where room=%s order by revision,created desc""",
+            (room,),
+        )
+    }
+    # Decisions from before they were recorded are only known from their events.
+    for item in rows(
+        db,
+        """select (payload->>'revision')::int as revision,actor as by,created as at
+        from work_events where room=%s and kind='mission.completed'
+          and not payload ? 'decision' order by cursor""",
+        (room,),
+    ):
+        accepted.setdefault(
+            item["revision"], {"by": item["by"], "at": item["at"], "reopened": None}
+        )
     found = rows(
         db,
-        """select v.revision,v.actor,v.created,v.content->>'objective' as objective,
-          v.content->>'mode' as mode,
-          lead(v.created) over(order by v.revision) as until
-        from primary_mission_versions v where v.room=%s order by v.revision desc limit 100""",
-        (room,),
+        """select * from (select v.revision,v.actor,v.created,
+            v.content->>'objective' as objective,v.content->>'mode' as mode,
+            lead(v.created) over(order by v.revision) as until
+          from primary_mission_versions v where v.room=%s) all_revisions
+        where (%s::int is null or revision<%s) and (%s::int is null or revision=%s)
+        order by revision desc limit 100""",
+        (room, before, before, only, only),
     )
     for item in found:
         done = accepted.get(item["revision"])
-        item["accepted"] = done and {"by": done["by"], "at": done["at"]}
+        current = now and item["revision"] == now["revision"]
+        live = current and now["accepted"]
+        item["accepted"] = (
+            {"by": done["by"], "at": done["at"]}
+            if done and (live or not current and not done["reopened"])
+            else None
+        )
+        item["reopened"] = bool(done and done["reopened"] and not item["accepted"])
         item["state"] = (
             "completed"
-            if done
+            if item["accepted"]
             else "replaced"
             if item["until"]
             else "stopped"
@@ -855,9 +883,7 @@ def missions(db, room):
 
 def mission(db, room, revision):
     """One mission for its tabs. An earlier one shows the work done while it was valid."""
-    item = next(
-        (one for one in missions(db, room) if one["revision"] == revision), None
-    )
+    item = next(iter(missions(db, room, only=revision)), None)
     if not item:
         raise HTTPException(404, "There is no such mission.")
     item["constraints"] = (
@@ -882,6 +908,31 @@ def mission(db, room, revision):
             )
         }
         tasks = [task for task in tasks if task["key"] in touched]
+    record = db.execute(
+        """select manifest from mission_acceptances where room=%s and revision=%s
+        order by created desc limit 1""",
+        (room, revision),
+    ).fetchone()
+    item["history"] = "current" if not item["until"] else "partial"
+    if record and (item["until"] or item["accepted"]):
+        # Show what was accepted, with the names and versions it had then.
+        now = {task["key"]: task for task in tasks}
+        tasks = [
+            {
+                "depends_on": [],
+                **now.get(entry["task"], {}),
+                "key": entry["task"],
+                "title": entry["title"],
+                "status": entry["state"],
+                "revision": entry["revision"],
+                "accepted": entry["accepted_by"],
+                "changed": now.get(entry["task"], {}).get("revision")
+                != entry["revision"],
+            }
+            for entry in record[0]["tasks"]
+        ]
+        item["history"] = "recorded"
+        item["record"] = record[0]
     keys = {task["key"] for task in tasks}
     span["keys"] = list(keys)
     files = [
@@ -889,6 +940,15 @@ def mission(db, room, revision):
         for key in sorted(keys)
         for one in footprint.produced(db, room, key)["files"]
     ]
+    if item["history"] == "recorded":
+        kept = {
+            (str(file["file"]), file["version"])
+            for entry in item["record"]["tasks"]
+            for file in entry.get("files", [])
+        }
+        files = [
+            one for one in files if (str(one.get("file")), one.get("version")) in kept
+        ]
     code = rows(
         db,
         f"""select w.id,w.task,p.name as project,w.state,w.head,w.base,{NAMED} as name
@@ -1023,10 +1083,10 @@ def routes(access):
             return monitor(db, room)
 
     @router.get("/missions")
-    def objectives(authorization: str = Header()):
+    def objectives(authorization: str = Header(), before: int | None = None):
         with access(authorization, "read") as (db, room, actor):
             reader(db, room, actor)
-            return missions(db, room)
+            return missions(db, room, before)
 
     @router.get("/missions/{revision}")
     def one_mission(revision: str, authorization: str = Header()):
