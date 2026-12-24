@@ -4,6 +4,7 @@ With DATABASE_URL (or DATABASE_URL_FILE) the commands use that PostgreSQL server
 Without it they use an embedded data directory."""
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -395,27 +396,30 @@ def rotate(url, folder, keep, recipient=None):
 
     With a recipient, the readable copy exists only in the temporary folder."""
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for left in folder.glob("*Z.unfinished"):
-        shutil.rmtree(left)  # An earlier process was killed. Only one may run.
-    name = datetime.now(UTC).strftime(DATED)
-    unfinished = folder / f"{name}.unfinished"
-    try:
-        if recipient:
-            with tempfile.TemporaryDirectory(prefix="mesh-backup-") as place:
-                plain = Path(place) / "backup"
-                backup(url, plain)
-                verify(plain)
-                close(plain, unfinished, recipient)
-        else:
-            backup(url, unfinished)
-            verify(unfinished)
-    except BaseException:
-        shutil.rmtree(unfinished, ignore_errors=True)
-        raise
-    unfinished.rename(folder / name)
-    for old in dated(folder)[:-keep]:
-        shutil.rmtree(old)
-    return folder / name
+    with open(folder / ".lock", "a") as lock:
+        # The daily backup and one by hand can start together. The second one waits.
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for left in folder.glob("*Z.unfinished"):
+            shutil.rmtree(left)  # An earlier process was killed.
+        name = datetime.now(UTC).strftime(DATED)
+        unfinished = folder / f"{name}.unfinished"
+        try:
+            if recipient:
+                with tempfile.TemporaryDirectory(prefix="mesh-backup-") as place:
+                    plain = Path(place) / "backup"
+                    backup(url, plain)
+                    verify(plain)
+                    close(plain, unfinished, recipient)
+            else:
+                backup(url, unfinished)
+                verify(unfinished)
+        except BaseException:
+            shutil.rmtree(unfinished, ignore_errors=True)
+            raise
+        unfinished.rename(folder / name)
+        for old in dated(folder)[:-keep]:
+            shutil.rmtree(old)
+        return folder / name
 
 
 def dated(folder):
