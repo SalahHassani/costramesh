@@ -42,6 +42,7 @@ import circles
 import coding
 import chat_turns
 import collaboration
+import connect
 import control_room
 import conversations
 import coordination
@@ -348,7 +349,15 @@ app = FastAPI(lifespan=lifespan, max_body_size=MAX_BODY, docs_url=None, redoc_ur
 
 
 # These take a guess at a secret from anybody, or fill the disk. Every call counts.
-OPEN = ("/sandboxes", "/admin", "/invitations/redeem", "/membership/requests", "/peer/")
+OPEN = (
+    "/sandboxes",
+    "/admin",
+    "/invitations/redeem",
+    "/membership/requests",
+    "/peer/",
+    "/connect/redeem",
+    "/connect/progress",
+)
 OPEN_PER_MINUTE, REFUSED_PER_MINUTE = 60, 240
 
 
@@ -536,6 +545,7 @@ app.include_router(artifact_checks.routes(access, policy))
 app.include_router(worker_status.routes(access))
 app.include_router(conversations.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))
+app.include_router(connect.routes(access, session, store))
 app.include_router(knowledge.routes(access))
 app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
@@ -570,6 +580,11 @@ def chat_script():
 @app.get("/theme.css")
 def theme_styles():
     return FileResponse(Path(__file__).with_name("theme.css"))
+
+
+@app.get("/connect.js")
+def connect_script():
+    return FileResponse(Path(__file__).with_name("connect.js"))
 
 
 @app.get("/release.js")

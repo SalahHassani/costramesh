@@ -110,3 +110,12 @@ Uses about ten runs. Use a small project of your own with tests, and at least tw
 ## 12. Pilot with first-time testers (M80)
 
 Not run. The steps and the target are in the [pilot plan](m71-m80-report.md#pilot-plan). Real comparisons of one agent with and without a reviewer also belong here.
+
+## Group chat with real agents (M81, M82)
+
+Uses a little of your plans.
+
+1. In a protected sandbox press **+ Add an agent**, add Claude Code as **Chat** and run the line. Expect four ticks and a hello.
+2. Add Codex the same way. Ask a question without any @name. Expect one answer, then a short discussion that stops after at most 6 messages.
+3. Choose **Only claude**, ask again, and expect Codex to stay silent. Press **Stop** during an answer and expect that it never appears.
+4. Leave both waiting for an hour. The usage pages of your plans should show nothing new.

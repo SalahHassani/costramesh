@@ -37,7 +37,7 @@ CLASSES = {
         mesh_schema mesh_history peer_links primary_missions profiles registered_tools
         room_usage_budgets shared_memory_policies usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
-    TEMPORARY: """api_processes api_sessions request_limits gateway_requests peer_nonces wake_queue worker_heartbeats""",
+    TEMPORARY: """api_processes api_sessions connect_codes request_limits gateway_requests peer_nonces wake_queue worker_heartbeats""",
     HISTORY: """agent_delegations agent_memories agent_memory_versions agent_questions agent_runs artifact_checks
         conversation_messages conversations delegated_tasks envelopes generation_runs
         message_envelopes message_recipients messages mission_events missions

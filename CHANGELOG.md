@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M82, add an agent with one command** (schema 44): a one-time code, no key to paste, live steps, and one program (`join.py`) for chat and tasks.
 - **M81, group chat without @names** (schema 43): agents take turns by themselves, with a turn limit, **Stop** and a switch for who answers. New chat look with light and dark. See [docs/chat.md](docs/chat.md).
 - **Independent check of M71 to M80, fixed:**
   - The command that the office shows for connecting an agent now starts with `.venv/bin/python`, so it works without activating the environment. With another Python, `bridges` says what to do instead of failing with a traceback.

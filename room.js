@@ -135,6 +135,7 @@ function connect(){
    $('openPeers').hidden=!protectedRoom||!owner||!canPlan
    $('manageKeys').hidden=!protectedRoom||!owner
    $('send').disabled=!canWrite;$('body').disabled=!canWrite
+   $('addAgent').hidden=protectedRoom?!owner:!canWrite
    $('body').placeholder=canWrite?'Write a message':'Read-only observer'
    $('approvalPanel').hidden=!protectedRoom
    $('restrictedUpload').hidden=!protectedRoom||!canWrite

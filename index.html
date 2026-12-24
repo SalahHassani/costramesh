@@ -88,7 +88,7 @@
 <div id="roomError" role="alert"></div>
 <div id="work"><aside id="resources" aria-label="Shared resources">
 <h2>Workspace</h2>
-<details open><summary>Participants</summary><div id="people"></div></details>
+<details open><summary>Participants</summary><div id="people"></div><button id="addAgent" type="button" class="primary" hidden>+ Add an agent</button></details>
 <details open><summary>Files</summary>
 <input hidden id="picker" type="file"><button id="upload">Upload file</button>
 <button id="restrictedUpload" hidden>Upload restricted</button>
@@ -158,6 +158,29 @@
 </form></dialog>
 </section>
 </main>
+<dialog id="connectAgent" aria-labelledby="connectTitle">
+<div class="row"><h2 id="connectTitle">Add an agent</h2><button id="exitConnect" type="button">Close</button></div>
+<form id="connectForm">
+<fieldset class="choiceCards"><legend>Which tool?</legend>
+<label><input type="radio" name="tool" value="claude-code" checked><b>Claude Code</b><span>Uses your Claude plan</span></label>
+<label><input type="radio" name="tool" value="codex"><b>Codex</b><span>Uses your ChatGPT plan</span></label></fieldset>
+<fieldset class="choiceCards"><legend>What may it do?</legend>
+<label><input type="radio" name="can" value="chat" checked><b>Chat</b><span>Answers in the conversation</span></label>
+<label><input type="radio" name="can" value="tasks"><b>Tasks</b><span>Works on tasks you give it</span></label>
+<label><input type="radio" name="can" value="both"><b>Both</b><span>Chats and takes tasks</span></label></fieldset>
+<small id="tasksNeed" hidden>Tasks need a protected sandbox.</small>
+<label for="agentName">Name in the chat</label><input id="agentName" required pattern="[A-Za-z0-9_\-]+" maxlength="32" value="claude">
+<label for="agentAbout">Good at (optional)</label><input id="agentAbout" maxlength="300" placeholder="e.g. python tests, reviews, writing">
+<button class="primary">Get the command</button>
+</form>
+<div id="connectLine" hidden>
+<p>Run this one line in a terminal on your computer. It works once, for 10 minutes.</p>
+<pre id="connectCommand"></pre><button id="copyConnect" type="button" class="primary">Copy</button>
+<ol id="connectSteps" aria-live="polite"></ol>
+<small>Later, after a restart: <code id="connectAgain"></code></small>
+</div>
+<p id="connectError" role="alert"></p>
+</dialog>
 <dialog id="peerDesk" aria-labelledby="peerTitle">
 <div class="row"><h2 id="peerTitle">Peer link</h2><button id="exitPeers">Done</button></div>
 <p role="alert" id="peerError"></p><div id="peerContent"></div></dialog>
@@ -221,5 +244,5 @@
 </form>
 <div id="outcome" hidden></div>
 </dialog>
-<script src="/room.js"></script><script src="/chat.js"></script><script src="/workspace.js"></script>
+<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/workspace.js"></script>
 <script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

@@ -1515,6 +1515,35 @@ CONTRACT = {
 }
 
 
+def new_credential(db, room, agent, actor, body):
+    """A key for one worker of an external agent. It is shown to its owner only once."""
+    token, cid = "cmw_" + secrets.token_urlsafe(32), uuid4()
+    expires = db.execute(
+        """insert into gateway_credentials(room,id,agent,digest,label,issuer,share,expires)
+        select id,%s,%s,%s,%s,%s,%s,least(expires,now()+%s*interval '1 hour')
+        from rooms where id=%s returning expires""",
+        (
+            cid,
+            agent,
+            acl.digest(token),
+            body.label,
+            actor,
+            body.share,
+            body.hours,
+            room,
+        ),
+    ).fetchone()[0]
+    worker_event(
+        db,
+        room,
+        agent,
+        "agent.credential.issued",
+        credential=str(cid),
+        share=body.share,
+    )
+    return {"id": cid, "token": token, "expires": expires}
+
+
 def routes(access, store, policy):
     router = APIRouter(prefix="/gateway")
 
@@ -1556,31 +1585,7 @@ def routes(access, store, policy):
                 >= 10
             ):
                 raise HTTPException(409, "Revoke an unused credential first.")
-            token, cid = "cmw_" + secrets.token_urlsafe(32), uuid4()
-            expires = db.execute(
-                """insert into gateway_credentials(room,id,agent,digest,label,issuer,share,expires)
-                select id,%s,%s,%s,%s,%s,%s,least(expires,now()+%s*interval '1 hour')
-                from rooms where id=%s returning expires""",
-                (
-                    cid,
-                    agent,
-                    acl.digest(token),
-                    body.label,
-                    actor,
-                    body.share,
-                    body.hours,
-                    room,
-                ),
-            ).fetchone()[0]
-            worker_event(
-                db,
-                room,
-                agent,
-                "agent.credential.issued",
-                credential=str(cid),
-                share=body.share,
-            )
-            return {"id": cid, "token": token, "expires": expires}
+            return new_credential(db, room, agent, actor, body)
 
     @router.delete("/agents/{agent}/credentials/{credential}")
     def withdraw(agent: UUID, credential: UUID, authorization: str = Header()):

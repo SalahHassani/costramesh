@@ -3,6 +3,7 @@
 import agent_memory
 import agent_messages
 import chat_turns
+import connect
 import agent_registry
 import agent_runs
 import api_state
@@ -33,7 +34,7 @@ import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 43
+VERSION = 44
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -207,6 +208,9 @@ def migrate(db, previous):
     if previous < 43:
         db.execute(chat_turns.SCHEMA)
         db.execute("update mesh_schema set revision=43")
+    if previous < 44:
+        db.execute(connect.SCHEMA)
+        db.execute("update mesh_schema set revision=44")
 
 
 def rollback_indexes(db):
