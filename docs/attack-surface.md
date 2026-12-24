@@ -237,6 +237,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/runtime/worker/messages` | session | `studio.write` |
 | POST | `/runtime/worker/messages/receive` | session | `studio.write` |
 | POST | `/sandboxes` | creation code, if the operator set one |  |
+| POST | `/secrets/replace` | session and owner token | `post` |
 | GET | `/secrets/scan` | session and owner token | `read` |
 | GET | `/security/events` | session | `mission.observe` |
 | GET | `/shared-memory` | session | `read` |

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field, SecretStr
 
 import access_control as acl
+import passkeys
 import plugins
 
 SCHEMA = """
@@ -67,8 +68,9 @@ def routes(access, store, auth, policy, audit):
     def invite(
         response: Response, authorization: str = Header(), x_owner: str = Header()
     ):
-        with access(authorization, "membership.review") as (db, room, _):
+        with access(authorization, "membership.review") as (db, room, actor):
             plugins.owner(db, room, x_owner)
+            passkeys.require_here(db, room, actor, authorization)
             if not db.execute(
                 "select 1 from rooms where id=%s and security='key' and expires='infinity'",
                 (room,),
@@ -172,6 +174,7 @@ def routes(access, store, auth, policy, audit):
                 raise HTTPException(409, "This request can no longer be reviewed.")
             state = "approved" if body.action == "approve" else "rejected"
             if body.action == "approve":
+                passkeys.require_here(db, room, actor, authorization)
                 if db.execute(
                     "select 1 from assignments where room=%s and name=%s", (room, name)
                 ).fetchone():

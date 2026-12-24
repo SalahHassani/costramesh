@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, HTTPException, Response
 from pydantic import BaseModel, Field, SecretStr
 
 import access_control as acl
+import passkeys
 import plugins
 
 SCHEMA = """
@@ -35,6 +36,7 @@ def routes(access, store, auth, policy, audit):
     ):
         with access(authorization, "key.issue") as (db, room, actor):
             plugins.owner(db, room, x_owner)
+            passkeys.require_here(db, room, actor, authorization)
             if not db.execute(
                 "select 1 from rooms where id=%s and security='key'", (room,)
             ).fetchone():

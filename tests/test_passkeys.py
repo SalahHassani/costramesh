@@ -10,6 +10,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from test_connect import room
 
+import passkeys
 import server
 
 ORIGIN = "http://testserver"
@@ -24,6 +25,7 @@ class Authenticator:
     def __init__(self):
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.id, self.count = b"device-1" * 2, 0
+        self.flags = 0x05  # The person was there and proved who they are.
 
     def client(self, kind, options):
         return json.dumps(
@@ -61,7 +63,7 @@ class Authenticator:
 
     def get(self, options):
         client = self.client("webauthn.get", options)
-        auth = self.data(0x05)
+        auth = self.data(self.flags)
         signature = self.key.sign(
             auth + hashlib.sha256(client).digest(), ec.ECDSA(hashes.SHA256())
         )
@@ -138,6 +140,16 @@ def test_sign_in_confirm_sign_out_and_recovery(client):
     new = {"name": "bot", "role": "worker"}
     risky = {**session, "X-Owner": made["owner"]}
     assert client.post("/keys", json=new, headers=risky).status_code == 403
+    asked = {"detail": passkeys.CONFIRM}
+    leaked = {"text": made["api_key"]}
+    for path, body in (("/invitations", new), ("/secrets/replace", leaked)):
+        assert client.post(path, json=body, headers=risky).json() == asked
+    # A touch without fingerprint, face or PIN is not enough.
+    device.flags = 0x01
+    options = post(client, "/passkeys/confirm/options", headers=session)
+    body = {"credential": device.get(options)}
+    post(client, "/passkeys/confirm/verify", body, session, expect=401)
+    device.flags = 0x05
     options = post(client, "/passkeys/confirm/options", headers=session)
     post(
         client, "/passkeys/confirm/verify", {"credential": device.get(options)}, session

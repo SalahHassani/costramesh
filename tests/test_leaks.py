@@ -75,3 +75,40 @@ def test_override_for_false_alarms_only_and_removal(client):
     assert client.post(path, headers=person.authorization).status_code == 403
     assert client.post(path, headers=headers).status_code == 200
     assert client.get("/secrets/scan", headers=headers).json() == []
+
+
+def test_a_leaked_key_of_the_sandbox_is_replaced(client):
+    made = client.post("/sandboxes", json={"name": "sam", "security": "key"}).json()
+    sockets = []
+
+    def headers(key):
+        ws = client.websocket_connect("/stream").__enter__()
+        sockets.append(ws)
+        hello = {"sandbox_id": made["sandbox_id"], "name": "sam", "human": True}
+        ws.send_json({**hello, "signer": "A" * 43 + "=", "api_key": key})
+        return {"Authorization": ws.receive_json()["authorization"]}
+
+    mine = headers(made["api_key"])
+    owner = {**mine, "X-Owner": made["owner"]}
+    bot = client.post("/keys", json={"name": "bot"}, headers=owner).json()["api_key"]
+    text = {"text": f"look: {bot}"}
+    assert client.post("/secrets/replace", json=text, headers=mine).status_code == 403
+    new = client.post("/secrets/replace", json=text, headers=owner).json()
+    assert new["name"] == "bot" and new["api_key"] != bot
+    assert client.post("/secrets/replace", json=text, headers=owner).status_code == 404
+    text = {"text": made["api_key"]}
+    new = client.post("/secrets/replace", json=text, headers=mine).json()
+    assert new["name"] == "sam"
+    assert client.get("/chat", headers=mine).status_code == 401
+    again = {**headers(new["api_key"]), "X-Owner": made["owner"]}
+
+    wanted = {"name": "codex", "tool": "codex", "can": "tasks"}
+    line = client.post("/connect", headers=again, json=wanted).json()["command"]
+    code = {"code": line.split()[-1]}
+    token = client.post("/connect/redeem", json=code).json()["worker_token"]
+    done = client.post("/secrets/replace", json={"text": token}, headers=again)
+    assert done.json() == {"agent": "codex"}
+    worker = {"Authorization": "Bearer " + token}
+    assert client.get("/gateway/worker/contract", headers=worker).status_code == 401
+    while sockets:
+        sockets.pop().__exit__(None, None, None)

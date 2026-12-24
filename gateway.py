@@ -32,6 +32,7 @@ import capabilities
 import knowledge
 import knowledge_index
 import ledger
+import passkeys
 import planning
 import resources
 import rights
@@ -1587,6 +1588,7 @@ def routes(access, store, policy):
                 raise HTTPException(403, "Only the agent's owner can connect a worker.")
             if not shared:
                 raise HTTPException(409, "Share this agent with the sandbox first.")
+            passkeys.require_here(db, room, actor, authorization)
             if (
                 db.execute(
                     f"select count(*) from gateway_credentials c where room=%s and agent=%s and {live()}",

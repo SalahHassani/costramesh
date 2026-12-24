@@ -99,6 +99,15 @@ def require(db, room, name, key_digest):
         raise HTTPException(403, CONFIRM)
 
 
+def require_here(db, room, name, authorization):
+    """The same for a route that only knows the session of the caller."""
+    row = db.execute(
+        "select key_digest from api_sessions where digest=%s",
+        (acl.digest(authorization),),
+    ).fetchone()
+    require(db, room, name, row and row[0] and bytes(row[0]))
+
+
 class Credential(BaseModel):
     credential: dict
     label: str = Field(default="Passkey", max_length=60)
@@ -174,6 +183,7 @@ def check(db, room, name, purpose, credential, request):
             expected_origin=page,
             credential_public_key=bytes(row[1]),
             credential_current_sign_count=row[2],
+            require_user_verification=True,
         )
     except Exception as error:
         raise HTTPException(401, "The passkey was not accepted.") from error

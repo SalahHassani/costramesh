@@ -6,8 +6,10 @@ the check can be wrong. Nothing here ever logs or returns the text that it refus
 import re
 
 from fastapi import APIRouter, Header, HTTPException
+from pydantic import BaseModel, Field
 
 import access_control as acl
+import passkeys
 import redaction
 
 OURS = re.compile(r"(?<![A-Za-z0-9])(?:cm|cmw|cmi|cmc|cms)_[A-Za-z0-9_-]{20,}")
@@ -42,10 +44,23 @@ def refused(db, room, text, allow=False):
     return kind
 
 
+def record(db, room, actor, action):
+    db.execute(
+        "insert into audit(room,actor,action) values(%s,%s,%s)", (room, actor, action)
+    )
+
+
 def guard(db, room, text, allow=False):
     kind = refused(db, room, text, allow)
     if kind:
         raise HTTPException(422, WARNING[kind])
+
+
+class Leaked(BaseModel):
+    """The text with the key, or the stored message that holds it."""
+
+    text: str = Field(default="", max_length=8000)
+    cursor: int | None = Field(default=None, ge=1)
 
 
 def routes(access):
@@ -79,11 +94,67 @@ def routes(access):
                 (text, room, number),
             ).fetchone():
                 raise HTTPException(404, "No such message.")
-            db.execute(
-                "insert into audit(room,actor,action) values(%s,%s,%s)",
-                (room, actor, f"message.removed {number}"),
-            )
+            record(db, room, actor, f"message.removed {number}")
         return {"cursor": number, "text": text}
+
+    @router.post("/secrets/replace")
+    def replace(
+        body: Leaked, authorization: str = Header(), x_owner: str = Header(default="")
+    ):
+        """End a leaked key of this sandbox. A member gets a new one, shown once."""
+        with access(authorization, "post") as (db, room, actor):
+            text = body.text
+            if body.cursor:
+                coordinator(db, room, actor, x_owner)
+                row = db.execute(
+                    "select body from messages where room=%s and id=%s",
+                    (room, body.cursor),
+                ).fetchone()
+                text = row[0] if row else ""
+            passkeys.require_here(db, room, actor, authorization)
+            digests = [acl.digest(key) for key in OURS.findall(text)]
+            worker = db.execute(
+                """select c.agent,c.id,a.name,a.owner from gateway_credentials c
+                join agents a on a.room=c.room and a.id=c.agent
+                where c.room=%s and c.digest=any(%s) and c.revoked is null""",
+                (room, digests),
+            ).fetchone()
+            if worker:
+                import gateway  # It imports this module by way of the workspaces.
+
+                if worker[3] != actor:
+                    coordinator(db, room, actor, x_owner)
+                gateway.revoke(db, room, worker[0], worker[1])
+                record(db, room, actor, f"key.revoked {worker[2]}")
+                return {"agent": worker[2]}
+            member = db.execute(
+                """select k.name,a.human,a.role,k.expires='infinity',
+                  greatest(1,ceil(extract(epoch from least(k.expires,now()+interval '7 days')-now())/3600))::int
+                from member_keys k join assignments a using(room,name)
+                where k.room=%s and k.digest=any(%s)""",
+                (room, digests),
+            ).fetchone()
+            if not member:
+                raise HTTPException(
+                    404, "No key of this sandbox was found in it, or it ended already."
+                )
+            name, human, role, permanent, hours = member
+            if name != actor and not acl.is_owner(
+                db.execute("select owner from rooms where id=%s", (room,)).fetchone()[
+                    0
+                ],
+                x_owner,
+            ):
+                raise HTTPException(
+                    403, "Only the owner can replace the key of others."
+                )
+            record(db, room, actor, f"key.replaced {name}")
+            return acl.issue(
+                db,
+                room,
+                acl.Member(name=name, human=human, role=role, hours=hours),
+                permanent=permanent,
+            )
 
     @router.get("/secrets/scan")
     def scan(authorization: str = Header(), x_owner: str = Header(default="")):

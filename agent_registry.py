@@ -286,11 +286,7 @@ def routes(access):
             config, revision = owned(db, room, aid, actor)
             if set(body.permissions) - set(config["permissions"]):
                 # More rights for an agent need the passkey of a member who has one.
-                digest = db.execute(
-                    "select key_digest from api_sessions where digest=%s",
-                    (acl.digest(authorization),),
-                ).fetchone()
-                passkeys.require(db, room, actor, digest and bytes(digest[0]))
+                passkeys.require_here(db, room, actor, authorization)
             if revision != body.revision:
                 raise HTTPException(409, "Reload the agent before editing.")
             name = body.name.strip()

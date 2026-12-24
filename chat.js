@@ -11,6 +11,8 @@ function chatStatus(s){
  if(s.mode==='quiet')return 'Quiet. Write @name to ask one agent.'
  if(s.note==='daily')return 'The chat limit of today is reached.'
  if(s.note==='nobody')return 'Nobody is there to answer.'
+ if(s.note==='failed')return 'The agent could not answer. Its terminal says why.'
+ if(s.note==='passed')return 'No agent had something to add.'
  if(s.used>=s.turn_limit)return 'Turn limit reached. Your turn.'
  return 'Your turn'
 }
@@ -78,10 +80,35 @@ function warnLeak(kind,text,message){
  if(text&&!$('body').value)$('body').value=text
  $('leakText').textContent=message||(kind==='own'?'This looks like a CostraMesh key. It was not sent.':'This looks like a password or key. It was not sent.')
  $('leakSend').hidden=kind==='own'
+ $('leakReplace').hidden=kind!=='own'||!protectedRoom
  $('leakWarning').hidden=false
 }
 $('leakKeep').onclick=()=>{$('leakWarning').hidden=true;$('body').focus()}
 $('leakSend').onclick=()=>{allowSecret=$('body').value.trim();$('leakWarning').hidden=true;$('composer').requestSubmit()}
+// A key of this sandbox: the old one stops working at once.
+async function replaceKey(what){
+ // The server ends this page's connection with the old key. Hold that until we know.
+ const open=socket,ended=open.onclose
+ let close
+ open.onclose=e=>{close=e}
+ const resume=()=>{open.onclose=ended;if(close)ended.call(open,close)}
+ const r=await fetch('/secrets/replace',{method:'POST',headers:{Authorization:authorization,'X-Owner':owner||'','Content-Type':'application/json'},body:JSON.stringify(what)})
+ const done=await r.json()
+ if(!r.ok||done.name!==nameTag)resume()
+ if(!r.ok)return typeof done.detail==='string'?done.detail:'The key was not replaced.'
+ if(done.agent)return 'The worker key of '+done.agent+' no longer works. Add the agent again to give it a new one.'
+ if(done.name!==nameTag)return 'New key for '+done.name+', shown once: '+done.api_key
+ if(memberKey.startsWith('cms_')){resume();return 'Your key was replaced. Save the new one, shown once: '+done.api_key}
+ memberKey=done.api_key;keepForRefresh()
+ if(persistentRoom&&$('rememberAccess').checked)rememberRoom()
+ ended.call(open,{code:1006});open.close()
+ return 'Your key was replaced. Save the new one, shown once: '+done.api_key
+}
+$('leakReplace').onclick=async()=>{
+ const said=await replaceKey({text:$('body').value.trim()})
+ if(/replaced|New key|no longer works/.test(said)){$('body').value='';$('leakReplace').hidden=true}
+ $('leakText').textContent=said
+}
 async function removeMessage(number){
  if(!confirm('Remove this message for everyone? Its text is deleted.'))return
  const r=await fetch('/messages/'+number+'/remove',{method:'POST',headers:{Authorization:authorization,'X-Owner':owner||''}})
@@ -108,5 +135,10 @@ $('scanKeys').onclick=async()=>{
   b.type='button';b.textContent='Remove message from '+item.name
   b.onclick=async()=>{await removeMessage(item.cursor);$('scanKeys').click()}
   $('scanFound').append(b)
+  if(item.kind!=='own')continue
+  const k=document.createElement('button'),said=document.createElement('p')
+  k.type='button';k.textContent='Replace that key'
+  k.onclick=async()=>{said.textContent=await replaceKey({cursor:item.cursor})}
+  $('scanFound').append(k,said)
  }
 }
