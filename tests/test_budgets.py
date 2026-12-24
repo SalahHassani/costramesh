@@ -169,7 +169,7 @@ def test_time_and_requests_are_limited_for_agents_that_report_nothing(desk):
     assert remote.beat(job).json()["runs"][0]["continue"]
     remote.on(job, "usage", json={"usage": {"requests": 5}}).raise_for_status()
     # The server ends an attempt over its time, whatever its worker does.
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("update usage_records set created=created-interval '2 minutes'")
     [answer] = remote.beat(job).json()["runs"]
     assert not answer["continue"] and "time" in answer["reason"]
@@ -269,7 +269,7 @@ def test_reservations_survive_a_restart_and_an_upgrade(desk):
     queue(desk, "one")
     job = worker.claim()
     before = attempts(client, headers)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         # Nothing about it is in memory, so a new process reads the same.
         room = db.execute("select room from usage_records").fetchone()[0]
         assert ledger.limits(db, room)[0]["held_usd"] == 5

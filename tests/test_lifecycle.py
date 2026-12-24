@@ -17,12 +17,12 @@ import server
 
 
 def rows(query, *values):
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         return db.execute(query, values).fetchall()
 
 
 def test_every_table_has_a_class(client):
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert set(lifecycle.sizes(db)) == set(lifecycle.KIND)
     names = " ".join(lifecycle.CLASSES.values()).split()
     assert len(names) == len(set(names))
@@ -45,7 +45,7 @@ def desk(client):
 def test_old_request_keys_go_without_a_worker_connecting(desk, monkeypatch):
     _, _, aid, _ = desk
     monkeypatch.setattr(lifecycle, "BATCH", 2)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             """insert into gateway_requests(room,agent,key,digest,response,created)
             select room,id,'old-key-'||n,'','{}',now()-interval '2 days'
@@ -61,7 +61,7 @@ def test_old_request_keys_go_without_a_worker_connecting(desk, monkeypatch):
     assert result["removed"]["gateway_requests"] == 5 and not result["archived"]
     assert rows("select key from gateway_requests") == [("new-key",)]
     # A daily sample makes growth visible.
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("update storage_samples set day=day-7,bytes=0")
         found = {item["table"]: item for item in lifecycle.report(db)}
     assert found["rooms"]["growth"] == found["rooms"]["bytes"] > 0
@@ -69,7 +69,7 @@ def test_old_request_keys_go_without_a_worker_connecting(desk, monkeypatch):
 
 
 def test_only_one_process_cleans(client):
-    with server.store.connect() as other:
+    with server.store.owner() as other:
         other.execute("select pg_advisory_lock(%s)", (lifecycle.LOCK,))
         assert lifecycle.tidy(server.store.connect)["removed"] == {}
     assert lifecycle.tidy(server.store.connect)["removed"]
@@ -78,7 +78,7 @@ def test_only_one_process_cleans(client):
 def history(client, headers, aid):
     """A project with a first draft, a later draft and the version a person approved."""
     rid = start(client, headers, "notes", allow_provider=True)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         room = db.execute("select id from rooms").fetchone()[0]
         db.execute(
             "update agent_runs set state='completed' where room=%s and id=%s",
@@ -129,7 +129,7 @@ def test_history_goes_only_from_old_accepted_missions(desk, monkeypatch, tmp_pat
         return lifecycle.tidy(server.store.connect)["archived"]
 
     def age():
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             make_old(db)
 
     age()
@@ -169,7 +169,7 @@ def test_failed_archive_removes_nothing(desk, monkeypatch, tmp_path):
     client, headers, aid, _ = desk
     history(client, headers, aid)
     accept(client, headers)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         make_old(db)
     blocked = tmp_path / "file"
     blocked.write_text("not a folder")
@@ -198,13 +198,13 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
         aid, _ = connect(client, headers, "Builder")
         task(client, headers, "notes", aid)
         history(client, headers, aid)
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             db.execute(
                 """insert into workspace_checks(room,id,workspace,number,digest,profile,actor,
                 actor_digest,state) select room,gen_random_uuid(),id,2,'','python','Alex','','running'
                 from workspaces"""
             )
-        found = recovery.backup(server.store.url, tmp_path / "archive")
+        found = recovery.backup(server.store.owner_url, tmp_path / "archive")
         assert set(found["all"]["tables"]) == set(lifecycle.KIND)
         assert found["all"]["tables"]["audit"]["rows"] > 0
         assert found["all"]["counters"]["work_events_cursor_seq"] > 0
@@ -235,8 +235,8 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
 
 
 def test_upgrade_adds_the_samples(client):
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         back_to(db, 23)
-    server.store.setup(server.store.url)
+    server.store.setup(server.store.owner_url)
     assert rows("select revision from mesh_schema") == [(schema.VERSION,)]
     assert rows("select count(*) from storage_samples") == [(0,)]

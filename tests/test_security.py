@@ -42,7 +42,7 @@ def test_s1_no_page_runs_script_from_elsewhere(client):
 
 def test_s2_the_owner_token_is_not_in_the_database(client):
     room = create(client)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         (stored,) = db.execute(
             "select owner from rooms where invite=%s", (room["sandbox_id"],)
         ).fetchone()
@@ -56,10 +56,10 @@ def test_s2_the_owner_token_is_not_in_the_database(client):
 
 def test_s2_existing_owner_tokens_keep_working(client):
     room = create(client)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         back_to(db, 31)
         db.execute("update rooms set owner='token of last year'")
-    server.store.setup(server.store.url)
+    server.store.setup(server.store.owner_url)
     order = {"sandbox_id": room["sandbox_id"], "action": "extend"}
     assert client.post(
         "/admin", json={**order, "owner": "token of last year"}
@@ -154,7 +154,7 @@ def test_s6_a_flood_of_refusals_does_not_fill_the_database(client):
     order = {"sandbox_id": room["sandbox_id"], "owner": "no", "action": "close"}
     for _ in range(security.FLOOD + 15):
         assert client.post("/admin", json=order).status_code == 404
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         (count,) = db.execute(
             "select count(*) from security_events where refused"
         ).fetchone()
@@ -167,12 +167,12 @@ def test_s6_records_cannot_be_changed_but_leave_with_their_sandbox(client, table
     for change in (f"delete from {table}", f"update {table} set actor='nobody'"):
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
-            server.store.connect() as db,
+            server.store.owner() as db,
         ):
             db.execute(change)
     order = {"sandbox_id": room["sandbox_id"], "owner": room["owner"]}
     assert client.post("/admin", json={**order, "action": "close"}).is_success
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert db.execute(f"select count(*) from {table}").fetchone() == (0,)
 
 

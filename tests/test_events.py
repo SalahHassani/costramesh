@@ -28,7 +28,7 @@ def room(client):
 
 
 def add(room, kind="demo.note", url=None, **payload):
-    with psycopg.connect(url or server.store.url) as db:
+    with psycopg.connect(url or server.store.owner_url) as db:
         found = db.execute(
             "select id from rooms where invite=%s", (room["sandbox_id"],)
         ).fetchone()
@@ -128,7 +128,7 @@ def test_strangers_and_other_sandboxes_get_nothing(room):
 def test_writers_at_the_same_time_never_hide_an_event(room):
     """A writer who did not take the sandbox lock still waits for its turn."""
     client, headers, made = room
-    with server.store.connect() as first:
+    with server.store.owner() as first:
         (number,) = first.execute("select id from rooms").fetchone()
         planning.event(first, number, None, "Owner", "demo.first")
         second = threading.Thread(target=add, args=(made, "demo.second"))
@@ -171,7 +171,7 @@ def test_a_lost_notice_connection_only_makes_events_later(room):
             break
         time.sleep(0.1)
     assert events.news.live
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             "select pg_terminate_backend(pid) from pg_stat_activity where query like 'listen%'"
         )

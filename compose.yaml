@@ -9,27 +9,37 @@ services:
       test: ["CMD", "pg_isready", "-U", "postgres"]
       interval: 2s
       retries: 20
+  # The owner's account only updates the database, then this stops.
+  migrate:
+    build: .
+    command: [".venv/bin/python", "-m", "db_roles"]
+    environment:
+      DATABASE_URL: postgresql://postgres:local-demo@db/postgres
+      MESH_APP_DATABASE_PASSWORD: local-demo-app
+    depends_on:
+      db:
+        condition: service_healthy
   app:
     build: .
     ports: ["127.0.0.1:8787:8787"]
     environment:
-      DATABASE_URL: postgresql://postgres:local-demo@db/postgres
+      DATABASE_URL: postgresql://costramesh_app:local-demo-app@db/postgres
       MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
       MESH_EMBEDDED_WORKER: ${MESH_EMBEDDED_WORKER:-1}
       MESH_BROWSER_ORIGINS: ${MESH_BROWSER_ORIGINS:-}
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
   worker:
     profiles: ["split-worker"]
     build: .
     command: [".venv/bin/python", "-m", "worker_service", "--startup-timeout", "90"]
     environment:
-      DATABASE_URL: postgresql://postgres:local-demo@db/postgres
+      DATABASE_URL: postgresql://costramesh_app:local-demo-app@db/postgres
       MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       app:
         condition: service_started
 volumes:

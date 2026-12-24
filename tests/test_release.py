@@ -11,7 +11,7 @@ def test_upgrade_rollback_and_forward_guard(client):
     assert "Release review" in client.get("/release").text
     assert client.get("/ready").json() == {"ready": True, "schema": schema.VERSION}
     room = client.post("/sandboxes").json()
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("create schema legacy_m4")
         db.execute("set local search_path to legacy_m4")
         db.execute("""
@@ -32,8 +32,8 @@ def test_upgrade_rollback_and_forward_guard(client):
         )
         db.execute("drop schema legacy_m4 cascade")
     for _ in range(2):
-        server.store.setup(server.store.url)
-    with server.store.connect() as db:
+        server.store.setup(server.store.owner_url)
+    with server.store.owner() as db:
         assert db.execute("select invite from rooms").fetchone() == (
             room["sandbox_id"],
         )
@@ -42,8 +42,8 @@ def test_upgrade_rollback_and_forward_guard(client):
         ]
         db.execute("update mesh_schema set revision=99")
     with pytest.raises(RuntimeError, match="Newer database"):
-        server.store.setup(server.store.url)
-    with server.store.connect() as db:
+        server.store.setup(server.store.owner_url)
+    with server.store.owner() as db:
         assert db.execute("select revision from mesh_schema").fetchone() == (99,)
 
 
@@ -114,7 +114,7 @@ def test_recovery(client, tmp_path):
             headers={**h, "X-Filename": "sample.bin"},
             content=random.Random(42).randbytes(1048576),
         ).raise_for_status()
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             db.execute(
                 "insert into messages(room,name,body,nonce) select id,'Alex','demo','1' from rooms"
             )
@@ -122,7 +122,7 @@ def test_recovery(client, tmp_path):
             db.execute(
                 "insert into outbound_requests(id,room,plugin,applicant,state) select 'demo',id,'github','Reader','approved' from rooms"
             )
-        before = recovery.backup(server.store.url, archive)
+        before = recovery.backup(server.store.owner_url, archive)
         assert before["messages"] == before["versions"] == before["missions"] == 1
         assert before["bytes"] == 1048576
         assert before["all"]["tables"]["agents"]["rows"] == 1

@@ -84,7 +84,7 @@ def judge(team, rid, verdict, **values):
 
 
 def test_a_handover_has_all_that_the_next_agent_needs(team):
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             """update agents set config=jsonb_set(config,'{permissions}',
             config->'permissions'||'["memory.keep"]') where id=%s""",
@@ -251,7 +251,7 @@ def test_a_merge_replaces_the_result_that_was_reviewed(desk, monkeypatch):
     )
     assert seen
     rid = client.get("/runtime/runs", headers=headers).json()[0]["id"]
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         # A native agent names no workspace, a worker does.
         db.execute(
             """update agent_runs set checkpoint=jsonb_set(checkpoint,'{submission,workspace}',
@@ -275,7 +275,7 @@ def test_a_result_is_not_accepted_while_its_code_moved_on(desk, monkeypatch):
     wid = open_workspace(client, headers, ada, project)
     run_agent(client, headers, ada, monkeypatch)
     rid = client.get("/runtime/runs", headers=headers).json()[0]["id"]
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             """update agent_runs set checkpoint=jsonb_set(checkpoint,'{submission,workspace}',
             jsonb_build_object('id',%s::text,'revision',7)) where id=%s""",
@@ -423,7 +423,7 @@ def test_support_without_an_own_check_does_not_count(team, checks, counts):
     automatic(team)
     task(team.client, team.headers, "build", team.claude, reviews=1)
     rid = start(team.client, team.headers, "build", allow_provider=True)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("update agents set paused=true where id=%s", (team.native,))
     team.claude_worker.finish(team.claude_worker.claim()).raise_for_status()
     job = team.codex_worker.claim()
@@ -538,9 +538,9 @@ def test_earlier_records_stay_valid_after_the_upgrade(team):
     rid = submitted(team)
     judge(team, rid, {"verdict": "supports", "confidence": "high"})
     team.accept(rid)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         back_to(db, 36)
-    server.store.setup(server.store.url)
+    server.store.setup(server.store.owner_url)
     seen = team.get(f"/runtime/reviews?run={rid}")[0]
     assert seen["checks"] is None and seen["explicit"]
     row = next(r for r in team.get("/plan/tasks") if r["key"] == "build")

@@ -1,0 +1,24 @@
+name: Dependency security
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - run: |
+          pip install pip-audit==2.9.0
+          pip-audit --no-deps -r requirements.txt
+          npm audit --prefix sdk/typescript --package-lock-only --audit-level=high

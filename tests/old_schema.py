@@ -4,6 +4,7 @@ from psycopg.errors import DeadlockDetected
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    49: """drop function mesh_remove_expired(), mesh_close_room(bigint,text);""",
     48: "drop table temp_rights",
     47: "drop table passkeys,web_sessions,recovery_codes,passkey_challenges,passkey_confirmed",
     46: "alter table chat_turns drop column daily_limit,drop column day,drop column day_used",
@@ -83,14 +84,14 @@ ADDED = {
 
 def upgrade(store, revision):
     """Go back and come again, while a page stays open that a real upgrade would close."""
-    with store.connect() as db:
+    with store.owner() as db:
         kept = [
             (table, db.execute(f"select * from {table}").fetchall())
             for table in ("api_processes", "api_sessions")
         ]
         back_to(db, revision)
-    store.setup(store.url)
-    with store.connect() as db:
+    store.setup(store.owner_url)
+    with store.owner() as db:
         for table, rows in kept:
             for row in rows:
                 places = ",".join(["%s"] * len(row))

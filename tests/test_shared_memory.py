@@ -138,12 +138,12 @@ def test_nobody_can_change_or_delete_a_record(desk):
     ):
         with (
             pytest.raises(psycopg.errors.InsufficientPrivilege),
-            server.store.connect() as db,
+            server.store.owner() as db,
         ):
             db.execute(statement)
     assert read(desk, "M-1")["intact"]
     # Somebody who controls the database can switch the rule off. The hash shows it.
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("alter table shared_memories disable trigger all")
         db.execute("update shared_memories set content='Changed'")
         db.execute("alter table shared_memories enable trigger all")
@@ -315,7 +315,7 @@ def test_an_expired_record_is_no_longer_given(desk):
     write(desk, "The parser server is down", "warning", days=1).raise_for_status()
     given, _ = work(desk, "one", **PARSER)
     assert "unverified_claims" in given
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("set local session_replication_role=replica")
         db.execute("update shared_memories set expires=now()")
     given, _ = work(desk, "two", **PARSER)
@@ -340,7 +340,7 @@ def test_erasing_needs_the_owner_and_leaves_a_trace(desk):
     assert "Elm Street" not in everything
     kinds = client.get("/security/events", headers=headers).text
     assert "memory.erased" in kinds
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert db.execute(
             "select count(*) from shared_memories where content like '%Elm%'"
         ).fetchone() == (0,)
@@ -388,7 +388,7 @@ def test_a_native_agent_shares_too(client, monkeypatch):
 
 def test_team_memories_from_before_move_with_their_history(desk):
     client, headers, aid, *_ = desk
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         back_to(db, 34)
         (number,) = db.execute("select id from rooms").fetchone()
         for text, state, approved in (
@@ -407,7 +407,7 @@ def test_team_memories_from_before_move_with_their_history(desk):
                 confidence,approved,author,note) values(%s,%s,1,%s,'inferred','low',null,'x','')""",
                 (number, mid, text),
             )
-    server.store.setup(server.store.url)
+    server.store.setup(server.store.owner_url)
     with client.websocket_connect("/stream") as ws:
         headers = owner(ws, desk[4])
         desk = (client, headers, *desk[2:])

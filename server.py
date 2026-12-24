@@ -48,6 +48,7 @@ import conversations
 import coordination
 import deliverable
 import evaluation
+import db_roles
 import events
 import example
 import federation
@@ -219,10 +220,23 @@ class StorageBackend:
     def connect(self):
         return psycopg.connect(self.url)
 
+    def owner(self):
+        """The database's owner, for what the app account may not do."""
+        return psycopg.connect(self.owner_url)
+
     def setup(self, url):
         self.close_idle()
         self.url = url
         with self.connect() as db:
+            if not db_roles.may_own(db):
+                # The app account. The owner's account updates the database.
+                row = db.execute("select revision from mesh_schema").fetchone()
+                if row[0] != schema.VERSION:
+                    raise RuntimeError(
+                        "The database needs an update. Run python -m db_roles."
+                    )
+                return
+            self.owner_url = url
             previous = schema.begin(db)
             db.execute("""
    create table if not exists rooms(
@@ -256,11 +270,12 @@ class StorageBackend:
             db.execute(outbound.SCHEMA)
             db.execute(collaboration.SCHEMA)
             schema.migrate(db, previous)
+            db_roles.grant(db)
 
     def expire(self):
         with self.connect() as db:
             if policy.check("system", "expire", None):
-                schema.remove_rooms(db, "expires<=now()")
+                db.execute("select mesh_remove_expired()")
                 db.execute("delete from circles where expires<=now()")
                 db.execute("delete from peer_links where expires<=now()")
 
@@ -319,8 +334,13 @@ async def lifespan(app):
         url = local.get_uri()
     try:
         store.setup(url)
+        if not os.getenv("DATABASE_URL"):
+            # Work as the account that cannot rewrite the audit records.
+            store.close_idle()
+            store.url = db_roles.app_url(url)
         expire()
         limits.reset()
+        rates.reset()
         processes.start(store.connect)
         events.news.start(store.connect)
         api_state.drain(processes.leaving, drain)
@@ -396,6 +416,16 @@ async def protect_responses(request: Request, call_next):
             429,
             {"Retry-After": str(limits.waits(address))},
         )
+    wait = rates.take(address, api_state.allowance("MESH_ADDRESS_REQUESTS", 3000))
+    if wait and request.url.path not in ("/ready", "/health", "/worker-ready"):
+        return JSONResponse(
+            {
+                "detail": f"Too many requests from this address. Wait {wait} seconds"
+                " and try again."
+            },
+            429,
+            {"Retry-After": str(wait)},
+        )
     response = await call_next(request)
     if response.status_code == 401:
         await counted(address, "refused", REFUSED_PER_MINUTE)
@@ -420,6 +450,18 @@ async def validation_error(_request: Request, exc: RequestValidationError):
 
 processes = api_state.Processes()
 limits = api_state.Limits()
+# Far above what a person or a working agent needs. They stop a loop that floods.
+rates = api_state.Rates()
+
+
+def slow_down(key, name, usual, what):
+    wait = rates.take(key, api_state.allowance(name, usual))
+    if wait:
+        raise HTTPException(
+            429,
+            f"Too many {what}. Wait {wait} seconds and try again.",
+            {"Retry-After": str(wait)},
+        )
 
 
 def session(authorization):
@@ -513,7 +555,10 @@ def access(authorization, action):
             if not policy.check(row[1:5], action, row[0]):
                 denied = row[0]
                 raise HTTPException(403)
-            if not reading:
+            if reading:
+                slow_down((row[0], j.name, "read"), "MESH_MEMBER_READS", 1200, "reads")
+            else:
+                slow_down((row[0], j.name, "write"), "MESH_MEMBER_WRITES", 300, "changes")
                 reason = collaboration.guard(db, row[0], j.name)
                 if reason:
                     raise HTTPException(429, reason)
@@ -861,7 +906,7 @@ def admin(cmd: Admin, authorization: str = Header(default="")):
                 if not found or found.sandbox_id != cmd.sandbox_id:
                     raise HTTPException(403, passkeys.CONFIRM)
                 passkeys.require(db, room, found.name, found.key_digest)
-            schema.remove_rooms(db, "id=%s", (room,))
+            db.execute("select mesh_close_room(%s,%s)", (room, row[1]))
             return {"closed": True}
         if cmd.action == "recover":
             # The owner lost their key, or a restored backup made all keys invalid.

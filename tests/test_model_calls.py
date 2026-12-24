@@ -122,7 +122,7 @@ def test_a_held_allowance_resumes_without_anyone(client, monkeypatch):
         headers, ada = scene(client, ws)
         calls: list = []
         monkeypatch.setattr(model_adapters, "complete", answer(calls, ["completed"]))
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             room = db.execute("select id from rooms").fetchone()[0]
             db.execute(
                 """insert into usage_records(room,reference,agent,runtime,
@@ -135,7 +135,7 @@ def test_a_held_allowance_resumes_without_anyone(client, monkeypatch):
         run = wait_for(client, headers, rid, lambda r: "budget_wait" in r["checkpoint"])
         assert (run["state"], run["step_count"]) == ("ready", 0)
         assert "reserved" in run["checkpoint"]["budget_wait"]["reason"]
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             db.execute("delete from usage_records where reference='held'")
         wait_for(client, headers, rid, lambda r: r["state"] == "verifying")
         assert len(calls) == 1
@@ -156,7 +156,7 @@ def test_a_finished_but_unaccepted_input_does_not_unlock(desk):
     task(client, headers, "base", aid)
     task(client, headers, "strict", aid, depends_on=["base"])
     task(client, headers, "early", aid, depends_on=["base"], inputs="provisional")
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             "update work_tasks set status='completed',result=%s where key='base'",
             ("x" * 2000 + "THE FACT",),
@@ -169,7 +169,7 @@ def test_a_finished_but_unaccepted_input_does_not_unlock(desk):
     start(client, headers, "early", allow_provider=True)
     [found] = worker.claim()["context"]["dependency_results"]
     assert found["review"] == "provisional" and found["result"].endswith("THE FACT")
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert not db.execute(
             "select inputs_accepted(room,key) from work_tasks where key='early'"
         ).fetchone()[0]
@@ -182,7 +182,7 @@ def test_every_input_reaches_the_packet(desk, count):
     for key in keys:
         task(client, headers, key)
     task(client, headers, "join", aid, depends_on=keys)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             """update work_tasks set status='completed',accepted='Owner',result=%s
             where key<>'join'""",
@@ -200,7 +200,7 @@ def test_losing_an_acceptance_reaches_every_level(desk):
     task(client, headers, "b", depends_on=["a"])
     task(client, headers, "c", depends_on=["b"])
     task(client, headers, "other")
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("update work_tasks set status='completed',accepted='Owner'")
         db.execute("update work_tasks set accepted=null where key='a'")
         found = dict(db.execute("select key,accepted from work_tasks").fetchall())
@@ -211,7 +211,7 @@ def test_the_migration_adds_the_call_table(client):
     from old_schema import upgrade
 
     upgrade(server.store, 37)
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert db.execute("select revision from mesh_schema").fetchone()[0] == VERSION
         db.execute("select 1 from model_calls")
 
@@ -282,7 +282,7 @@ def accept(client, headers, revision=1):
 
 
 def finish_all():
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(
             "update work_tasks set status='completed',accepted='Owner',result='r'"
         )
@@ -326,7 +326,7 @@ def test_a_waiting_mention_is_found_at_once(client, position):
     room = create(client)
     with client.websocket_connect("/stream") as ws:
         headers = owner(ws, room)
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             number = db.execute("select id from rooms").fetchone()[0]
             db.execute(
                 """insert into assignments(room,name,powers,capabilities,human,role)
@@ -350,7 +350,7 @@ def test_a_waiting_mention_is_found_at_once(client, position):
 def test_an_event_keeps_its_name_when_the_sandbox_id_changes(desk):
     client, headers, _, _ = desk
     before = client.get("/plan/events", headers=headers).json()[0]
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("update rooms set invite='rotated'||invite")
         room = db.execute("select id from rooms").fetchone()[0]
         import events

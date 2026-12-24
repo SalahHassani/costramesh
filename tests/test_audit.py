@@ -39,7 +39,7 @@ def round_():
 
 def attack(statement, table="work_events"):
     """What somebody with full control of the database can do."""
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute(f"alter table {table} disable trigger user")
         db.execute(statement)
         db.execute(f"alter table {table} enable trigger user")
@@ -52,7 +52,7 @@ def attack(statement, table="work_events"):
 def test_the_database_refuses_to_change_records(desk, table, change):
     round_()
     with (
-        server.store.connect() as db,
+        server.store.owner() as db,
         pytest.raises(psycopg.errors.InsufficientPrivilege),
     ):
         db.execute(change.format(table))
@@ -94,7 +94,7 @@ def test_a_complete_new_chain_does_not_fit_the_checkpoint(desk):
     # Without the checkpoint the database alone looks right. The copy still tells.
     attack("delete from audit_checkpoints", "audit_checkpoints")
     assert state(desk)["intact"]
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         assert audit_chain.compare(db, copies)[0]["streams"] == ["events"]
     # The watch goes on afterwards, and the next statement names what happened.
     task(client, headers, "two")
@@ -177,7 +177,7 @@ def test_a_server_without_a_key_makes_plain_checkpoints(desk, monkeypatch):
 
 def test_credentials_do_not_get_into_events(desk):
     client, headers, _, _ = desk
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         room = db.execute("select id from rooms").fetchone()[0]
         secret = "ghp_" + "a1B2" * 9
         server.planning.event(
@@ -189,7 +189,7 @@ def test_credentials_do_not_get_into_events(desk):
 
 def test_the_details_of_an_event_can_be_erased(desk):
     client, headers, room, copies = desk
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         rid = db.execute("select id from rooms").fetchone()[0]
         server.planning.event(db, rid, "one", "Owner", "task.note", reason="Dana Doe")
     round_()
@@ -254,7 +254,7 @@ def test_copies_of_a_removed_sandbox_go_after_the_chosen_time(desk, monkeypatch)
     _, _, _, copies = desk
     round_()
     monkeypatch.setenv("MESH_AUDIT_KEEP_DAYS", "10")
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         server.schema.remove_rooms(db, "true")
     round_()
     assert list(copies.rglob("*.gz")), "a new copy stays"
@@ -278,7 +278,7 @@ def test_older_records_are_linked_at_the_upgrade(desk):
 
 def test_the_canonical_text_is_the_one_in_the_guide(desk):
     """hash = SHA256(previous hash + text), which anybody can calculate."""
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         last = ""
         for text, stored in db.execute(
             "select audit_text(e),hash from work_events e order by cursor"

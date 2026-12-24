@@ -72,9 +72,9 @@ def test_marks_of_newer_servers_are_left_out_of_definitions_only():
 
 def test_a_server_database_is_restored_only_when_empty(client, tmp_path):
     client.post("/sandboxes").raise_for_status()
-    before = recovery.backup(server.store.url, tmp_path / "archive")
+    before = recovery.backup(server.store.owner_url, tmp_path / "archive")
     with pytest.raises(ValueError, match="not empty"):
-        recovery.restore_server(tmp_path / "archive", server.store.url)
+        recovery.restore_server(tmp_path / "archive", server.store.owner_url)
     with recovery.local(tmp_path / "other", fresh=True) as url:
         report = recovery.restore_server(tmp_path / "archive", url)
         assert report["verified"] == before
@@ -88,7 +88,7 @@ def test_rotation_keeps_proven_backups_and_foreign_files(client, tmp_path, monke
     for name in ("20250101T000000Z", "20250102T000000Z", "before-upgrade"):
         (folder / name).mkdir()
     (folder / "20250103T000000Z.unfinished").mkdir()
-    made = recovery.rotate(server.store.url, folder, keep=2)
+    made = recovery.rotate(server.store.owner_url, folder, keep=2)
     names = {p.name for p in folder.iterdir()}
     assert names == {"20250102T000000Z", "before-upgrade", made.name}
     assert (made / "manifest.json").is_file()
@@ -99,7 +99,7 @@ def test_rotation_keeps_proven_backups_and_foreign_files(client, tmp_path, monke
     monkeypatch.setattr(recovery, "verify", broken)
     monkeypatch.setattr(recovery, "DATED", "%Y%m%dT%H%M%S9Z")
     with pytest.raises(ValueError, match="differs"):
-        recovery.rotate(server.store.url, folder, keep=1)
+        recovery.rotate(server.store.owner_url, folder, keep=1)
     # A backup that cannot be restored never replaces one that can.
     assert {p.name for p in folder.iterdir()} == names
 
@@ -123,7 +123,7 @@ def test_configuration_problems():
 
 
 def test_database_problems(client, monkeypatch):
-    url = server.store.url
+    url = server.store.owner_url
     # The client fixture has a worker of its own, which this test replaces.
     monkeypatch.setattr(doctor.worker_status, "capacity", lambda _: {"ready": True})
     assert codes(doctor.database(url)) == set()
@@ -132,7 +132,7 @@ def test_database_problems(client, monkeypatch):
     monkeypatch.setattr(doctor.worker_status, "capacity", lambda _: {"ready": True})
     room = client.post("/sandboxes", json={"security": "key"}).json()
     monkeypatch.setenv("MESH_VAULT_KEY", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=")
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         number = db.execute(
             "select id from rooms where invite=%s", (room["sandbox_id"],)
         ).fetchone()[0]
@@ -147,12 +147,12 @@ def test_database_problems(client, monkeypatch):
     assert codes(doctor.database(url)) == {"vault-key"}
     monkeypatch.setattr(doctor.schema, "VERSION", schema.VERSION + 1)
     assert codes(doctor.database(url)) == {"schema"}
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         db.execute("create table mesh_restore_pending(started timestamptz)")
     try:
         assert codes(doctor.database(url)) == {"restore"}
     finally:
-        with server.store.connect() as db:
+        with server.store.owner() as db:
             db.execute("drop table mesh_restore_pending")
     found = list(doctor.database("postgresql://mesh:hidden-value@127.0.0.1:1/mesh"))
     assert codes(found) == {"database"} and "hidden" not in str(found)
@@ -160,7 +160,7 @@ def test_database_problems(client, monkeypatch):
 
 def test_the_watch_over_audit_records_is_watched(client):
     room = client.post("/sandboxes", json={"security": "key"}).json()
-    with server.store.connect() as db:
+    with server.store.owner() as db:
         number = db.execute(
             "select id from rooms where invite=%s", (room["sandbox_id"],)
         ).fetchone()[0]

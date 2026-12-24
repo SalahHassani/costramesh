@@ -195,6 +195,39 @@ class Limits:
         return False
 
 
+class Rates:
+    """How often one member or one address asks, in this process.
+
+    It is kept in memory, so an ordinary request costs no database write. With several
+    processes each one counts for itself, and the limit is that many times higher."""
+
+    def __init__(self):
+        self.used: dict[tuple, tuple[float, int]] = {}
+
+    def reset(self):
+        self.used.clear()
+
+    def take(self, key, most) -> int:
+        """Count one. Zero, or the seconds to wait when it was one too many."""
+        now = time.monotonic()
+        if len(self.used) > 20_000:
+            self.used = {
+                k: v for k, v in self.used.items() if now - v[0] < WINDOW
+            }
+        start, count = self.used.get(key, (now, 0))
+        if now - start >= WINDOW:
+            start, count = now, 0
+        self.used[key] = (start, count + 1)
+        if count < most:
+            return 0
+        return max(1, round(start + WINDOW - now))
+
+
+def allowance(name, usual) -> int:
+    value = os.getenv(name)
+    return int(value) if value else usual
+
+
 def drain(leaving, seconds):
     """Let a load balancer notice first that this process leaves, and stop only then.
 
