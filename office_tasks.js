@@ -31,6 +31,7 @@ const officeTasks=ui=>{
   if(item.resolution)node.append(typed('p','Resolved by '+item.resolver+' · '+item.resolution+(item.note?' · '+item.note:'')))
   else if(manageMission&&item.current&&item.verdict&&(item.verdict!=='supports'||item.checks?.some(entry=>entry.result==='not_met'))){
    const note=field(node,'Reason for overruling',{type:'textarea',value:drafts.get(item.id)||''})
+   note.dataset.draft=item.id
    note.oninput=()=>drafts.set(item.id,note.value)
    node.append(action('Overrule review',async()=>{
     if(!note.value.trim())throw Error('Enter a reason.')
@@ -40,6 +41,7 @@ const officeTasks=ui=>{
   }
   return node
  }
+ const sending=new Set()
  function renderRun(run,team={delegations:[],reviews:[],reviewers:[]}){
   const pending=team.delegations.find(item=>item.id===run.checkpoint.delegation&&item.state==='pending')
   const node=card(run.task,run.state),checkpoint=run.checkpoint
@@ -84,8 +86,14 @@ const officeTasks=ui=>{
   if(!manageMission)return node
   let vouch=null
   async function send(command,message='',charged=null){
-   await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged,confirmed:!!vouch?.checked})
-   drafts.delete(run.id);await refresh()
+   // A redrawn button is a new one, so a second press is stopped here.
+   if(sending.has(run.id))return
+   if(['answer','revise'].includes(command)&&!message.trim())throw Error(command==='answer'?'Write an answer first.':'Write what has to change first.')
+   sending.add(run.id)
+   try{
+    await request('/runtime/runs/'+run.id+'/control','POST',{action:command,version:run.version,message,charged_tokens:charged,confirmed:!!vouch?.checked})
+    drafts.delete(run.id);await refresh()
+   }finally{sending.delete(run.id)}
   }
   if(['ready','running','waiting_for_tool'].includes(run.state)&&!run.directive)controls.append(action('Pause',()=>send('pause')))
   if(run.state==='paused'&&checkpoint.cost_review)controls.append(action('Allow unknown cost',()=>send('approve_cost'),true))
@@ -98,6 +106,7 @@ const officeTasks=ui=>{
   else if(['waiting_for_human','verifying'].includes(run.state)){
    const planned=team.tasks?.find(item=>item.key===run.task)
    const response=field(node,run.state==='waiting_for_human'?'Answer':'Revision instructions',{type:'textarea',value:drafts.get(run.id)||''})
+   response.dataset.draft=run.id
    response.oninput=()=>drafts.set(run.id,response.value)
    if(run.state==='waiting_for_human')controls.append(action('Send answer',()=>send('answer',response.value),true))
    else controls.append(action('Accept result',()=>send('accept'),true),action('Request revision',()=>send('revise',response.value)))

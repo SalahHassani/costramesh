@@ -87,8 +87,20 @@ const officeControl=ui=>{
     const node=line(item.title,item.label,item.security?'rejected':'proposed',[item.who,item.created&&ago(item.created)].filter(Boolean).join(' · '),()=>pick(item.id));node.dataset.key=item.id;node.setAttribute('aria-current',item.id===chosen?'true':'false');return node
    }):[empty('Nothing waits for a decision.')])
   }
+  // Loads can overlap and answer out of order. Only the newest one may draw.
+  let asked=0
+  function place(parts){
+   const held=right.contains(document.activeElement)&&document.activeElement.dataset.draft
+   const at=held&&[document.activeElement.selectionStart,document.activeElement.selectionEnd]
+   right.replaceChildren(...parts)
+   // The person may have typed while this view was loading, so fill in what they have now.
+   for(const box of right.querySelectorAll('[data-draft]')){
+    box.value=drafts.get(box.dataset.draft)??''
+    if(box.dataset.draft===held){box.focus({preventScroll:true});box.setSelectionRange(...at)}
+   }
+  }
   async function detail(){
-   const item=items.find(one=>one.id===chosen)
+   const item=items.find(one=>one.id===chosen),mine=++asked
    if(!item){right.replaceChildren(empty(items.length?'Select a decision to see who asks, why, and what your answer does.':'New requests of agents and people appear here.'));return}
    const head=row(),resources=typed('ul');head.append(typed('h3',item.title),badge(item.label,item.security?'rejected':'proposed'))
    resources.append(...item.resources.map(text=>typed('li',text)))
@@ -98,14 +110,21 @@ const officeControl=ui=>{
     typed('h4','If you agree'),typed('p',item.yes),typed('h4','If you do not'),typed('p',item.no)]
    if(item.input!==undefined)parts.push(typed('h4','Exact input'),typed('pre',JSON.stringify(item.input,null,2)))
    parts.push(...(manageMission?await answer(item):[typed('p','A coordinator decides about this.','officeMuted')]))
-   if(current(view)&&chosen===item.id)right.replaceChildren(...parts)
+   if(current(view)&&chosen===item.id&&mine===asked)place(parts)
   }
   // What a person can do right here. Results, code and memory need reading first.
   async function answer(item){
-   const buttons=row(),post=(path,body)=>async()=>{await request(path,'POST',body);chosen='';await refresh();await detail()}
+   const buttons=row(),post=(path,body)=>async()=>{await request(path,'POST',body);chosen='';await refresh();await detail();right.focus({preventScroll:true})}
    if(item.run){
     const team=await ui.tasks.crew(),run=team.runs.find(one=>one.id===item.run)||await request('/runtime/runs/'+item.run)
-    return [typed('h4','Decide'),ui.tasks.run(run,team)]
+    const tasks=team.tasks||[],own=tasks.find(one=>one.key===run.task),word=one=>!one?'removed':one.status!=='completed'?'not finished':one.accepted?'accepted':'finished, not accepted'
+    const inputs=(own?.depends_on||[]).map(key=>{const one=tasks.find(task=>task.key===key);return key+' · revision '+(one?.revision??'?')+' · '+word(one)})
+    const waiting=tasks.filter(one=>one.depends_on.includes(run.task)).map(one=>one.key+' · '+one.title)
+    const tested=run.checkpoint.submission?.workspace
+    return [typed('h4','Built on'),typed('p',inputs.join('; ')||'No earlier task.','officeText'),
+     typed('h4','Waits for this'),typed('p',waiting.join('; ')||'Nothing.','officeText'),
+     ...(tested?[typed('h4','Code'),typed('p','Revision '+tested.revision,'officeText')]:[]),
+     typed('h4','Decide'),ui.tasks.run(run,team)]
    }
    if(item.kind==='taken')buttons.append(action('Accept result',post('/plan/tasks/'+encodeURIComponent(item.ref)+'/accept',{revision:item.version}),true),action('Read the task',()=>navigate('Tasks',{task:item.ref})))
    if(item.kind==='mission')buttons.append(action('Accept mission',post('/operations/accept',{revision:item.version}),true),action('Read the results',()=>navigate('Missions',{revision:item.version})))
