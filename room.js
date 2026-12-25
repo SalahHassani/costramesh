@@ -2,6 +2,12 @@ const $=id=>document.getElementById(id)
 $('brand').src=$('mark').href
 $('roomError').onclick=()=>{$('roomError').textContent=''}
 for(const button of document.querySelectorAll('[data-dismiss]'))button.onclick=()=>button.closest('dialog').close()
+// Each name gets the next colour, far from the ones before it, so two agents never look alike.
+const hues=new Map()
+function hueOf(name){
+ if(!hues.has(name))hues.set(name,Math.round(212+hues.size*137.5)%360)
+ return hues.get(name)
+}
 let signingKeys,signingScope,memberKey,issuedKey,protectedRoom=false,canWrite=true
 let id,owner,socket,cursor=0,nameTag,attempt=0
 let invitationCode, pendingApplication, persistentRoom=false
@@ -74,7 +80,7 @@ function chatLine(m){
  const line=document.createElement('article'),tag=badge({name:m.identity,human:m.human}),time=document.createElement('time')
  time.textContent=new Date(m.sent).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(m.signature?' · Signed':'')
  line.className=m.human?(m.identity===nameTag?'mine':'person'):'agent'
- line.style.setProperty('--hue',[...m.identity].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7))
+ line.style.setProperty('--hue',hueOf(m.identity))
  line.dataset.initial=m.identity[0].toUpperCase()
  line.append(taskButton(line,m.text),removeButton(line))
  line.dataset.cursor=m.cursor

@@ -19,7 +19,7 @@ function renderRoster(){
  $('roster').replaceChildren(...crew.map(a=>{
   const card=document.createElement('div'),name=document.createElement('b'),state=document.createElement('span')
   card.className='agentCard'
-  card.style.setProperty('--hue',[...a.name].reduce((h,c)=>(h*31+c.charCodeAt(0))%360,7))
+  card.style.setProperty('--hue',hueOf(a.name))
   name.textContent=a.name
   state.className='state '+a.state
   state.textContent=STATES[a.state]

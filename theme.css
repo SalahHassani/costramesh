@@ -127,3 +127,4 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #passkeyJoin[hidden],#recoveryPanel[hidden]{display:none}
 .agentCard .rights{flex-basis:100%;font-size:12px;padding:4px 8px}
 #stopAll{color:#b3261e;border-color:#e3a6a1}
+@media(prefers-color-scheme:dark){#stopAll,#chatStop:not(:disabled){color:#ff9d94;border-color:#7d3a35}}
