@@ -27,6 +27,7 @@ import psycopg
 from websockets.asyncio.client import connect
 
 import planning
+from examples.performance import UNLIMITED
 
 PROCESSES = int(os.getenv("MESH_LOAD_PROCESSES", "2"))
 SECONDS = float(os.getenv("MESH_LOAD_SECONDS", "8"))
@@ -179,7 +180,7 @@ def main():
         database = pgserver.get_server(folder + "/postgres")
         try:
             url = database.get_uri()
-            settings = {**os.environ, "DATABASE_URL": url}
+            settings = {**os.environ, **UNLIMITED, "DATABASE_URL": url}
             for name in ("CONNECTIONS", "OPEN", "REFUSED"):
                 settings[f"MESH_{name}_PER_MINUTE"] = "100000"
             settings["MESH_CONNECTIONS_PER_ADDRESS"] = "1000"

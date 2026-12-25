@@ -54,6 +54,11 @@ LIMITS = {
     "server.growth_mb": ("<", 200),
     "errors": ("<", 1),
 }
+# One address stands in for a whole team here, so its limits must not slow the measurement.
+UNLIMITED = {
+    name: "1000000000"
+    for name in ("MESH_MEMBER_READS", "MESH_MEMBER_WRITES", "MESH_ADDRESS_REQUESTS")
+}
 
 
 @contextlib.contextmanager
@@ -62,7 +67,7 @@ def running(folder):
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
-    settings = {**os.environ, "PG_LOCAL_DIR": folder + "/postgres"}
+    settings = {**os.environ, **UNLIMITED, "PG_LOCAL_DIR": folder + "/postgres"}
     settings.pop("DATABASE_URL", None)
     command = [sys.executable, "-m", "uvicorn", "server:app", "--port", str(port)]
     process = subprocess.Popen([*command, "--log-level", "warning"], env=settings)
