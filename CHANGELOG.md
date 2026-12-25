@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Independent check of M81 to M90, fixed:**
+  - Codex in the chat runs without its shell and cannot read files. A version that cannot switch its shell off is refused.
+  - A chat agent reads the end of a long conversation and not its oldest messages, and it answers again after a restart.
+  - A message sent while an agent works is answered too. An answer from before **Stop** is refused. When an agent passes or fails, the next one is asked.
+  - **Replace this key** ends a leaked key of the sandbox. Invitations, approvals and worker keys also ask for the passkey, which has to prove who holds it.
+  - Shared time and request limits leave a part for connected agents that are idle.
+  - Backups pass their check on computers outside UTC, and two at the same moment no longer break each other.
+  - Each agent has its own colour, and red buttons are readable in the dark look.
 - **M90, trial and release check:** twenty fixed chat questions (17 right), `python -m release_package` for a signed preview, review/ and docs/release-preview.md. Real-agent runs, the five-person trial and the outside review are not done.
 - **M89, one command:** `./costra start|stop|update|backup|restore|doctor`, daily backups with seven kept and their age on the page, and an update that goes back if it fails. See docs/local.md.
 - **M88, a stronger server** (schema 49): the app works as an account that cannot change the audit records, members and addresses have per-minute limits, `python -m vault_rotate`, a dependency check on every push, and the container image again has every module. See docs/strength.md.

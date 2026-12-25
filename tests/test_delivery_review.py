@@ -25,10 +25,11 @@ def test_a_native_run_waits_for_requests_that_a_worker_holds(desk, monkeypatch):
     client, headers, _, _ = desk
     monkeypatch.setattr(model_adapters, "complete", answer([], ["completed"]))
     worker = a2a(desk)
-    limit(client, headers, requests=5)
+    # So few that the first start needs them all. More would be shared.
+    limit(client, headers, requests=3)
     queue(desk, "remote")
     job = worker.claim()
-    assert job["limits"]["requests"] == 5
+    assert job["limits"]["requests"] == 3
     ada = agent(client, headers, "Ada", provider="ollama", model="first")
     task(client, headers, "native", ada)
     rid = start(client, headers, "native", allow_provider=True)
