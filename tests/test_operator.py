@@ -89,7 +89,7 @@ def test_rotation_keeps_proven_backups_and_foreign_files(client, tmp_path, monke
         (folder / name).mkdir()
     (folder / "20250103T000000Z.unfinished").mkdir()
     made = recovery.rotate(server.store.owner_url, folder, keep=2)
-    names = {p.name for p in folder.iterdir()}
+    names = {p.name for p in folder.iterdir()} - {".lock"}
     assert names == {"20250102T000000Z", "before-upgrade", made.name}
     assert (made / "manifest.json").is_file()
 
@@ -101,7 +101,7 @@ def test_rotation_keeps_proven_backups_and_foreign_files(client, tmp_path, monke
     with pytest.raises(ValueError, match="differs"):
         recovery.rotate(server.store.owner_url, folder, keep=1)
     # A backup that cannot be restored never replaces one that can.
-    assert {p.name for p in folder.iterdir()} == names
+    assert {p.name for p in folder.iterdir()} - {".lock"} == names
 
 
 def test_configuration_problems():

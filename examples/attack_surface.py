@@ -13,6 +13,11 @@ TARGET = Path(__file__).parents[1] / "docs" / "attack-surface.md"
 CREDENTIALS = {
     "/admin": "owner token in the body",
     "/invitations/redeem": "single-use invitation",
+    "/connect/redeem": "one-time code",
+    "/connect/progress": "one-time code that was used in the last hour",
+    "/passkeys/login/options": "sandbox ID and a name that has a passkey",
+    "/passkeys/login/verify": "passkey",
+    "/passkeys/recover": "single-use recovery code",
     "/membership/requests": "invitation code",
     "/membership/requests/{request_id}/status": "token of the request",
     "/peer/v1/pull": "signature of a paired peer",

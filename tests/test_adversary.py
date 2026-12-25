@@ -42,6 +42,11 @@ PUBLIC = {
         "/office_tasks.js",
         "/office_admin.js",
         "/charts.js",
+        "/chat.js",
+        "/connect.js",
+        "/passkeys.js",
+        "/roster.js",
+        "/theme.css",
         "/office.css",
         "/mission_workspace.js",
         "/membership.js",
@@ -59,6 +64,11 @@ PUBLIC = {
     ("POST", "/membership/requests/{request_id}/status"),
     ("POST", "/invitations/redeem"),
     ("POST", "/peer/v1/pull"),  # Signed by a paired peer.
+    ("POST", "/connect/redeem"),  # Take a one-time code. Both count for the limit.
+    ("POST", "/connect/progress"),
+    ("POST", "/passkeys/login/options"),  # Signing in with a passkey or a printed code.
+    ("POST", "/passkeys/login/verify"),
+    ("POST", "/passkeys/recover"),
 }
 SAMPLES = {
     "audience": "mission",

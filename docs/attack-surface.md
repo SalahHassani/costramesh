@@ -60,8 +60,8 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/coding/stage` | session | `code.read` |
 | POST | `/connect` | session and owner token | `read` |
 | GET | `/connect.js` | **nothing** |  |
-| POST | `/connect/progress` | **nothing** |  |
-| POST | `/connect/redeem` | **nothing** |  |
+| POST | `/connect/progress` | one-time code that was used in the last hour |  |
+| POST | `/connect/redeem` | one-time code |  |
 | GET | `/connect/{cid}` | session | `read` |
 | GET | `/conversations` | session | `read` |
 | POST | `/conversations` | session | `studio.write` |
@@ -161,9 +161,9 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/passkeys/confirm/options` | session | `read` |
 | POST | `/passkeys/confirm/verify` | session | `post` |
 | GET | `/passkeys/devices` | session | `read` |
-| POST | `/passkeys/login/options` | **nothing** |  |
-| POST | `/passkeys/login/verify` | **nothing** |  |
-| POST | `/passkeys/recover` | **nothing** |  |
+| POST | `/passkeys/login/options` | sandbox ID and a name that has a passkey |  |
+| POST | `/passkeys/login/verify` | passkey |  |
+| POST | `/passkeys/recover` | single-use recovery code |  |
 | POST | `/passkeys/register/options` | session | `post` |
 | POST | `/passkeys/register/verify` | session | `post` |
 | DELETE | `/passkeys/sessions/{sid}` | session | `post` |

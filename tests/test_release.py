@@ -122,6 +122,10 @@ def test_recovery(client, tmp_path):
             db.execute(
                 "insert into outbound_requests(id,room,plugin,applicant,state) select 'demo',id,'github','Reader','approved' from rooms"
             )
+        with server.store.owner() as db:
+            # A home computer has its own time zone, and the restored copy another one.
+            name = db.execute("select current_database()").fetchone()[0]
+            db.execute(f"alter database {name} set timezone to 'Asia/Kolkata'")
         before = recovery.backup(server.store.owner_url, archive)
         assert before["messages"] == before["versions"] == before["missions"] == 1
         assert before["bytes"] == 1048576

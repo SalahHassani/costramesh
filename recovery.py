@@ -64,8 +64,14 @@ def local(path, *, fresh=False):
         instance.cleanup()
 
 
+def one_clock(db):
+    """Times are part of the fingerprints, and each database shows its own time zone."""
+    db.execute("set local time zone 'UTC'")
+
+
 def inventory(db):
     """Fingerprint private data without writing any payload into the manifest."""
+    one_clock(db)
     digest = hashlib.sha256()
 
     def add(value):
@@ -122,7 +128,7 @@ def workspace_inventory(db, tables):
 
 def full_inventory(db):
     """Rows and a digest for every table there is, so a new table cannot be forgotten."""
-    db.execute("set local time zone 'UTC'")
+    one_clock(db)
     found: dict[str, list[tuple[str, str]]] = {}
     for table, column, kind in db.execute(
         """select t.table_name,c.column_name,c.data_type from information_schema.tables t

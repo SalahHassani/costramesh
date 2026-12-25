@@ -394,6 +394,8 @@ OPEN = (
     "/peer/",
     "/connect/redeem",
     "/connect/progress",
+    "/passkeys/login",
+    "/passkeys/recover",
 )
 OPEN_PER_MINUTE, REFUSED_PER_MINUTE = 60, 240
 
