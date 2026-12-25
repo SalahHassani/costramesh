@@ -468,7 +468,12 @@ def test_revoking_while_a_result_arrives_has_one_outcome(desk):
         else:
             assert run["state"] == "cancelled"
             # A note that the late report was refused may follow.
-            changes = [kind for kind in kinds if kind.startswith("agent.run.")]
+            # So may the name of the person, when the result came just before.
+            changes = [
+                kind
+                for kind in kinds
+                if kind.startswith("agent.run.") and kind != "agent.run.decision"
+            ]
             assert changes[-1] == "agent.run.cancelled"
         assert kinds.count("agent.run.verifying") <= 1
         outcomes.add(run["state"])
