@@ -1141,16 +1141,20 @@ def main(arguments=None):
         token = credential(chosen.token_file)
         if not token or not chosen.root:
             parser.error("Give --root and a credential in MESH_WORKER_TOKEN or a file.")
-        secrets = [os.environ.get(name, "") for name in chosen.pass_env]
+        github = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
+        secrets = [github, *(os.environ.get(name, "") for name in chosen.pass_env)]
         repository = None
         if chosen.repo:
             repository = Repository(
-                chosen.repo, Path(chosen.root).expanduser(), chosen.base
+                chosen.repo,
+                Path(chosen.root).expanduser(),
+                chosen.base,
+                chosen.pull_requests,
             )
             if repository.uncommitted():
                 print(
-                    "Your folder has uncommitted changes. Tasks start from the last "
-                    "commit and leave your folder as it is.",
+                    "Your folder has uncommitted changes. Tasks do not see them and "
+                    "leave your folder as it is.",
                     file=sys.stderr,
                 )
         pulls = None
@@ -1159,7 +1163,7 @@ def main(arguments=None):
                 parser.error("--pull-requests needs --repo.")
             pulls = Pulls(
                 repository,
-                os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", ""),
+                github,
                 chosen.github_api,
                 chosen.github_repo,
             )

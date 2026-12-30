@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 import test_external_worker
 
+import server
 from bridges.repository import Pulls, Repository, clean, shown
 
 desk = test_external_worker.desk
@@ -243,3 +244,79 @@ def test_unusual_names_and_titles_arrive_whole(desk, origin):
 
 def test_an_error_never_carries_a_password():
     assert clean("fatal: https://me:p@ss@host/o/p") == "fatal: https://host/o/p"
+
+
+def test_a_folder_is_published_to_its_own_remote(desk, origin, github, tmp_path):
+    """The owner's folder never gets a branch, and unpushed commits stay there."""
+    api, asked = github
+    hub = tmp_path / "hub.git"
+    git(origin, "clone", "--quiet", "--bare", str(origin), str(hub))
+    git(origin, "remote", "add", "origin", str(hub))
+    (origin / "private.txt").write_text("not pushed\n")
+    git(origin, "add", ".")
+    git(origin, "commit", "--quiet", "-m", "unpushed")
+    git(origin, "checkout", "--quiet", "-b", "mine")
+    rid = desk.ask("edit", "EDIT app.py")
+    repository = Repository(str(origin), desk.folder / "one", published=True)
+    worker = desk.worker(
+        name="one", repository=repository, pulls=Pulls(repository, "k", api, "o/p")
+    )
+    assert worker.run(once=True) == ""
+    decide(desk, rid, "accept")
+    publish(worker)
+    branch = desk.run(rid)["changes"]["branch"]
+    assert asked[0][2]["base"] == "main"
+    assert git(hub, "rev-list", "--count", f"main..{branch}") == "1"
+    assert "private.txt" not in git(hub, "ls-tree", "--name-only", branch)
+    assert branch not in git(origin, "branch", "--format=%(refname:short)")
+
+
+def test_a_second_try_keeps_what_a_person_added(desk, origin, github):
+    api, _asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    decide(desk, rid, "accept")
+    send = worker.gateway.send
+    worker.gateway.send = lambda method, path, *rest, **values: (
+        send("GET", path.split("/")[0], *rest)
+        if method == "POST" and path.startswith("pulls/")
+        else send(method, path, *rest, **values)
+    )
+    publish(worker)  # Opened, but the answer to the server is lost.
+    branch = desk.run(rid)["changes"]["branch"]
+    git(origin, "checkout", "--quiet", branch)
+    git(origin, "commit", "--quiet", "--allow-empty", "-m", "by a person")
+    added = git(origin, "rev-parse", "HEAD")
+    git(origin, "checkout", "--quiet", "main")
+    worker.gateway.send = send
+    publish(worker)
+    assert git(origin, "rev-parse", branch) == added
+    assert desk.run(rid)["changes"]["pull_url"]
+    with server.store.owner() as db:
+        assert db.execute(
+            "select payload->>'url' from work_events where kind='agent.change.published'"
+        ).fetchall() == [("https://github.example/o/p/pull/1",)]
+
+
+def test_a_branch_with_other_content_is_not_published(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    git(origin, "branch", desk.run(rid)["changes"]["branch"], "main")
+    decide(desk, rid, "accept")
+    publish(worker)
+    assert not asked
+    assert "other content" in desk.run(rid)["changes"]["pull_error"]
+
+
+def test_a_change_that_was_not_shown_whole_is_not_published(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = working(desk, origin, "one")
+    changes = worker.repository.changes
+    worker.repository.changes = lambda *given: {**changes(*given), "truncated": True}
+    assert worker.run(once=True) == ""
+    worker.pulls = Pulls(worker.repository, "k", api, "o/p")
+    decide(desk, rid, "accept")
+    publish(worker)
+    assert not asked and desk.run(rid)["changes"]["pull_url"] is None

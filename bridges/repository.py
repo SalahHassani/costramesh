@@ -61,12 +61,22 @@ def nested(work):
 
 
 class Repository:
-    def __init__(self, source, root, base=""):
+    def __init__(self, source, root, base="", published=False):
         local = Path(source).expanduser()
         self.local = local.resolve() if local.is_dir() else None
         self.source = str(self.local or source)
-        self.name, self.wanted = shown(self.source), base
         self.folder = Path(root) / "repository.git"
+        if published and self.local and (self.local / ".git").exists():
+            # Pull requests go to the remote of the owner's folder. Starting from that
+            # remote keeps commits that the owner has not pushed out of them.
+            Path(root).mkdir(parents=True, exist_ok=True)
+            remote = self.text(
+                "remote", "get-url", "origin", folder=self.local / ".git", check=False
+            )
+            if not remote:
+                raise ValueError("Pull requests need a folder with a remote, origin.")
+            self.source = remote
+        self.name, self.wanted = shown(self.source), base
 
     def git(self, *arguments, folder=None, work=None, check=True, limit=None):
         command = ["git", *(item for pair in SAFE for item in ("-c", pair))]
@@ -123,10 +133,12 @@ class Repository:
             if not (self.folder / "HEAD").exists():
                 self.git("init", "--bare", "--quiet", str(self.folder))
                 self.git("remote", "add", "origin", self.source)
-            elif self.text("remote", "get-url", "origin") != self.source:
-                raise GitError(
-                    "This worker folder holds another repository. Use a new --root."
-                )
+            elif (held := self.text("remote", "get-url", "origin")) != self.source:
+                if held != str(self.local):
+                    raise GitError(
+                        "This worker folder holds another repository. Use a new --root."
+                    )
+                self.git("remote", "set-url", "origin", self.source)
             # Caches the tool made are never committed, also without a .gitignore.
             storage.private(
                 self.folder / "info" / "exclude",
@@ -322,6 +334,20 @@ class Pulls:
         Earlier attempts and steps in between were never accepted, so they stay here.
         """
         repository, branch = self.repository, item["branch"]
+        repository.fetch()
+        remote = f"refs/remotes/origin/{branch}"
+        if repository.git("rev-parse", "--verify", "--quiet", remote, check=False)[0]:
+            self.push(item)
+        else:
+            # An earlier try pushed it. A person may have added commits since then.
+            tree = repository.text("rev-parse", item["head"] + "^{tree}")
+            log = repository.text("log", "--format=%T %P", remote)
+            if f"{tree} {item['base']}" not in log.split("\n"):
+                raise GitError("The branch exists on the remote with other content.")
+        return self.draft(item, receipt)
+
+    def push(self, item):
+        repository = self.repository
         with repository.locked():
             commit = repository.text(
                 "-c",
@@ -338,11 +364,14 @@ class Pulls:
             repository.git(
                 "push",
                 "--quiet",
-                "--force-with-lease",
+                # Only a new branch. Nothing on the remote is ever replaced.
+                f"--force-with-lease=refs/heads/{item['branch']}:",
                 "origin",
-                f"{commit}:refs/heads/{branch}",
+                f"{commit}:refs/heads/{item['branch']}",
             )
-        repository.fetch()
+
+    def draft(self, item, receipt):
+        repository, branch = self.repository, item["branch"]
         headers = {
             "Authorization": "Bearer " + self.token,
             "Accept": "application/vnd.github+json",
