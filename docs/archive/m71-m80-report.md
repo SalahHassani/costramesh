@@ -29,7 +29,7 @@ Baseline `724fc33`, schema 37. These milestones end at schema 42. CostraMesh is 
 
 ## Independent check
 
-A second reviewer read the changes against the specification, repeated the tests and fixed what the [changelog](../CHANGELOG.md) lists (`tests/test_delivery_review.py`). Measured on a 4-core cloud machine:
+A second reviewer read the changes against the specification, repeated the tests and fixed what the [changelog](../../CHANGELOG.md) lists (`tests/test_delivery_review.py`). Measured on a 4-core cloud machine:
 
 - **Approvals (M76):** 20 rounds with delayed and reordered reads, lost requests, double presses, progress arriving while typing, and an answer from elsewhere. Nothing was lost or sent twice (`examples.approvals_browser`).
 - **Slow reader (M75):** 10,000 messages of 500 characters to a reader that paused arrived complete and in order, and the server's memory stayed at about 100 MB. A mention at position 10,000 was found in 0.05 seconds.
@@ -47,11 +47,11 @@ A second reviewer read the changes against the specification, repeated the tests
 - **Comparing normal work, one supervised agent and a reviewer: not run.** It needs real models.
 - Screen reader check of the approval page: not run. Keyboard use was checked only on the example path.
 - The limit of 1,000 unread packets in the TypeScript client is in code without its own test.
-- Funded model tests, live third-party agents, a second computer, public TLS and an independent security review stay [open](real-runs.md).
+- Funded model tests, live third-party agents, a second computer, public TLS and an independent security review stay [open](../real-runs.md).
 
 ## Upgrade and rollback
 
-Back up before the first start: the database changes and older versions refuse a newer schema. To go back, restore that backup into an empty database with the older code. See [release](release.md#upgrade-and-rollback). Tasks that existed before keep the old input rule. Accepted missions from before have no stored record and show partial history.
+Back up before the first start: the database changes and older versions refuse a newer schema. To go back, restore that backup into an empty database with the older code. See [release](../release.md#upgrade-and-rollback). Tasks that existed before keep the old input rule. Accepted missions from before have no stored record and show partial history.
 
 ## Pilot plan
 

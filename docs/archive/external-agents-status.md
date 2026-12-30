@@ -6,7 +6,7 @@ This page is updated with every milestone commit. It separates what automated te
 
 | Milestone | State | Tested |
 |---|---|---|
-| M37 · Audit and architecture | Done | Baseline: 121 tests passed, 1 skipped. [Audit](design/m37.md) |
+| M37 · Audit and architecture | Done | Baseline: 121 tests passed, 1 skipped. [Audit](../design/m37.md) |
 | M38 · Sandbox gateway | Done | A scripted worker over the real HTTP interface: connect, claim, progress, files, code changes, results, reconnection, lost worker, pause, cancel, mission stop, revocation, isolation between sandboxes. Full suite: 130 passed, 1 skipped |
 | M39 · Claude Code | Done | The local worker against a real sandbox with a scripted tool: files, code changes, usage, question and resume, cancel including child processes, timeout, usage limit, revocation, command rules. The connect screen in a phone sized browser. Full suite: 139 passed, 1 skipped |
 | M40 · Codex | Done | The same worker and gateway with a scripted Codex: files, revision in the same session, usage limit, sandbox mode, both tools running at once with separate failures |
@@ -31,7 +31,7 @@ Real runs use the plan of the person who is signed in to each tool. They are kep
 
 The coordinator's decisions in the feedback mission were taken by the example script. A person can take the same decisions in the office.
 
-To finish the outstanding run, start the server with a Python test image ([setup](coding.md)) and use one of these:
+To finish the outstanding run, start the server with a Python test image ([setup](../coding.md)) and use one of these:
 
 ```sh
 python -m examples.feedback_mission --model claude=haiku --qa ollama:MODEL

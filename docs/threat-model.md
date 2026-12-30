@@ -1,6 +1,6 @@
 # Threat model and security review
 
-State: M64, 23 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#6-independent-review-m50-m54-m64) says what another person should do.
+State: M96, 30 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#6-independent-review-m50-m54-m64) says what another person should do.
 
 ## What we protect, and from whom
 
@@ -35,6 +35,16 @@ The operator of the server and of the database is trusted. So is the owner of a 
 | Data | Every query names the sandbox. Archives are checked before anything is stored | `test_adversary` |
 | Browser | No cookies, so no request carries a right by itself. Only scripts of this server run | `test_security`, `security_browser` |
 | Prompt injection | Text of others reaches an agent as data with its source. The server decides on every tool call. This limits the damage and does not prevent that a model is misled | `test_adversary`, the mission `adversary` |
+
+## Since M81: chat, passkeys, connect codes, instructions and workers
+
+| Area | Boundary | What remains open |
+| --- | --- | --- |
+| Group chat | The server decides whose turn it is, without a model, within a turn and a daily limit. A chat agent has no tools and runs in an empty folder. A message that holds a key is refused | What one member writes reaches the agents of others, on their plan. A model can be misled by it. Codex still reads your own `AGENTS.md` in its settings folder |
+| Passkeys | With a passkey, the browser holds a short session and not the long key, and risky actions ask for the passkey again | The long member key still signs in for reading and writing. The owner token stays the last way back. Tested only with a simulated device |
+| Connect codes | A code works once, for 10 minutes. The program saves the keys readable only by you | The line can stay in your shell history. Whoever runs it first gets the agent, so do not send it to others |
+| Standing instructions | Only the owner of an agent changes them. They give no permission or tool: the server checks those on every call. A file is imported as text only | Instructions copied from a stranger can mislead a model within its permissions |
+| Worker isolation | Only the owner of an agent starts its task runs. In a container a run has no other files. The page says when tasks run without one | Without a container a task runs as you and can read your files. Text of others inside a task reaches such a run |
 
 ## Findings
 

@@ -8,6 +8,7 @@
 - **M94, CI and dependencies:** CI runs the five browser checks it missed. Test tools moved to `requirements-dev.txt`, so the server image no longer installs them, and a duplicate pin is gone.
 - **M95, instructions from a file:** import `AGENTS.md`, `CLAUDE.md` or another text file into an agent's instructions, after a preview that you can edit or discard. The server refuses a zero character instead of failing.
 - **M96, which instructions a run got:** runs show the profile revision of their attempts, and older attempts show it as unknown. A save that lost a race keeps the typed text and says why.
+- **M97, documentation:** the README starts with the one-command connection, the status table says what is untested, earlier milestone reports are in docs/archive/ and the threat model covers chat, passkeys, connect codes, instructions and workers.
 - **Independent check of M81 to M90, fixed:**
   - Codex in the chat runs without its shell and cannot read files. A version that cannot switch its shell off is refused.
   - A chat agent reads the end of a long conversation and not its oldest messages, and it answers again after a restart.
@@ -34,7 +35,7 @@
   - Accepting again a mission that was accepted before revision 41 replaced who accepted it and when. The first acceptance now stands.
   - `GET /events` and the Python client know the `history` of the database, so a program notices a restore even when the numbers have already passed its cursor.
   - An unsent answer could appear under the agent's next question. On a phone, opening the menu from the example raised an error.
-- **M80:** [report](docs/m71-m80-report.md) of M71 to M79 with what was not done, and a plan for the pilot with first-time testers, which has not been run.
+- **M80:** [report](docs/archive/m71-m80-report.md) of M71 to M79 with what was not done, and a plan for the pilot with first-time testers, which has not been run.
 - **M79, added:** an accepted mission can be downloaded as a package with its changes, results, checks, reviews and costs, and a script that checks it and applies it to the recorded base. It applies today's access rules and leaves out restricted or removed files. [Export](docs/export.md)
 - **M78, added:** **Try a bug fix** on an empty office runs a first mission without a model, key or container. A scripted builder and reviewer are labelled as simulations, the bundled test really runs before and after the fix, and you accept the results in the usual way. Choices that differ from the plan: the check runs on this computer instead of in a container, because only code shipped with CostraMesh is run.
 - **M77, changed:** the office overview asked the database about six times for every agent. It now costs the same with one agent or twenty. Hidden pages stop polling and catch up when seen. The protected-sandbox guard moved from `coding.py` to `access_control.py`, and `pytest.ini` removes the databases of passed tests.

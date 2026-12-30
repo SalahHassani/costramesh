@@ -1,6 +1,6 @@
 # M61 to M70: report of the work
 
-One section for each milestone, written when it was finished. The [plan and audit](design/m61.md) came first. [Runs left to a person](real-runs.md) lists what needs credits, a second computer or somebody else. "Done" means that the code exists and that the tests named here passed. It does not mean that a real model or a second host has used it.
+One section for each milestone, written when it was finished. The [plan and audit](../design/m61.md) came first. [Runs left to a person](../real-runs.md) lists what needs credits, a second computer or somebody else. "Done" means that the code exists and that the tests named here passed. It does not mean that a real model or a second host has used it.
 
 Full suites were run on a Linux computer with four cores, embedded PostgreSQL 16 and Docker.
 
@@ -64,7 +64,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 6 new tests of the reports: every field, lost, failed, refused and cancelled runs, help by a person, comparison of kinds of agents, other sandboxes and workers' keys, and amounts that are never added. All 9 missions with scripted Claude Code, Codex and a local model, 31 results: 29 right, 2 not checked because the test container was not set up in that run. Full suite: 382 passed, 7 skipped, 2 failed: a missing line in `.dockerignore`, and a test that listed the exact events. Both were corrected, and both files passed when run again |
 | Security | Reports are for coordinators only. The `adversary` mission found no way to use a worker's key outside its own run |
 | Limits | No real model was used, so nothing here says how good a model is. The version of a model is what the provider answers with, and Codex does not name one. Confirmed and invoiced amounts exist per period, not per run |
-| Docs | [Validation](validation.md), [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Docs | [Validation](../validation.md), [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
 | Remaining | Section 4 of the real runs |
 
 ## M62 · Agent interoperability
@@ -79,8 +79,8 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 24 new ones. A2A: agent cards, unsupported versions, malformed answers. ACP: orderly cancel, limits of processes and memory, malformed messages. MCP: a real server over HTTP with a result, a failure, a tool that changed after approval, and an answer outside its schema. Contract: every state of an external agent, other sandboxes, worker keys. Full suite: 402 passed, 7 skipped, none failed |
 | Security | A tool that changes after a person allowed it is not called any more. Skills that a remote service claims have no effect. Child processes that leave the agent's group are ended too |
 | Limits | The partners in the tests are scripts of ours, or an MCP server built with the official library. The specification says that this is not enough evidence of interoperability, and it is not. Memory of a program without a container is measured every two seconds, not enforced by the kernel |
-| Docs | [The agent contract](agent-contract.md), [agents with their own protocol](remote-agents.md) |
-| Remaining | Section 10 of the [real runs](real-runs.md), with an agent of somebody else for each protocol |
+| Docs | [The agent contract](../agent-contract.md), [agents with their own protocol](../remote-agents.md) |
+| Remaining | Section 10 of the [real runs](../real-runs.md), with an agent of somebody else for each protocol |
 
 ## M63 · Budgets and reservations
 
@@ -94,8 +94,8 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 13 new ones in `tests/test_budgets.py`: two agents that ask for the same remainder at once, waiting and refusal, every kind of budget, unknown cost, time limits, lost and late reports, a restart, and going back to revision 30. One more for the request limit of A2A. Full suite: 416 passed, 7 skipped, none failed |
 | Security | Only coordinators see and change budgets. A worker can report only for its own attempts, and once |
 | Limits | A forecast can be too low. The server ends an attempt over its time at the next heartbeat. Requests are known only for native models and A2A. Which provider bills Claude Code or Codex is assumed, because the tools do not say |
-| Docs | [Usage, cost and limits](usage.md) |
-| Remaining | The screens for the new limits come with M70. Section 2 of the [real runs](real-runs.md) checks the amounts with real tools |
+| Docs | [Usage, cost and limits](../usage.md) |
+| Remaining | The screens for the new limits come with M70. Section 2 of the [real runs](../real-runs.md) checks the amounts with real tools |
 
 ## M64 · Security
 
@@ -107,10 +107,10 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Architecture | The database writes security records with triggers. Each transaction names who acts, in `mesh.actor`. Refusals are written after the refused transaction has ended |
 | Database | Revision 32: `security_events`, the rule `append_only` on it and on `audit`, triggers on nine tables of keys and permissions. Owner tokens become digests, which cannot be reversed. The rest can |
 | Tests | 12 new ones, one or more for each finding. The container tests with Docker: 12 passed. `isolation_check`: all 13 boundaries hold on this computer. Browser checks of the office, membership, saved access, templates and foreign text: passed under the new content policy. Full suite: 427 passed, 7 skipped, 1 failed, because two new script addresses were not yet in the list of public ones. That test passed when run again |
-| Security | See [the findings](threat-model.md#findings). No finding was critical. S3 was the most serious |
+| Security | See [the findings](../threat-model.md#findings). No finding was critical. S3 was the most serious |
 | Limits | The author of the code did the review. Backups are not encrypted yet, and there is no limit for requests from one address. Both come with M65 |
-| Docs | [Threat model](threat-model.md), [attack surface](attack-surface.md), [security](security.md), [isolation](isolation.md#check-it-on-your-computer) |
-| Remaining | [Independent review](real-runs.md#6-independent-review-m50-m54-m64) |
+| Docs | [Threat model](../threat-model.md), [attack surface](../attack-surface.md), [security](../security.md), [isolation](../isolation.md#check-it-on-your-computer) |
+| Remaining | [Independent review](../real-runs.md#6-independent-review-m50-m54-m64) |
 
 ## M65 · Several hosts and recovery
 
@@ -122,10 +122,10 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Architecture | The dictionary of sessions in memory is gone. A session is a row with digests, bound to a process that says it is alive. Limits for strangers are counted in an unlogged table, and only for requests without a valid key, so ordinary requests write nothing |
 | Database | Revision 33: `api_processes`, `api_sessions`, `request_limits`. All three are temporary data and are cleared by a restore. Going back only drops them |
 | Tests | 15 new ones. With two real processes: a page on one and requests to the other, revocation, leaving in order, a killed process, a process that was given up while it slept, limits counted together. Sealed files with a changed part, a missing end, parts in another order and a wrong key. Revoked member and worker keys after a restore, and the owner's way back. The drill with containers: every step passed, 37 seconds from the loss to a working second installation. Its image was built for the test on the full `python:3.12` base, because the test network does not reach the Debian package server; the repository's Dockerfile is unchanged. Full suite: 435 passed, 7 skipped, 8 failed. The eight expected the old behaviour (old member keys after a restore, sessions in the memory of one process, a hidden metrics page). They were corrected and all passed when run again |
-| Security | A copy of the database opens no session. Closes A1 and A2 of the [threat model](threat-model.md#accepted-or-open), as far as it says there |
+| Security | A copy of the database opens no session. Closes A1 and A2 of the [threat model](../threat-model.md#accepted-or-open), as far as it says there |
 | Limits | All processes ran on one computer. The database is one server, and its availability is the limit. The recovery point is the time between two copied backups |
-| Docs | [Several API processes](deployment.md#several-api-processes), [monitoring](deployment.md#monitoring), [runbooks](runbooks.md#sealed-backups) |
-| Remaining | Section 5 of the [real runs](real-runs.md), with real hosts |
+| Docs | [Several API processes](../deployment.md#several-api-processes), [monitoring](../deployment.md#monitoring), [runbooks](../runbooks.md#sealed-backups) |
+| Remaining | Section 5 of the [real runs](../real-runs.md), with real hosts |
 
 ## M66 · Events
 
@@ -137,10 +137,10 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Architecture | Triggers send a notice without content. Each process has one listening connection that wakes its pages and waiting requests. When notices do not arrive, the earlier way of asking takes over by itself |
 | Database | Revision 34: four new columns in `work_events`, a trigger that takes the cursor only while the sandbox is held, and notices on five tables. Events now belong to the sandbox, not to its mission. Can be reversed |
 | Tests | 9 new ones: the form of an event, paging, a reader ahead of a restored database, waiting, strangers, writers at the same time, two real processes, a lost notice connection, events from before. Full suite: 451 passed, 7 skipped, 1 failed because the new test itself started a task without an agent. It was corrected and passed. Browser checks of the office and of saved access passed |
-| Measured | [Events](performance.md#events): 200 pages, 82 events per second, nothing lost, 95 % within 0.7 seconds |
+| Measured | [Events](../performance.md#events): 200 pages, 82 events per second, nothing lost, 95 % within 0.7 seconds |
 | Security | An event names its cause from the credential, so nobody can write under another name. The notice between processes holds no content |
 | Limits | Heartbeats became slower in the heaviest test, within the limit. No measurement over a real network |
-| Docs | [Events](events.md), [performance](performance.md#events) |
+| Docs | [Events](../events.md), [performance](../performance.md#events) |
 | Remaining | Nothing |
 
 ## M67 · Shared memory
@@ -155,8 +155,8 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 24 new ones: origin, changes in every way, corrections, repetition, rules for steering kinds, verification by agents, references, secrets, what only people see, expiry, erasing, the budget, native agents and the move of old memories. A browser check of the page. Full suite: 475 passed, 7 skipped, 1 failed. That test found a foreign key that could have blocked the removal of a sandbox. It is corrected, and the affected tests passed after it |
 | Security | A record cannot be changed through the server. Common credentials are refused. What only people may see is not given to agents, and events name only the number |
 | Limits | An agent's unverified claim reaches others before a person has looked, unless you choose otherwise. Search compares words. No real model has used it |
-| Docs | [Shared memory](shared-memory.md), [agent memory](memory.md) |
-| Remaining | A run with real models: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Docs | [Shared memory](../shared-memory.md), [agent memory](../memory.md) |
+| Remaining | A run with real models: section 4 of the [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
 
 ## M68 · Audit trail
 
@@ -168,10 +168,10 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Architecture | The database links each record to the one before it in the same transaction. A round every ten minutes checks the new ones, signs the newest hashes and writes a copy. The record of a task is read from what is stored |
 | Database | Revision 36: hashes in `work_events`, `security_events` and `audit`, a number for each `audit` row, the table `audit_checkpoints`, two indexes, and triggers that refuse changes of events. Existing records are linked at the upgrade |
 | Tests | 32 new ones and one for the operator's check: every way to change, remove, add or cut off records, a lost and a stolen key, copies, erasing, a failed round, the complete record of a task, a tool call and a file, secrets in events and what only people see. Full suite: 507 passed, 7 skipped, 1 failed because it compared an exact list of events, and there are new ones. It was adapted and passed. Browser checks of the page, the office, shared memory and security passed. The recovery drill passed with the audit steps: the copies are whole, the restored records fit together, and a copy shows what happened after the backup |
-| Measured | Writing an event takes about 0.6 instead of 0.4 milliseconds. Checking 20,000 linked records takes 0.5 seconds, and a normal round with 600 new ones 0.02 seconds. The delivery of events did not become slower ([performance](performance.md#audit-records)) |
-| Security | Closes A5 of the [threat model](threat-model.md) as far as that is possible: a manipulation is visible, not impossible. The signing key is a new secret. Text like a credential is replaced in all events. The audit pages are for people only |
+| Measured | Writing an event takes about 0.6 instead of 0.4 milliseconds. Checking 20,000 linked records takes 0.5 seconds, and a normal round with 600 new ones 0.02 seconds. The delivery of events did not become slower ([performance](../performance.md#audit-records)) |
+| Security | Closes A5 of the [threat model](../threat-model.md) as far as that is possible: a manipulation is visible, not impossible. The signing key is a new secret. Text like a credential is replaced in all events. The audit pages are for people only |
 | Limits | Records of the last ten minutes are not signed yet. Tools that an external agent uses on its own computer are not visible. Copies are not encrypted |
-| Docs | [Audit trail](audit-trail.md), [runbook](runbooks.md#audit-records-do-not-fit), [data lifecycle](retention.md), [deployment](deployment.md) |
+| Docs | [Audit trail](../audit-trail.md), [runbook](../runbooks.md#audit-records-do-not-fit), [data lifecycle](../retention.md), [deployment](../deployment.md) |
 | Remaining | Copies in storage that only accepts new files are the operator's choice and were not tried |
 
 ## M69 · Collaboration quality
@@ -186,8 +186,8 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 31 new ones: what a handover holds and does not say, the state of code, contributions, receipts, a merge that replaces a reviewed result, code that moved on, formats, conditions, reviewers that contradict themselves or name no check, earlier workers on the task, finished but not accepted, and records from before the upgrade. Full suite with the older tests: 502 passed, 7 skipped, 7 failed. Six compared the earlier form of a result or a review and were adapted, and they passed afterwards. One was an older defect: the session of a closed page could stay valid. That is corrected in its own commit. The last full run: 541 passed, 7 skipped, none failed. A browser check goes from a handover to the accepted result |
 | Security | An agent cannot accept its own work on any way. A worker that sees only its task gets no team memory through a handover |
 | Limits | Whether a reviewer really looked cannot be proven, only that it says how. A worker of an older version sends no checks, and its reviews do not count as required ones |
-| Docs | [Agents working together](collaboration.md) |
-| Remaining | Whether real models review more carefully this way: section 4 of the [real runs](real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Docs | [Agents working together](../collaboration.md) |
+| Remaining | Whether real models review more carefully this way: section 4 of the [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
 
 ## M70 · The office as a control centre
 
@@ -202,7 +202,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Found and corrected | The template page did not open after the split. The first page showed members the names of agents that their owner had not shared. Both were found before the commit, by the browser checks and by reading the code again |
 | Security | Cost, limits, security records, applications of new members and the monitor are for coordinators. A worker key opens none of the new addresses. Text of agents is only shown as text |
 | Limits | The pages were looked at in Chromium only. Nobody has checked them with a screen reader. The lists show at most 100 to 200 entries |
-| Docs | [The virtual office](office.md) |
+| Docs | [The virtual office](../office.md) |
 | Remaining | Use by people who did not build it |
 
 ## Final check
@@ -217,4 +217,4 @@ On 23 December 2026, with the commit of M70, on one Linux computer:
 
 The image for the Docker checks had the same code and libraries, but another base image, because the test computer could not reach the usual one. The build of the published `Dockerfile` is checked by the workflow on GitHub.
 
-Not done, and not claimed: runs with real models, a second physical computer, a public address, hours of load, a screen reader, and a review by somebody else. The steps are in [real runs](real-runs.md).
+Not done, and not claimed: runs with real models, a second physical computer, a public address, hours of load, a screen reader, and a review by somebody else. The steps are in [real runs](../real-runs.md).

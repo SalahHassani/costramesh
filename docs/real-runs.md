@@ -109,7 +109,7 @@ Uses about ten runs. Use a small project of your own with tests, and at least tw
 
 ## 12. Pilot with first-time testers (M80)
 
-Not run. The steps and the target are in the [pilot plan](m71-m80-report.md#pilot-plan). Real comparisons of one agent with and without a reviewer also belong here.
+Not run. The steps and the target are in the [pilot plan](archive/m71-m80-report.md#pilot-plan). Real comparisons of one agent with and without a reviewer also belong here.
 
 ## Group chat with real agents (M81, M82)
 
