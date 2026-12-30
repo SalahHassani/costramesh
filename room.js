@@ -324,3 +324,41 @@ async function showBackupAge() {
   const age = hours < 1 ? 'less than an hour' : hours < 48 ? `${Math.round(hours)} hours` : `${Math.round(hours / 24)} days`
   $('backupAge').textContent = !kept ? '' : hours === null ? 'No backup yet' : `Newest backup: ${age} old`
 }
+
+// Standing instructions from a file of this computer. The file is only read as text: nothing
+// in it is run, followed or looked up, and nothing is sent before the person saves the form.
+function instructionImport(target){
+ const make=(tag,text)=>{const node=document.createElement(tag);if(text)node.textContent=text;return node}
+ const box=make('div'),pick=make('input'),preview=make('textarea'),note=make('p'),caption=make('label','Import from a text file (AGENTS.md, CLAUDE.md, .md, .txt)')
+ pick.type='file';pick.accept='.md,.markdown,.txt,text/plain,text/markdown';caption.append(pick)
+ preview.setAttribute('aria-label','File content, edit before you apply it');preview.rows=8
+ note.setAttribute('role','status')
+ const length=text=>[...text].length
+ function clear(){pick.value='';preview.value='';review.hidden=true}
+ function apply(text){
+  if(!text.trim()){note.textContent='There is nothing to apply.';return}
+  if(length(text)>8000){note.textContent='Too long: '+length(text)+' of 8000 characters. Shorten the text first.';return}
+  target.value=text;clear();note.textContent='Applied. It is saved when you save the agent.'
+ }
+ const button=(text,run)=>{const node=make('button',text);node.type='button';node.onclick=run;return node}
+ const replace=button('Use as instructions',()=>apply(preview.value))
+ const add=button('Add after what is there',()=>apply(target.value.trim()?target.value.replace(/\n+$/,'')+'\n\n'+preview.value:preview.value))
+ const discard=button('Discard',()=>{clear();note.textContent='Discarded. The instructions are unchanged.'})
+ const review=make('div');review.hidden=true;review.append(preview,replace,add,discard)
+ pick.onchange=async()=>{
+  const file=pick.files[0]
+  if(!file)return
+  const refuse=reason=>{clear();note.textContent=file.name+' was not imported: '+reason}
+  // 8000 characters never need more than 32000 bytes.
+  if(file.size>32000)return refuse('it is larger than 32 KB.')
+  let text
+  try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())}catch{return refuse('it is not UTF-8 text.')}
+  text=text.replace(/\r\n?/g,'\n')
+  if(text.includes('\0'))return refuse('it is not a text file.')
+  if(!text.trim())return refuse('it is empty.')
+  if(length(text)>8000)return refuse('it has '+length(text)+' characters, and 8000 are allowed.')
+  preview.value=text;review.hidden=false;note.textContent='Read '+file.name+'. Check and edit it, then apply or discard it.'
+ }
+ box.append(caption,review,note)
+ return box
+}

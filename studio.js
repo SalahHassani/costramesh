@@ -119,7 +119,7 @@
    instructions.value=profile?.instructions||'';rules.value=profile?.rules||''
    capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
    shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
-   form.append(name,description,provider,model,alternatives,allowance,output,instructions,rules,capabilities,languages,label,permissions,toolSettings,action(profile?'Save profile':'Register agent',async()=>{
+   form.append(name,description,provider,model,alternatives,allowance,output,instructions,instructionImport(instructions),rules,capabilities,languages,label,permissions,toolSettings,action(profile?'Save profile':'Register agent',async()=>{
     await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
      name:name.value,description:description.value,provider:provider.value,model:model.value,
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),

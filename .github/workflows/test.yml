@@ -61,6 +61,7 @@ jobs:
           .venv/bin/python -m examples.approvals_browser
           .venv/bin/python -m examples.coding_browser
           .venv/bin/python -m examples.peer_browser
+          .venv/bin/python -m examples.instructions_browser
           .venv/bin/python -m examples.office_browser
           .venv/bin/python -m examples.membership_browser
           .venv/bin/python -m examples.refresh_browser

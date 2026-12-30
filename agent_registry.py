@@ -68,8 +68,9 @@ class Profile(BaseModel):
     review_tools: set[agent_actions.ToolName] = Field(default_factory=set)
     capabilities: list[Tag] = Field(default_factory=list, max_length=32)
     languages: list[Tag] = Field(default_factory=list, max_length=16)
-    instructions: str = Field(default="", max_length=8000)
-    rules: str = Field(default="", max_length=8000)
+    # PostgreSQL keeps no zero character, so it is refused here.
+    instructions: str = Field(default="", max_length=8000, pattern=r"^[^\x00]*$")
+    rules: str = Field(default="", max_length=8000, pattern=r"^[^\x00]*$")
     permissions: set[Permission] = Field(default_factory=set)
     token_budget: int = Field(default=30_000, ge=0, le=1_000_000)
     max_output_tokens: int = Field(default=512, ge=1, le=4096)

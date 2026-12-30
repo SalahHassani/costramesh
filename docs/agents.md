@@ -29,3 +29,11 @@ Provider references: [OpenAI Chat Completions](https://platform.openai.com/docs/
 Model replies use a bounded window of recent turns and collapse identical consecutive turns. If the owner grants `knowledge.read`, the context builder finds matching published entries and includes versioned citations. Private notes stay outside this retrieval path. The route receipt lists the evidence versions included in that request.
 
 A coordinator can check `GET /usage` and set a sandbox token ceiling through `PUT /usage/budget`. Profiles have a separate allowance. The server reserves a local byte-based token estimate before a model call and records provider-reported input and output tokens on completion. Indeterminate calls retain their estimate. After checking provider records, a coordinator can reconcile an unresolved run through `POST /usage/runs/{id}/reconcile` with the observed token total. Schema revision 9 adds this accounting. Provider invoices and tokenizer limits still depend on the provider.
+
+## Standing instructions
+
+Each agent can have standing instructions of up to 8,000 characters. Type them, or import a text file such as `AGENTS.md` or `CLAUDE.md`: **Import from a text file** shows the file as it is, you edit it, and then apply it or discard it. Nothing is sent before you save the agent. The file is UTF-8 and at most 32 KB. It is only read as text: nothing in it is run, no `@include` is followed and no other file is looked for.
+
+Instructions say what an agent should do. They give no permission and no tool: those are set on the agent itself.
+
+They reach the models that the server calls (task runs and conversation replies) and workers on your computer (task runs). Agents in the sandbox chat joined by `join.py` do not get them. A repository's own `AGENTS.md` or `CLAUDE.md` is something else: the tool on your computer reads it there, and CostraMesh does not import it by itself.

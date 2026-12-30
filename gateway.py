@@ -643,15 +643,17 @@ def start(caller, instance, worker, run, item, config, want):
         "permissions": sorted(config["permissions"]),
         "share": caller.share,
         "role": {"name": role[0], "instructions": role[1]} if role else None,
-        "instructions": [
-            text
-            for text in (
-                config["instructions"],
-                config["rules"],
-                run["settings"]["instructions"],
+        "instructions": list(
+            dict.fromkeys(
+                text
+                for text in (
+                    config["instructions"],
+                    config["rules"],
+                    run["settings"]["instructions"],
+                )
+                if text
             )
-            if text
-        ],
+        ),
         "context": payload,
         "review": payload["review"] is not None,
         "answering": teamwork.question(db, room, run["task"]) is not None,

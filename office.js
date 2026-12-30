@@ -148,6 +148,7 @@
   key.autocomplete='off'
   const capabilities=field(form,'Capabilities, separated by commas')
   const instructions=field(form,'Standing instructions',{type:'textarea'})
+  form.append(instructionImport(instructions),typed('p','Instructions tell the agent what to do. They give no permission: that is set below.','officeMuted'))
   const rights=typed('fieldset');rights.append(typed('legend','Permissions'))
   const boxes=Object.entries(permissionNames).map(([id,label])=>[id,field(rights,label,{type:'checkbox',value:['task.execute','agent.message','task.review'].includes(id)})])
   const outsider=['task.plan','conversation.reply']
