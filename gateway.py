@@ -39,6 +39,7 @@ import resources
 import rights
 import shared_memory
 import teamwork
+import trust
 import workspaces
 from access_control import protected
 from agent_registry import Tag, check_human
@@ -366,8 +367,16 @@ def release(db, room, run, reason, retry=True):
         )
 
 
+def exposed(db, room, run):
+    """Whether another member's work runs on the owner's computer without their say."""
+    held = run["checkpoint"].get("trace", {}).get("isolation")
+    return held != "container" and bool(trust.blocked(db, room, run["id"]))
+
+
 def authorized(caller, run, policy):
     principal = runs.authorized(caller.db, caller.room, run, policy)
+    if principal and run["state"] == "running" and exposed(caller.db, caller.room, run):
+        principal = None  # The owner withdrew the exception that let this run start.
     if not principal:
         runs.close_step(
             caller.db,
@@ -433,6 +442,9 @@ def offers(caller, instance, process):
         order by (t.body->>'priority')::int desc,a.created,a.id""",
         (room, caller.agent, worker[3] == "container"),
     ).fetchall()
+    if worker[3] != "container":
+        # Another member's work waits for a worker that holds it in a container.
+        candidates = [row for row in candidates if not trust.blocked(db, room, row[0])]
     return worker, candidates
 
 
@@ -1121,6 +1133,11 @@ def beat(caller, body, *, alone=False):
             if halted:
                 release(db, room, run, "The mission was stopped.")
                 reason = "The mission was stopped."
+            elif exposed(db, room, run):
+                if alone:
+                    raise Contended
+                reason = "The owner no longer allows this without a container."
+                release(db, room, run, reason)
             elif out_of_time(db, room, item.lease):
                 if alone:
                     raise Contended
@@ -1428,6 +1445,15 @@ def overview(db, room, agent=None):
                 "name": name,
                 "owner": owner,
                 "paused": paused,
+                # Members whose tasks may run without a container, and who else there is.
+                "trusted": trust.allowed(db, room, aid),
+                "members": [
+                    row[0]
+                    for row in db.execute(
+                        "select name from assignments where room=%s and human and name<>%s order by name",
+                        (room, owner),
+                    ).fetchall()
+                ],
                 "credentials": [
                     dict(
                         zip(
@@ -1638,6 +1664,30 @@ def routes(access, store, policy):
                 db, room, agent, "agent.credential.revoked", credential=str(credential)
             )
             return {"revoked": True}
+
+    def own(db, room, agent, actor, authorization):
+        """Only the owner decides what may run on their computer."""
+        check_human(db, room, actor)
+        if manageable(db, room, agent)[0] != actor:
+            raise HTTPException(403, "Only the agent's owner decides this.")
+        passkeys.require_here(db, room, actor, authorization)
+
+    @router.put("/agents/{agent}/trust/{member}")
+    def trust_member(agent: UUID, member: str, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            own(db, room, agent, actor, authorization)
+            if not trust.allow(db, room, agent, member, actor):
+                raise HTTPException(404, "Name another person of this sandbox.")
+            worker_event(db, room, agent, "agent.trust.granted", member=member)
+            return {"trusted": trust.allowed(db, room, agent)}
+
+    @router.delete("/agents/{agent}/trust/{member}")
+    def distrust_member(agent: UUID, member: str, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            own(db, room, agent, actor, authorization)
+            if trust.withdraw(db, room, agent, member):
+                worker_event(db, room, agent, "agent.trust.withdrawn", member=member)
+            return {"trusted": trust.allowed(db, room, agent)}
 
     @router.put("/agents/{agent}/pause")
     def pause(agent: UUID, body: Pause, authorization: str = Header()):

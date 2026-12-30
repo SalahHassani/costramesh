@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
+- **M102, work from other people** (schema 53): a task with another member's words in it runs only on a worker that uses containers. The agent's owner can allow one person, sees the list and can withdraw it, which also ends a running attempt. **This changes behaviour:** in a sandbox with several coordinators, such tasks now wait for a container or your approval.
 - **M101, the agent package:** `python -m agent_package` builds `costramesh-agent`, which a second computer installs and joins with one command, without the server or the repository. **Add an agent** shows that line too. Not published, and not tried on macOS, Windows or a second computer.
 - **M100, draft pull requests with proof** (schema 52): with `--pull-requests`, an accepted task is pushed as one commit and opened as a draft pull request with reviewer, checks, cost and a link to the task. Rejected work is never pushed. Tested against a stand-in for GitHub only.
 - **M99, work on a Git repository** (schema 51): `--repo` on a worker or `join.py` gives each task its own branch and worktree of the owner's repository. The server gets the commits and the diff for review, and no Git credentials. Real remote repositories and two computers are not tried.

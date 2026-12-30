@@ -17,6 +17,7 @@ import ledger
 import planning
 import repositories
 import tool_catalog
+import trust
 from access_control import protected
 
 ACTIVE = (
@@ -734,6 +735,10 @@ def routes(access, policy):
             protected(db, room)
             run = noted(db, room, used(db, room, [present(load(db, room, rid))]))[0]
             run["changes"] = repositories.load(db, room, rid)
+            run["trust"] = {
+                "from": trust.origins(db, room, rid),
+                "needs_container": trust.blocked(db, room, rid),
+            }
             run["steps"] = [
                 {
                     "step": number,

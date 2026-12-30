@@ -119,7 +119,7 @@
   let previous=''
   await source(view,()=>Promise.all([request('/agents'),request('/plan/roles'),request('/runtime/runs'),manageMission?request('/gateway'):[],request('/agent-contracts')]),([profiles,roles,runs,links,contracts])=>{
    if(grid.contains(document.activeElement)&&document.activeElement.matches('input,select'))return
-   const revision=JSON.stringify([profiles,roles,runs.map(run=>[run.id,run.version]),links.map(link=>[link.paused,link.credentials,link.workers.map(({heartbeat,...worker})=>worker)]),contracts.map(item=>item.availability)])
+   const revision=JSON.stringify([profiles,roles,runs.map(run=>[run.id,run.version]),links.map(link=>[link.paused,link.credentials,link.trusted,link.members,link.workers.map(({heartbeat,...worker})=>worker)]),contracts.map(item=>item.availability)])
    if(revision===previous)return
    previous=revision
    write(grid,profiles,profile=>{
@@ -185,7 +185,7 @@
    const own=runs.filter(run=>run.agent===aid),link=links.find(item=>item.agent===aid),known=registry.find(item=>item.agent===aid)
    const said=messages.filter(item=>item.author.id===aid||item.recipients.some(target=>target.agent===aid))
    const steps=(data?.timeline||[]).filter(item=>item.agent===aid),assigned=tasks.filter(task=>task.assignee===aid&&!['completed','cancelled'].includes(task.status))
-   const revision=JSON.stringify([profile,own,said,known?.online,link?.credentials,link?.workers.map(({heartbeat,...worker})=>worker),steps.map(({ended,...step})=>step),assigned,record,terms.availability,terms.health.state])
+   const revision=JSON.stringify([profile,own,said,known?.online,link?.credentials,link?.trusted,link?.members,link?.workers.map(({heartbeat,...worker})=>worker),steps.map(({ended,...step})=>step),assigned,record,terms.availability,terms.health.state])
    if(revision===previous)return
    previous=revision
    const head=card(profile.name)

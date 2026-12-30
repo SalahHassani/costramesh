@@ -65,6 +65,7 @@ const officeTasks=ui=>{
    for(const item of from.files||[])taken.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
    node.append(taken)
   }
+  if(run.trust?.from.length)node.append(typed('p','This task comes from '+run.trust.from.join(', ')+'.'+(run.trust.needs_container.length?' Only a worker that uses containers takes it, until the agent’s owner allows '+run.trust.needs_container.join(', ')+'.':'')))
   if(checkpoint.submission){
    const result=typed('div','','officeResult')
    result.append(typed('p',checkpoint.submission.summary))

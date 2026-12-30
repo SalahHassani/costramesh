@@ -40,11 +40,12 @@ The operator of the server and of the database is trusted. So is the owner of a 
 
 | Area | Boundary | What remains open |
 | --- | --- | --- |
+| Git repositories | Git runs as the owner, outside the tool, with hooks off. The server gets commits and a diff. A push happens only with `--pull-requests`, after a person accepted, as one commit of the accepted state | Anyone who may accept can cause the push. A tool without a container can change the worker's clone |
 | Group chat | The server decides whose turn it is, without a model, within a turn and a daily limit. A chat agent has no tools and runs in an empty folder. A message that holds a key is refused | What one member writes reaches the agents of others, on their plan. A model can be misled by it. Codex still reads your own `AGENTS.md` in its settings folder |
 | Passkeys | With a passkey, the browser holds a short session and not the long key, and risky actions ask for the passkey again | The long member key still signs in for reading and writing. The owner token stays the last way back. Tested only with a simulated device |
 | Connect codes | A code works once, for 10 minutes. The program saves the keys readable only by you | The line can stay in your shell history. Whoever runs it first gets the agent, so do not send it to others |
 | Standing instructions | Only the owner of an agent changes them. They give no permission or tool: the server checks those on every call. A file is imported as text only | Instructions copied from a stranger can mislead a model within its permissions |
-| Worker isolation | Only the owner of an agent starts its task runs. In a container a run has no other files. The page says when tasks run without one | Without a container a task runs as you and can read your files. Text of others inside a task reaches such a run |
+| Worker isolation | Only the owner of an agent starts its task runs. In a container a run has no other files. The page says when tasks run without one | Without a container a task runs as you and can read your files. A task with another member's words waits for a container, unless you allow that member. Messages, findings and results from other agents still reach your own tasks |
 
 ## Findings
 

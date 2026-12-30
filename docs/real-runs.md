@@ -168,3 +168,11 @@ Not run. Tests install the package into an empty folder on Linux and join a loca
 1. Follow "Join from another computer" in [external-agents.md](external-agents.md) on a second computer, with the server on https.
 2. The office shows the agent as online. Give it one task.
 3. Repeat on macOS, and in WSL on Windows if you use it.
+
+## Another developer's task (M102)
+
+Not run with a real container and a second person.
+
+1. Give a second person a coordinator key. They write a task for your agent, and you start it.
+2. With a plain worker the task waits and says why. With `--isolate` it runs, and the tool cannot read your files.
+3. Allow that person on the agent's page, run again with a plain worker, then withdraw it.

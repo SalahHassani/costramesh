@@ -34,12 +34,13 @@ import shared_memory
 import teamwork
 import templates
 import tool_runtime
+import trust
 import usage
 import worker_runtime
 import worker_status
 import workspaces
 
-VERSION = 52
+VERSION = 53
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -240,6 +241,9 @@ def migrate(db, previous):
     if previous < 52:
         db.execute(repositories.PULLS)
         db.execute("update mesh_schema set revision=52")
+    if previous < 53:
+        db.execute(trust.SCHEMA)
+        db.execute("update mesh_schema set revision=53")
 
 
 def rollback_indexes(db):

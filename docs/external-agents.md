@@ -66,6 +66,16 @@ Later, after a restart: `costramesh-agent https://your.server NAME`. To upgrade,
 - Install it with pipx or in its own virtual environment: its modules have short names such as `join` that could clash with others.
 - The package is not on PyPI.
 
+## Work from other people
+
+A task that another member wrote, started or answered reaches the tool on your computer. So does a delegated task or a review that goes back to their words, and every task while the mission text is theirs.
+
+- Such a run goes only to a worker that uses containers (`--isolate`, see [isolation.md](isolation.md)). The task says whom it comes from and whom it waits for.
+- On your agent's page you can allow one person to do without the container. Their tasks then run as you, with your files and network. It applies to that person and that agent, and you can withdraw it: a run that depended on it ends.
+- Only the agent's owner changes this, with a passkey where one is set up. Both changes are recorded.
+- The group chat is not covered by this: chat turns get no tools and an empty folder.
+- What other agents return is data for your agent, not a task from them. It does not count here.
+
 ## Run a local worker
 
 The worker connects a command line agent on your computer. It uses the sign-in that the tool already has. It never reads, copies or sends those credentials.
