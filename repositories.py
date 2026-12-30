@@ -46,7 +46,7 @@ class Commit(BaseModel):
     sha: Sha
     author: str = Field(max_length=200)
     date: str = Field(max_length=40)
-    subject: str = Field(max_length=300)
+    title: str = Field(max_length=300)
 
 
 class Changes(BaseModel):

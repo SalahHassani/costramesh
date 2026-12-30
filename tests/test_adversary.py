@@ -72,6 +72,7 @@ PUBLIC = {
 }
 SAMPLES = {
     "audience": "mission",
+    "branch": "costramesh/a",
     "kind": "task",
     "nonce": "a" * 24,
     "repo": "owner/name",

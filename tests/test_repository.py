@@ -61,7 +61,7 @@ def test_two_agents_work_on_one_repository_without_touching_it(desk, origin):
     assert one["changes"]["conflicts"] == []
     submitted = one["checkpoint"]["submission"]["changes"]
     assert submitted["head"] == one["changes"]["head"]
-    assert submitted["commits"][0]["subject"].startswith("edit: ")
+    assert submitted["commits"][0]["title"].startswith("edit: ")
     assert "diff" not in submitted
     # Nothing was pushed, and the owner's folder is as it was.
     assert git(origin, "branch", "--format=%(refname:short)") == "main"

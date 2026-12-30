@@ -13,6 +13,8 @@
 !footprint.py
 !control_room.py
 !redaction.py
+!repositories.py
+!trust.py
 !agent_contract.py
 !capabilities.py
 !agent_memory.py

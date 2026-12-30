@@ -234,7 +234,7 @@ class Repository:
             f"{fork}..{head}",
         )
         commits = [
-            dict(zip(("sha", "author", "date", "subject"), line.split("\0")))
+            dict(zip(("sha", "author", "date", "title"), line.split("\0")))
             for line in log.splitlines()
         ]
         _, diff, truncated = self.git(
@@ -269,7 +269,7 @@ class Repository:
             "commits": [
                 {
                     **item,
-                    "subject": item["subject"][:300],
+                    "title": item["title"][:300],
                     "author": item["author"][:120],
                 }
                 for item in commits

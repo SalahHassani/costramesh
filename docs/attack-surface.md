@@ -92,11 +92,16 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/gateway/agents/{agent}/credentials` | session | `mission.manage` |
 | DELETE | `/gateway/agents/{agent}/credentials/{credential}` | session | `mission.manage` |
 | PUT | `/gateway/agents/{agent}/pause` | session | `mission.manage` |
+| DELETE | `/gateway/agents/{agent}/trust/{member}` | session | `mission.manage` |
+| PUT | `/gateway/agents/{agent}/trust/{member}` | session | `mission.manage` |
 | POST | `/gateway/worker/claim` | worker key |  |
 | GET | `/gateway/worker/contract` | worker key |  |
 | POST | `/gateway/worker/heartbeat` | worker key |  |
+| GET | `/gateway/worker/pulls` | worker key |  |
+| POST | `/gateway/worker/pulls/{rid}` | worker key |  |
 | POST | `/gateway/worker/register` | worker key |  |
 | PUT | `/gateway/worker/runs/{rid}/artifacts` | worker key |  |
+| PUT | `/gateway/worker/runs/{rid}/changes` | worker key |  |
 | POST | `/gateway/worker/runs/{rid}/finish` | worker key |  |
 | GET | `/gateway/worker/runs/{rid}/inputs` | worker key |  |
 | POST | `/gateway/worker/runs/{rid}/progress` | worker key |  |

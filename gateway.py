@@ -1558,6 +1558,19 @@ CONTRACT = {
             "The whole changed code, as a zip. X-Base names its revision.",
             "PUT runs/{run}/workspace",
         ),
+        "return_commits": operation(
+            "Commits and a diff from the owner's Git repository, for review.",
+            "PUT runs/{run}/changes",
+            repositories.Changes,
+        ),
+        "accepted_changes": operation(
+            "Accepted changes that wait for a draft pull request.", "GET pulls"
+        ),
+        "pulled": operation(
+            "The address of the pull request, or why there is none.",
+            "POST pulls/{run}",
+            Pulled,
+        ),
         "return_file": operation(
             "One result file. X-Filename names it.", "PUT runs/{run}/artifacts"
         ),
