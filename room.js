@@ -348,7 +348,7 @@ function instructionImport(target){
  pick.onchange=async()=>{
   const file=pick.files[0]
   if(!file)return
-  const refuse=reason=>{clear();note.textContent=file.name+' was not imported: '+reason}
+  const refuse=reason=>{pick.value='';note.textContent=file.name+' was not imported: '+reason}
   // 8000 characters never need more than 32000 bytes.
   if(file.size>32000)return refuse('it is larger than 32 KB.')
   let text

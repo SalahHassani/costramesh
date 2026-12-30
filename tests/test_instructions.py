@@ -8,6 +8,7 @@ from test_agent_runtime import wait_state
 from test_membership import create, key_join
 
 import model_adapters
+from bridges import runtimes
 
 WRITTEN = "Always cite the source.\n@include /etc/passwd\n<b>literal</b>"
 
@@ -95,4 +96,5 @@ def test_a_worker_on_a_computer_gets_them_too(client):
         task(client, auth, "build", aid)
         start(client, auth, "build", allow_provider=True)
         job = worker.claim()
-    assert job["instructions"].count(WRITTEN) == 1
+    # The same text starts Claude Code and Codex, so both get the instructions once.
+    assert runtimes.prompt(job, commands=False).count(WRITTEN) == 1

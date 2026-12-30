@@ -7,6 +7,13 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 URL = os.getenv("MESH_URL", "http://127.0.0.1:8787")
+STORED = """async()=>(await (await api('/agents')).json())[0].instructions"""
+SAVED_ELSEWHERE = """async()=>{
+ const agent=(await (await api('/agents')).json())[0]
+ const {id,name,shared,permissions,provider,model,revision}=agent
+ await api('/agents/'+id,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(
+  {name,shared,permissions,provider,model,revision,instructions:'Saved by another window.'})})
+}"""
 
 
 def main():
@@ -62,6 +69,10 @@ def main():
         expect(field).to_have_value("Typed by hand.")
         pick.set_input_files(Path(folder, "AGENTS.md"))
         preview.fill("Edited before use.")
+        # A wrong second file leaves the edited text of the first one alone.
+        pick.set_input_files(Path(folder, "picture.md"))
+        expect(content.get_by_text("not UTF-8")).to_be_visible()
+        expect(preview).to_have_value("Edited before use.")
         content.get_by_role("button", name="Add after what is there").click()
         expect(field).to_have_value("Typed by hand.\n\nEdited before use.")
         assert not sent  # Nothing leaves before the agent is saved.
@@ -70,6 +81,17 @@ def main():
         expect(content.get_by_role("heading", name="Importer")).to_be_visible()
         assert len(sent) == 1 and "Edited before use." in sent[0]
         assert "secret.md" not in sent[0]
+        # Somebody else saves first: nothing is overwritten and the typed text stays.
+        content.get_by_role("button", name="Edit profile").click()
+        editor = page.locator("details", has_text="Edit agent").first
+        editor.locator("summary").first.click()
+        draft = editor.get_by_label("Instructions", exact=True)
+        draft.fill("My unsaved draft.")
+        page.evaluate(SAVED_ELSEWHERE)
+        editor.get_by_role("button", name="Save profile").click()
+        expect(page.get_by_text("Nothing was overwritten")).to_be_visible()
+        expect(draft).to_have_value("My unsaved draft.")
+        assert page.evaluate(STORED) == "Saved by another window."
         assert not errors, errors
         browser.close()
 
