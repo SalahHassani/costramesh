@@ -461,8 +461,8 @@ limits = api_state.Limits()
 rates = api_state.Rates()
 
 
-def slow_down(key, name, usual, what):
-    wait = rates.take(key, api_state.allowance(name, usual))
+def slow_down(key, most, what):
+    wait = rates.take(key, most)
     if wait:
         raise HTTPException(
             429,
@@ -563,14 +563,14 @@ def access(authorization, action):
                 denied = row[0]
                 raise HTTPException(403)
             if reading:
-                slow_down((row[0], j.name, "read"), "MESH_MEMBER_READS", 1200, "reads")
+                reads = api_state.allowance("MESH_MEMBER_READS", 1200)
+                slow_down((row[0], j.name, "read"), reads, "reads")
             else:
-                slow_down(
-                    (row[0], j.name, "write"), "MESH_MEMBER_WRITES", 300, "changes"
-                )
+                most = api_state.member_writes()
+                slow_down((row[0], j.name, "write"), most, "changes")
                 reason = collaboration.guard(db, row[0], j.name)
                 if reason:
-                    raise HTTPException(429, reason)
+                    raise HTTPException(429, reason, {"Retry-After": "60"})
             yield db, row[0], j.name
             if not reading:
                 if j.key_digest:

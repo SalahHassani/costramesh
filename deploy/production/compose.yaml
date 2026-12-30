@@ -26,6 +26,9 @@ x-settings: &settings
   # The proxy finds out first that a copy leaves, and only then it stops.
   MESH_DRAIN_SECONDS: "10"
   MESH_METRICS_TOKEN: ${MESH_METRICS_TOKEN:-}
+  MESH_MEMBER_WRITES: ${MESH_MEMBER_WRITES:-}
+  MESH_MEMBER_READS: ${MESH_MEMBER_READS:-}
+  MESH_ADDRESS_REQUESTS: ${MESH_ADDRESS_REQUESTS:-}
   FORWARDED_ALLOW_IPS: ${MESH_PROXY_ADDRESS:-172.30.87.2}
 
 services:

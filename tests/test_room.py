@@ -209,7 +209,8 @@ def test_workspace(client):
         assert any(e["action"] == "task.offer" for e in data["activity"])
 
 
-def test_limits(client):
+def test_limits(client, monkeypatch):
+    monkeypatch.setenv("MESH_MEMBER_WRITES", "30")
     r = client.post("/sandboxes").json()
     with client.websocket_connect("/stream") as a:
         h = session(a, r, "bot")

@@ -10,7 +10,9 @@ The app works as `costramesh_app`. It adds audit records and cannot change, dele
 
 ## Limits
 
-Per minute: 300 changes and 1200 reads for each member, 3000 requests for each address. Set `MESH_MEMBER_WRITES`, `MESH_MEMBER_READS` or `MESH_ADDRESS_REQUESTS` to change them. Each server process counts for itself.
+Per minute: 300 changes and 1200 reads for each member, 3000 requests for each address. Set `MESH_MEMBER_WRITES`, `MESH_MEMBER_READS` or `MESH_ADDRESS_REQUESTS` to change them.
+
+`MESH_MEMBER_WRITES` is the only limit on changes. The database counts the accepted changes of a member in one sandbox, so all server processes share it. A plan records several changes. Each server process also counts attempts, refused ones included. A change over the limit gets HTTP 429 with `Retry-After`; on the live stream it gets an error message. The limits for reads and addresses are counted by each server process for itself.
 
 ## New vault key
 

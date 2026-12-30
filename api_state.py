@@ -226,6 +226,15 @@ def allowance(name, usual) -> int:
     return int(value) if value else usual
 
 
+def member_writes() -> int:
+    """The one limit on the changes of a member in a sandbox, in one minute.
+
+    collaboration.guard counts the changes that were accepted, in the database, so all
+    server processes share it. The server also counts attempts in each process, so a
+    flood of refused changes waits too."""
+    return allowance("MESH_MEMBER_WRITES", 300)
+
+
 def drain(leaving, seconds):
     """Let a load balancer notice first that this process leaves, and stop only then.
 

@@ -58,7 +58,7 @@ The numbers for events above were measured again with linked records and did not
 
 - **Changes in one sandbox happen one after another.** With four workers that do nothing but report, about two of them wait for the sandbox lock at any moment. A change takes 15 to 40 ms. Real agents work for minutes between changes, so this allows far more agents than one sandbox accepts today. Reads and heartbeats never wait for it.
 - **One API process uses one processor core** for most of its work. Four sandboxes finish 1.5 times as much as one, not four times. [Several API processes](deployment.md#several-api-processes) share that work.
-- **One person can make 30 changes a minute** in a sandbox. This is a rule and no technical limit. The measurement sets it aside in its own database. A script that plans many tasks must wait when it gets 429.
+- **One person can make 300 changes a minute** in a sandbox. This is a rule and no technical limit. `MESH_MEMBER_WRITES` changes it, and the measurement raises it. A script that plans many tasks must wait when it gets 429.
 
 - **100 open pages are a real load for one core.** The first version of this test stopped the server: each page kept its own database connection, and PostgreSQL allows 100. Pages now borrow one only while they read. A notice from the database tells them when there is news ([Events](events.md#between-processes)). Each change in a sandbox still makes every page of that sandbox read it.
 - **One network address can open 48 pages, and one server 256.** Behind a reverse proxy, pass the caller's address on ([Deployment](deployment.md)), or all people share the 48.

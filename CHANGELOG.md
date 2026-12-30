@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M91, one change limit:** `MESH_MEMBER_WRITES` (300 a minute) is now the limit on changes. A fixed limit of 30 in the database check no longer overrides it, and Compose passes the limit settings to the server.
 - **Independent check of M81 to M90, fixed:**
   - Codex in the chat runs without its shell and cannot read files. A version that cannot switch its shell off is refused.
   - A chat agent reads the end of a long conversation and not its oldest messages, and it answers again after a restart.

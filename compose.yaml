@@ -27,6 +27,9 @@ services:
       MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
       MESH_EMBEDDED_WORKER: ${MESH_EMBEDDED_WORKER:-1}
       MESH_BROWSER_ORIGINS: ${MESH_BROWSER_ORIGINS:-}
+      MESH_MEMBER_WRITES: ${MESH_MEMBER_WRITES:-}
+      MESH_MEMBER_READS: ${MESH_MEMBER_READS:-}
+      MESH_ADDRESS_REQUESTS: ${MESH_ADDRESS_REQUESTS:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

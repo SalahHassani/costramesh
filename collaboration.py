@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
+import api_state
 import grants
 import tasks
 from resources import listing
@@ -170,7 +171,7 @@ def guard(db, room, name, text=None):
  and action not in ('join','resource.read')""",
         (room, name),
     ).fetchone()[0]
-    if count >= 30:
+    if count >= api_state.member_writes():
         return "Too many changes. Wait a minute before retrying."
     if text is not None:
         recent = db.execute(

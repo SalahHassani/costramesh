@@ -296,15 +296,6 @@ def measure():
             result: dict = {}
             with contextlib.ExitStack() as stack:
                 uri = stack.enter_context(recovery.local(Path(folder, "postgres")))
-                with psycopg.connect(uri) as db:
-                    # One person may make 30 changes a minute. Date them back, so that the
-                    # server's speed is measured and not this rule.
-                    db.execute(
-                        """create function backdate() returns trigger language plpgsql as
-                        'begin new.at := new.at - interval ''2 minutes''; return new; end';
-                        create trigger backdate before insert on audit
-                        for each row execute function backdate()"""
-                    )
                 rooms = []
                 for _ in range(5):
                     room = Owner()
