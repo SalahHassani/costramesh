@@ -5,7 +5,9 @@ import re
 from pathlib import Path
 
 DOCS = Path(__file__).parents[1] / "docs"
-ROW = re.compile(r"^\| (R\d+) \| \[[^]]+\]\(#[^)]+\) \| ([^|]+) \|(.*)\|$", re.MULTILINE)
+ROW = re.compile(
+    r"^\| (R\d+) \| \[[^]]+\]\(#[^)]+\) \| ([^|]+) \|(.*)\|$", re.MULTILINE
+)
 
 
 def test_every_planned_run_has_a_status_and_evidence_for_a_pass():
