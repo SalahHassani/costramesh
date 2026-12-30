@@ -32,6 +32,10 @@ PUBLIC = {
         "/ready",
         "/worker-ready",
         "/release",
+        # A receipt link is the permission to read it (M105), and the checker is code.
+        "/receipt/verify.py",
+        "/receipt/{token}",
+        "/receipt/{token}.json",
         "/room.js",
         "/release.js",
         "/office.js",
