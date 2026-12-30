@@ -116,9 +116,18 @@ Not run. The steps and the target are in the [pilot plan](archive/m71-m80-report
 Uses a little of your plans.
 
 1. In a protected sandbox press **+ Add an agent**, add Claude Code as **Chat** and run the line. Expect four ticks and a hello.
-2. Add Codex the same way. Ask a question without any @name. Expect one answer, then a short discussion that stops after at most 6 messages.
+2. Add Codex the same way. Ask a question without any @name. Expect one answer. Name both and expect one answer from each. Choose **All discuss**, ask again, and expect a discussion that stops after at most 6 messages.
 3. Choose **Only claude**, ask again, and expect Codex to stay silent. Press **Stop** during an answer and expect that it never appears.
 4. Leave both waiting for an hour. The usage pages of your plans should show nothing new.
+
+## Prompt cache and long answers (M92, M93)
+
+Needs an Anthropic API key and costs a few cents. Anthropic caches a prompt only from a smallest size, 512 to 4,096 tokens depending on the model ([Anthropic's guide](https://docs.claude.com/en/docs/build-with-claude/prompt-caching)). CostraMesh marks the system part. Without standing instructions it is about 300 to 600 tokens, so most models cache nothing.
+
+1. Add an Anthropic agent with about 7,000 characters each of standing instructions and of rules (**Team tools**), so that the system part is above the smallest size of a 2,048 token model.
+2. Request two replies in one conversation within five minutes. Expect tokens "from cache" for the second one in **Usage and Costs**, and the same number in Anthropic's console.
+3. Repeat without the long instructions, and note whether anything is cached.
+4. With a slow Ollama model, ask for an answer that takes longer than 30 seconds. Expect it whole. Set the maximum output tokens to 50 and expect an answer marked incomplete.
 
 ## Passkeys on your own device (M86)
 

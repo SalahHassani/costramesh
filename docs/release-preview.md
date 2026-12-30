@@ -20,9 +20,9 @@ Steps for each are in [real runs](real-runs.md).
 ## Make and check the package
 
 ```sh
-python -m release_package make-key release.key     # once; keep it off the server
-python -m release_package build --key release.key --out dist
-python -m release_package verify dist/costramesh-….tar.gz --public <value>
+.venv/bin/python -m release_package make-key release.key     # once; keep it off the server
+.venv/bin/python -m release_package build --key release.key --out dist
+.venv/bin/python -m release_package verify dist/costramesh-….tar.gz --public <value>
 ```
 
 Give people the public value by another way than the package.

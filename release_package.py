@@ -100,7 +100,8 @@ def main():
     parser.add_argument("--public", default="")
     chosen = parser.parse_args()
     if chosen.action == "make-key" and chosen.path:
-        print(f"Public value, to publish beside each package: {make_key(chosen.path)}")
+        print(f"Public value: {make_key(chosen.path)}")
+        print("Publish it in a place apart from the packages, such as the README.")
     elif chosen.action == "build" and chosen.key:
         print(build(chosen.key, chosen.out))
     elif chosen.action == "verify" and chosen.path and chosen.public:
