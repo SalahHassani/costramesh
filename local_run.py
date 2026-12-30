@@ -16,6 +16,8 @@ import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 
+from local_db import local
+
 # A plain SSH session has no runtime folder, and the database library says so each time.
 warnings.filterwarnings("ignore", module="platformdirs")
 ROOT = Path(__file__).resolve().parent
@@ -151,7 +153,7 @@ def backup():
 
     if not (DATA / "PG_VERSION").is_file():
         raise Stop("There is nothing to back up yet.", "Run ./costra start first.")
-    with recovery.local(DATA) as url:
+    with local(DATA) as url:
         made = recovery.rotate(url, BACKUPS, KEEP)
     print(f"Backup made and checked: {made}")
     return made

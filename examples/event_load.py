@@ -26,8 +26,8 @@ import psutil  # type: ignore[import-untyped]
 import psycopg
 from websockets.asyncio.client import connect
 
-import planning
 from examples.performance import UNLIMITED
+from work_records import event as work_event
 
 PROCESSES = int(os.getenv("MESH_LOAD_PROCESSES", "2"))
 SECONDS = float(os.getenv("MESH_LOAD_SECONDS", "8"))
@@ -106,7 +106,7 @@ def write(url, room, rate, seconds):
         for number in range(count):
             time.sleep(max(0, began + number / rate - time.monotonic()))
             now = {"number": number, "sent": time.time()}
-            planning.event(db, found[0], None, "Owner", "load.note", **now)
+            work_event(db, found[0], None, "Owner", "load.note", **now)
             db.commit()
     return count
 

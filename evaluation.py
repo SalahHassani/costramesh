@@ -14,6 +14,7 @@ from fastapi import APIRouter, Header, Query
 
 import agent_runs
 from access_control import protected
+from work_records import artifacts
 
 SCHEMA_NAME = "costramesh.run-report"
 VERSION = 1
@@ -97,8 +98,6 @@ def spent(db, room, rid):
 
 
 def deliverables(db, room, run):
-    from gateway import artifacts
-
     submission = run["checkpoint"].get("submission") or {}
     return {
         "files": artifacts(db, room, run["id"]),

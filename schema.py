@@ -12,7 +12,6 @@ import chat_turns
 import connect
 import conversations
 import coordination
-import db_roles
 import events
 import gateway
 import generation
@@ -40,6 +39,7 @@ import usage
 import worker_runtime
 import worker_status
 import workspaces
+from app_role import SCHEMA
 
 VERSION = 54
 
@@ -231,7 +231,7 @@ def migrate(db, previous):
         db.execute(rights.SCHEMA)
         db.execute("update mesh_schema set revision=48")
     if previous < 49:
-        db.execute(db_roles.SCHEMA)
+        db.execute(SCHEMA)
         db.execute("update mesh_schema set revision=49")
     if previous < 50:
         db.execute(chat_turns.WAITING)

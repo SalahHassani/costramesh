@@ -29,11 +29,11 @@ import agent_memory
 import agent_runs as runs
 import agent_runtime
 import capabilities
+import hooks
 import knowledge
 import knowledge_index
 import ledger
 import passkeys
-import planning
 import repositories
 import resources
 import rights
@@ -43,6 +43,8 @@ import trust
 import workspaces
 from access_control import protected
 from agent_registry import Tag, check_human
+from review_records import delivery
+from work_records import artifacts, event
 
 SCHEMA = """
 alter table agents add column paused boolean not null default false;
@@ -354,7 +356,7 @@ def release(db, room, run, reason, retry=True):
     else:
         runs.set_task_state(db, room, run, "waiting")
         runs.transition(db, room, run, "ready", reason=reason)
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -552,7 +554,7 @@ def wait_for_budget(db, room, run, reason, kind="usage.waiting"):
         (Jsonb(checkpoint), room, run["id"]),
     )
     run["checkpoint"] = checkpoint
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -807,7 +809,7 @@ def publish_findings(caller, run, principal, policy, findings):
         runs.note(
             db, room, run, {"kind": "finding", "id": str(eid), "title": item.title}
         )
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -837,26 +839,6 @@ def usable_evidence(db, room, run, cited, extra):
             {"kind": "evidence_dropped", "reason": "Unknown or outdated citations."},
         )
     return [UUID(eid) for eid in [*(ref["id"] for ref in extra), *chosen][:8]]
-
-
-def artifacts(db, room, rid):
-    """The files that a result consists of, each once in its latest version.
-
-    An attempt that was lost or stopped may have returned files before it ended. They
-    stay in the sandbox, and are part of a result only when a later attempt returns them.
-    """
-    return [
-        {"file": file, "version": version, "name": name, "sha256": sha}
-        for file, version, name, sha in db.execute(
-            """select distinct on (f.name,a.file) a.file,a.version,f.name,a.sha
-            from run_artifacts a join files f on f.room=a.room and f.id=a.file
-            left join agent_run_steps s on s.room=a.room and s.run=a.run and s.step=a.attempt
-            where a.room=%s and a.run=%s
-              and (a.attempt is null or s.state in ('running','completed'))
-            order by f.name,a.file,a.attempt desc nulls last,a.version desc""",
-            (room, rid),
-        )
-    ]
 
 
 def finish(caller, rid, lease, body, policy):
@@ -990,7 +972,7 @@ def ask_reviewer(caller, run, principal, reviewer):
                 submission["summary"],
                 submission["evidence"],
                 f"agent:{caller.agent}",
-                teamwork.delivery(submission),
+                delivery(submission),
             )
         note = {"kind": "review_requested", "id": str(rid), "task": key}
         if teamwork.authorized_team(db, room, run, reviewer):
@@ -1098,7 +1080,7 @@ def register(caller, body):
 
 def worker_event(db, room, agent, kind, **payload):
     if db.execute("select 1 from primary_missions where room=%s", (room,)).fetchone():
-        planning.event(
+        event(
             db, room, None, f"agent:{agent}", kind, agent=str(agent), **payload
         )
 
@@ -1226,7 +1208,7 @@ def refused_report(store, authorization, rid, lease):
             (caller.room, caller.agent, lease, rid),
         ).fetchone()
         if row:
-            planning.event(
+            event(
                 caller.db,
                 caller.room,
                 row[0],
@@ -1261,7 +1243,7 @@ def progress(caller, rid, lease, body):
         ).fetchone()[0]
         < PROGRESS_EVENTS
     ):
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -1299,7 +1281,7 @@ def save_artifact(caller, rid, lease, filename, data, policy):
         "insert into run_artifacts values(%s,%s,%s,%s,%s,%s)",
         (room, rid, item["id"], item["version"], sha, run["step_count"]),
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -1430,7 +1412,7 @@ def missed(store):
             and checkpoint->>'worker'=%s""",
             (room, agent, str(instance)),
         ).fetchall()
-        planning.event(
+        event(
             db,
             room,
             None,
@@ -1508,6 +1490,7 @@ def overview(db, room, agent=None):
     return result
 
 
+@hooks.provides("access_revoked")
 def revoke(db, room, agent, credential=None):
     ended = [
         row[0]

@@ -1,6 +1,5 @@
 """Server-issued credentials for opt-in protected rooms."""
 
-import hashlib
 import hmac
 import secrets
 from typing import Literal
@@ -9,6 +8,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 import passkeys
+from hashing import digest
 
 SCHEMA = """
 create table if not exists member_keys(
@@ -107,10 +107,6 @@ MANAGE = {
     "key.revoke",
 }
 ALLOWED = {"observer": READ, "worker": READ | WORK, "coordinator": READ | WORK | MANAGE}
-
-
-def digest(key: str) -> bytes:
-    return hashlib.sha256(key.encode()).digest()
 
 
 def owner_digest(token: str) -> str:

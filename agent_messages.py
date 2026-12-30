@@ -15,7 +15,7 @@ import conversations
 import knowledge_index
 import planning
 from access_control import protected
-from agent_registry import member_is_human
+from work_records import event, people_only
 
 SCHEMA = """
 alter table conversations add column purpose text not null default 'thread'
@@ -239,7 +239,7 @@ def send(db, room, *, author, owner, key, body, sender=None, run=None, task=None
             order by cursor desc offset %s limit 1)""",
         (room, cid, room, cid, RETAINED),
     )
-    planning.event(
+    event(
         db,
         room,
         task,
@@ -361,11 +361,6 @@ def bound_worker(db, room, actor):
     if not row:
         raise HTTPException(403, "This worker has no agent that may exchange messages.")
     return row
-
-
-def people_only(db, room, actor):
-    if not member_is_human(db, room, actor):
-        raise HTTPException(403, "Workers read messages through their own inbox.")
 
 
 def routes(access):

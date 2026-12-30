@@ -29,6 +29,8 @@ import planning
 import schema
 import sealing
 import secret_files
+from local_db import local
+from work_records import ACTIVE
 
 BIN = Path(pgserver.__file__).parent / "pginstall" / "bin"
 DATED = "%Y%m%dT%H%M%SZ"
@@ -49,19 +51,6 @@ def client(program, url, *options, input=None):
         input=input,
         check=True,
     )
-
-
-@contextmanager
-def local(path, *, fresh=False):
-    if fresh:
-        path.mkdir(mode=0o700, parents=True, exist_ok=False)
-    elif not (path / "PG_VERSION").is_file():
-        raise ValueError("Expected an existing PostgreSQL data directory")
-    instance = pgserver.get_server(path.resolve())
-    try:
-        yield instance.get_uri()
-    finally:
-        instance.cleanup()
 
 
 def one_clock(db):
@@ -343,7 +332,7 @@ def load(directory, manifest, url, keep_members=False):
         """)
         active = db.execute(
             "select room,id from agent_runs where state=any(%s)",
-            (list(agent_runs.ACTIVE),),
+            (list(ACTIVE),),
         ).fetchall()
         for room, rid in active:
             run = agent_runs.load(db, room, rid)

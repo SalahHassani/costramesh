@@ -13,10 +13,12 @@ from fastapi import APIRouter, Header, HTTPException, Query
 from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+import hooks
 import planning
 import shared_memory
 from access_control import protected
 from agent_actions import Contribution, NewMemory
+from work_records import event, member_is_human
 
 SCHEMA = """
 create table agent_memories(
@@ -208,7 +210,7 @@ def remember(db, room, run, config, items):
         except (ValueError, HTTPException) as error:
             refused.append(str(getattr(error, "detail", error))[:200])
     if kept:
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -282,6 +284,7 @@ def propose(db, room, run, author, item):
     return new
 
 
+@hooks.provides("run_ended")
 def experience(db, room, run, outcome, changes):
     """The server writes how a run ended. This does not depend on what the agent says."""
     row = db.execute(
@@ -426,8 +429,6 @@ def settle(db, room, item, actor, body):
 
 
 def routes(access):
-    from agent_registry import member_is_human
-
     router = APIRouter(prefix="/agent-memory")
 
     def allowed(db, room, actor, agent):
@@ -451,7 +452,7 @@ def routes(access):
         return item
 
     def told(db, room, actor, kind, item):
-        planning.event(
+        event(
             db,
             room,
             None,

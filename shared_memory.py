@@ -19,6 +19,8 @@ import plugins
 import redaction
 from access_control import protected
 from agent_actions import Category, Contribution, Evidence
+from knowledge_index import permitted
+from work_records import event, member_is_human
 
 CATEGORIES = {
     "fact": "Stable information about the project",
@@ -251,7 +253,7 @@ def decide(db, room, memory, actor, basis, **values):
 
 def told(db, room, actor, kind, item, task=None, **more):
     """An event names the record and not its content, because not everybody may read it."""
-    planning.event(
+    event(
         db,
         room,
         task,
@@ -602,7 +604,7 @@ def used(db, room, run, package):
         "update agent_runs set checkpoint=%s where room=%s and id=%s",
         (Jsonb(run["checkpoint"]), room, run["id"]),
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -669,9 +671,6 @@ def undecided(db, room):
 
 
 def routes(access):
-    from agent_registry import member_is_human
-    from knowledge import permitted
-
     router = APIRouter(prefix="/shared-memory")
 
     def reader(db, room, actor):
@@ -801,7 +800,7 @@ def routes(access):
                 do update set start=excluded.start,verify=excluded.verify""",
                 (room, body.category, body.start, body.verify),
             )
-            planning.event(
+            event(
                 db, room, None, actor, "memory.policy_changed", **body.model_dump()
             )
             return body

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import planning
 import worker_status
 from access_control import protected
+from work_records import event
 
 SCHEMA = """
 alter table primary_missions add column halted boolean not null default false;
@@ -46,9 +47,6 @@ create trigger reopen_with_task after update of status,accepted on work_tasks
  for each row when (old.accepted is not null and new.accepted is null)
  execute function reopen_with_task();
 """
-QUEUE_LIMIT = 100
-
-
 def manifest(db, room, mission, tasks):
     """The exact versions that a decision is about. It holds no time, so the same state
     always gives the same digest."""
@@ -159,18 +157,6 @@ def room_state(db, room):
     }
 
 
-def admit(db, room):
-    """Apply backpressure before a room fills the shared worker queue."""
-    if (
-        db.execute(
-            "select count(*) from agent_runs where room=%s and state in ('ready','running','waiting_for_tool')",
-            (room,),
-        ).fetchone()[0]
-        >= QUEUE_LIMIT
-    ):
-        raise HTTPException(429, "The sandbox already has too many queued runs.")
-
-
 def routes(access):
     router = APIRouter(prefix="/operations")
 
@@ -200,7 +186,7 @@ def routes(access):
                 (body.halted, room),
             ).fetchone():
                 raise HTTPException(409, "Set the mission first.")
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -278,7 +264,7 @@ def routes(access):
                 accepted_note=%s where room=%s""",
                 (actor, body.note, room),
             )
-            planning.event(
+            event(
                 db,
                 room,
                 None,

@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import agent_actions
 import capabilities
 import contracts
+import hooks
 import languages
 import ledger
 import planning
@@ -19,16 +20,16 @@ import repositories
 import tool_catalog
 import trust
 from access_control import protected
-
-ACTIVE = (
-    "ready",
-    "running",
-    "waiting_for_tool",
-    "waiting_for_human",
-    "verifying",
-    "paused",
-    "indeterminate",
+from work_records import (
+    ACTIVE,
+    admit,
+    artifacts,
+    close_tool_requests,
+    delivered,
+    event,
+    leave_waiting,
 )
+
 TRANSITIONS = {
     "ready": {"running", "paused", "failed", "cancelled"},
     "running": {
@@ -199,20 +200,16 @@ def transition(db, room, run, next_state, *, trace=None, **changes):
     if next_state not in TRANSITIONS.get(run["state"], set()):
         raise HTTPException(409, "That action is unavailable in the current run state.")
     if run["state"] == "waiting_for_human":
-        from teamwork import leave_waiting
-
         leave_waiting(db, room, run)
     if run["state"] == "waiting_for_tool":
-        from tool_runtime import close
-
-        close(db, room, run)
+        close_tool_requests(db, room, run)
     checkpoint = {**run["checkpoint"], **changes}
     db.execute(
         """update agent_runs set state=%s,checkpoint=%s,version=version+1,
            fence=null,deadline=null,directive=null where room=%s and id=%s""",
         (next_state, Jsonb(checkpoint), room, run["id"]),
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -224,9 +221,7 @@ def transition(db, room, run, next_state, *, trace=None, **changes):
         **({"reason": str(changes["reason"])[:400]} if changes.get("reason") else {}),
     )
     if next_state == "failed" or (next_state == "completed" and "reviewer" in changes):
-        from agent_memory import experience
-
-        experience(db, room, run, next_state, changes)
+        hooks.call("run_ended", db, room, run, next_state, changes)
     run.update(
         state=next_state,
         checkpoint=checkpoint,
@@ -238,7 +233,7 @@ def transition(db, room, run, next_state, *, trace=None, **changes):
 def provided(db, room, run, attempt, content, evidence, parts=()):
     """Note what an attempt got to read, as a digest. The content can be private and long."""
     text = json.dumps(content, sort_keys=True, default=str)
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -346,6 +341,7 @@ def set_task_state(db, room, run, status, result=None, accepted=None):
     run.update(work_token=None, task_revision=revision[0])
 
 
+@hooks.provides("mission_reopened")
 def cancel_for_revision(db, room, key, reason):
     row = db.execute(
         "select id from agent_runs where room=%s and task=%s and state=any(%s)",
@@ -389,8 +385,6 @@ def create(db, room, actor, body, **origin):
         if run["task"] != body.task or asked != settings:
             raise HTTPException(409, "The run key already names a different request.")
         return present(run)
-    from operations import admit
-
     admit(db, room)
     item = task(db, room, body.task)
     if item["status"] != "waiting" or not item.get("assignee"):
@@ -435,11 +429,10 @@ def create(db, room, actor, body, **origin):
     )
     if not tool_catalog.approved(config, body.tools):
         raise HTTPException(403, "The run requests a tool outside the agent profile.")
-    if body.connected_tools:
-        from tool_runtime import granted
-
-        if not body.connected_tools <= granted(db, room, agent).keys():
-            raise HTTPException(403, "Grant the connected tools to this agent first.")
+    if body.connected_tools and not (
+        body.connected_tools <= hooks.call("granted_tools", db, room, agent).keys()
+    ):
+        raise HTTPException(403, "Grant the connected tools to this agent first.")
     if config["provider"] != "deterministic" and not body.allow_provider:
         raise HTTPException(403, "Explicitly authorize the configured model service.")
     if config["provider"] in ("openai", "anthropic") and not identity[6]:
@@ -465,7 +458,7 @@ def create(db, room, actor, body, **origin):
         ),
     ).fetchone():
         raise HTTPException(409, "This task already has an active run.")
-    planning.event(
+    event(
         db, room, body.task, actor, "agent.run.ready", run=str(rid), agent=str(agent)
     )
     return present(load(db, room, rid))
@@ -498,9 +491,7 @@ def control(db, room, rid, actor, body, policy):
             raise HTTPException(409, "Run authorization changed.")
         pending = run["checkpoint"]["pending_tool"]
         if "execution" in pending:
-            from tool_runtime import decide
-
-            decide(db, room, pending["execution"], actor, action == "approve_tool")
+            hooks.call("decide_tool", db, room, pending["execution"], actor, action == "approve_tool")
         if action == "approve_tool":
             checkpoint = {**run["checkpoint"], "tool_approved": True}
             db.execute(
@@ -527,7 +518,7 @@ def control(db, room, rid, actor, body, policy):
                 tool_review=False,
                 tool_approved=False,
             )
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -556,7 +547,7 @@ def control(db, room, rid, actor, body, policy):
             "update agent_runs set directive=%s,version=version+1 where room=%s and id=%s",
             (action, room, rid),
         )
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -609,13 +600,11 @@ def control(db, room, rid, actor, body, policy):
         else:
             note(db, room, run, {"kind": "usage_reconciled", "actor": actor})
     elif action == "accept" and state == "verifying":
-        import workspaces
         from artifact_checks import prerequisites
         from knowledge_index import current_evidence
-        from teamwork import check_acceptance
 
         contract = task(db, room, run["task"]).get("contract")
-        workspaces.delivered(db, room, run)
+        delivered(db, room, run)
         contracts.check(
             db,
             room,
@@ -626,7 +615,7 @@ def control(db, room, rid, actor, body, policy):
             body.message,
             body.confirmed,
         )
-        check_acceptance(db, room, run, actor, body)
+        hooks.call("check_acceptance", db, room, run, actor, body)
         planning.require_inputs(db, room, run["task"])
 
         for reference in run["checkpoint"]["submission"]["evidence"]:
@@ -694,7 +683,7 @@ def control(db, room, rid, actor, body, policy):
     else:
         raise HTTPException(409, "That action is unavailable in the current run state.")
     # The transition names whose run it is. This names the person who decided.
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -754,8 +743,6 @@ def routes(access, policy):
                     (room, rid),
                 )
             ]
-            from gateway import artifacts
-
             run["artifacts"] = artifacts(db, room, rid)
             contract = task(db, room, run["task"]).get("contract")
             run["contract"] = contracts.points(db, room, run, contract)

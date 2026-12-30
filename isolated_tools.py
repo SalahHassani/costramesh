@@ -7,6 +7,7 @@ import contracts
 import planning
 import plugins
 from access_control import protected
+from work_records import ACTIVE, event
 
 SCHEMA = """
 create table wasm_jobs(
@@ -61,7 +62,7 @@ def dispatch(store, policy):
                 "update work_tasks set status='blocked',revision=revision+1 where room=%s and key=%s",
                 (room, task),
             )
-            planning.event(db, room, task, "system", "task.tool_unavailable")
+            event(db, room, task, "system", "task.tool_unavailable")
             return True
         actor, code, argument = row[0], row[6], row[9]
         state = next(
@@ -90,7 +91,7 @@ def dispatch(store, policy):
             (status, result, room, task),
         )
         db.execute("delete from wasm_jobs where room=%s and task=%s", (room, task))
-        planning.event(db, room, task, actor, "task.tool_" + status, result=result)
+        event(db, room, task, actor, "task.tool_" + status, result=result)
     return True
 
 
@@ -101,8 +102,6 @@ def routes(access):
     def queue(task: planning.TaskKey, body: Operation, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            from agent_runs import ACTIVE
-
             if db.execute(
                 "select 1 from agent_runs where room=%s and task=%s and state=any(%s)",
                 (room, task, list(ACTIVE)),
@@ -131,7 +130,7 @@ def routes(access):
                 (room, task, actor, row[1], body.tool, row[0], body.argument),
             ).fetchone():
                 raise HTTPException(409, "A tool is already queued for this task.")
-            planning.event(db, room, task, actor, "task.tool_queued", tool=body.tool)
+            event(db, room, task, actor, "task.tool_queued", tool=body.tool)
             return {"task": task, "status": "queued"}
 
     return router

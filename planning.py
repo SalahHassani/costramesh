@@ -11,12 +11,13 @@ import capabilities
 import contracts
 import events
 import execution_profiles
+import hooks
 import languages
-import redaction
 from access_control import protected
-from agent_registry import Tag, member_is_human
+from agent_registry import Tag
 from capabilities import Need
 from contracts import Contract
+from work_records import ACTIVE, event, member_is_human, visible_version
 
 SCHEMA = """
 create table primary_missions(
@@ -145,13 +146,6 @@ class WorkResult(BaseModel):
     result: str = Field(max_length=12000, pattern=r"\S")
 
 
-def event(db, room, task, actor, kind, **payload):
-    db.execute(
-        "insert into work_events(room,task,actor,kind,payload) values(%s,%s,%s,%s,%s)",
-        (room, task, actor, kind, Jsonb(redaction.redact(payload))),
-    )
-
-
 def mission(db, room):
     row = db.execute(
         """select m.revision,v.content from primary_missions m
@@ -211,10 +205,9 @@ def save_mission(db, room, actor, body):
         "insert into primary_mission_versions(room,revision,actor,content) values(%s,%s,%s,%s)",
         (room, revision, actor, Jsonb(content)),
     )
-    from agent_runs import cancel_for_revision
 
     for key in sorted(affected):
-        cancel_for_revision(db, room, key, "The mission revision reopened this task.")
+        hooks.call("mission_reopened", db, room, key, "The mission revision reopened this task.")
         db.execute("delete from work_leases where room=%s and task=%s", (room, key))
         db.execute(
             """update work_tasks set status='waiting',attempts=0,result=null,revision=revision+1
@@ -265,8 +258,6 @@ def check_dependencies(db, room, key, dependencies):
 
 
 def save_task(db, room, actor, body):
-    from agent_runs import ACTIVE
-
     if db.execute(
         "select 1 from agent_runs where room=%s and task=%s and state=any(%s)",
         (room, body.key, list(ACTIVE)),
@@ -301,8 +292,6 @@ def save_task(db, room, actor, body):
     ):
         raise HTTPException(422, "Choose a shared agent allowed to execute tasks.")
     capabilities.check_known(need.model_dump() for need in body.requires)
-    from artifact_checks import visible_version
-
     for check in body.file_checks:
         if not visible_version(db, room, check.file, check.version):
             raise HTTPException(
@@ -381,8 +370,6 @@ def eligible(db, room, actor):
         task
         for (task,) in db.execute("select task from wasm_jobs where room=%s", (room,))
     }
-    from agent_runs import ACTIVE
-
     queued.update(
         task
         for (task,) in db.execute(

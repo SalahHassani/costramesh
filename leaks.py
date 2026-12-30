@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
 import access_control as acl
+import hooks
 import passkeys
 import redaction
 
@@ -120,11 +121,10 @@ def routes(access):
                 (room, digests),
             ).fetchone()
             if worker:
-                import gateway  # It imports this module by way of the workspaces.
 
                 if worker[3] != actor:
                     coordinator(db, room, actor, x_owner)
-                gateway.revoke(db, room, worker[0], worker[1])
+                hooks.call("access_revoked", db, room, worker[0], worker[1])
                 record(db, room, actor, f"key.revoked {worker[2]}")
                 return {"agent": worker[2]}
             member = db.execute(

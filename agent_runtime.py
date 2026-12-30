@@ -31,6 +31,7 @@ import usage
 import workspaces
 from agent_registry import provider_secret
 from context_builder import Context
+from work_records import event
 
 
 @dataclass(frozen=True)
@@ -307,7 +308,7 @@ def tool_step(db, room, run, principal, policy):
             "reused": previous is not None,
         },
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -372,7 +373,7 @@ def wait_for_budget(db, room, run, reason):
         (reason, room, run["id"]),
     )
     if first:
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -764,7 +765,7 @@ def cooperate(db, room, run, principal, action, apply):
     except (ValueError, HTTPException) as error:
         run.update(runs.load(db, room, run["id"]))
         item = {"kind": action.action + "_rejected", "reason": problem(error)[:400]}
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -802,7 +803,7 @@ def apply_action(db, room, run, principal, policy, output, refs):
             tool_approved=not required,
         )
         if required:
-            planning.event(
+            event(
                 db,
                 room,
                 run["task"],
@@ -866,7 +867,7 @@ def apply_action(db, room, run, principal, policy, output, refs):
         knowledge.publish(db, room, run["actor"], eid, 1, "sandbox", entry)
         item = {"kind": "finding", "id": str(eid), "title": action.title}
         refs = [*refs, {"id": str(eid), "version": 1}]
-        planning.event(
+        event(
             db,
             room,
             run["task"],

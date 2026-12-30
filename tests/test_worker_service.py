@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from test_membership import create, key_join
 from test_planning import spec
 
-import recovery
 import server
+from local_db import local
 
 
 def wait_for(predicate, timeout=12):
@@ -24,7 +24,7 @@ def wait_for(predicate, timeout=12):
 
 
 def test_separate_workers_drain_one_artifact_job(tmp_path, monkeypatch):
-    with recovery.local(tmp_path / "postgres", fresh=True) as url:
+    with local(tmp_path / "postgres", fresh=True) as url:
         monkeypatch.setenv("DATABASE_URL", url)
         monkeypatch.setenv("MESH_EMBEDDED_WORKER", "0")
         with (

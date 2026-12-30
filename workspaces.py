@@ -31,8 +31,9 @@ import leaks
 import planning
 import tool_runtime
 from access_control import protected
-from agent_messages import people_only
 from artifact_checks import auth_tuple, authorized
+from review_records import reviews, supporters
+from work_records import event, people_only
 
 SCHEMA = """
 create table code_blobs(
@@ -274,7 +275,7 @@ def revise(db, room, item, tree, author, message, merged=None):
         "update workspaces set head=%s where room=%s and id=%s",
         (number, room, item["id"]),
     )
-    planning.event(
+    event(
         db,
         room,
         item["task"],
@@ -522,24 +523,6 @@ def adopt(db, room, item, merge):
     teamwork.request_required(db, room, run)
 
 
-def delivered(db, room, run):
-    """Refuse to accept a result while its code has moved on."""
-    named = run["checkpoint"]["submission"].get("workspace")
-    row = (
-        named
-        and db.execute(
-            "select head from workspaces where room=%s and id=%s and state='open'",
-            (room, named["id"]),
-        ).fetchone()
-    )
-    if row and row[0] != named["revision"]:
-        raise HTTPException(
-            409,
-            f"The code is at revision {row[0]}, and this result is about revision "
-            f"{named['revision']}. Ask the agent to submit again.",
-        )
-
-
 def queue_check(db, room, item, actor, execution=None):
     settings = container(item["profile"])
     if not settings:
@@ -731,7 +714,7 @@ def finish(db, room, cid, state, result):
     task = db.execute(
         "select task from workspaces where room=%s and id=%s", (room, row[0])
     ).fetchone()[0]
-    planning.event(
+    event(
         db,
         room,
         task,
@@ -1066,7 +1049,6 @@ def last_merge(db, room, wid):
 def support(db, room, item):
     """The reviews of exactly this revision, how many support it and how many it needs."""
     import agent_runs
-    import teamwork
 
     task = agent_runs.task(db, room, item["task"])
     needed = task.get("reviews") or 0
@@ -1077,9 +1059,9 @@ def support(db, room, item):
         order by created desc limit 1""",
         (room, item["task"], item["agent"], str(item["id"]), str(item["head"])),
     ).fetchone()
-    found = teamwork.reviews(db, room, row[0]) if row else []
+    found = reviews(db, room, row[0]) if row else []
     other = bool((task.get("contract") or {}).get("other_model"))
-    return found, len(teamwork.supporters(found, other)), needed
+    return found, len(supporters(found, other)), needed
 
 
 def reviewed(db, room, item, actor, body):
@@ -1094,7 +1076,7 @@ def reviewed(db, room, item, actor, body):
             )
         if not body.note.strip():
             raise HTTPException(422, "Say why you approve it without the reviews.")
-        planning.event(
+        event(
             db,
             room,
             item["task"],
@@ -1205,7 +1187,7 @@ def review(db, room, wid, actor, body):
         "update workspaces set state=%s,note=%s where room=%s and id=%s",
         (state, body.note, room, wid),
     )
-    planning.event(
+    event(
         db,
         room,
         item["task"],
@@ -1243,7 +1225,7 @@ def assign(db, room, actor, pid, body):
         values(%s,%s,0,%s,%s,%s,'Base',%s)""",
         (room, wid, Jsonb(tree), digest(tree), actor, row[0]),
     )
-    planning.event(db, room, body.task, actor, "workspace.opened", workspace=str(wid))
+    event(db, room, body.task, actor, "workspace.opened", workspace=str(wid))
     return {"id": wid, "base": row[0], "digest": digest(tree)}
 
 

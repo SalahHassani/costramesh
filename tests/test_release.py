@@ -5,6 +5,7 @@ import pytest
 
 import schema
 import server
+from local_db import local
 
 
 def test_upgrade_rollback_and_forward_guard(client):
@@ -151,7 +152,7 @@ def test_recovery(client, tmp_path):
         f"Restore {elapsed:.3f}s, archive {(archive / 'database.dump').stat().st_size} bytes"
     )
     assert report == {"verified": before, "cancelled_jobs": 1, "suspended_members": 2}
-    with recovery.local(target) as url:
+    with local(target) as url:
         restored = server.StorageBackend()
         restored.setup(url)
         with restored.connect() as db:
@@ -180,7 +181,7 @@ def test_recovery(client, tmp_path):
     with pytest.raises(ValueError, match="differs"):
         recovery.restore(archive, failed)
     with (
-        recovery.local(failed) as url,
+        local(failed) as url,
         pytest.raises(RuntimeError, match="Incomplete restore"),
     ):
         server.StorageBackend().setup(url)

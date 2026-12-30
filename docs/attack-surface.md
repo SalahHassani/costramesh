@@ -175,6 +175,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | DELETE | `/passkeys/{pid}` | session | `post` |
 | POST | `/peer/v1/pull` | signature of a paired peer |  |
 | GET | `/peers.js` | **nothing** |  |
+| GET | `/places.js` | **nothing** |  |
 | POST | `/plan` | session | `plan` |
 | POST | `/plan/claim` | session | `studio.write` |
 | GET | `/plan/events` | session | `read` |

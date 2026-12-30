@@ -25,7 +25,7 @@ from webauthn.helpers.structs import (
     UserVerificationRequirement,
 )
 
-import access_control as acl
+import hashing
 
 SCHEMA = """
 create table passkeys(
@@ -103,7 +103,7 @@ def require_here(db, room, name, authorization):
     """The same for a route that only knows the session of the caller."""
     row = db.execute(
         "select key_digest from api_sessions where digest=%s",
-        (acl.digest(authorization),),
+        (hashing.digest(authorization),),
     ).fetchone()
     require(db, room, name, row and row[0] and bytes(row[0]))
 
@@ -201,7 +201,7 @@ def start_session(db, room, name, browser):
     )
     db.execute(
         "insert into web_sessions(id,digest,room,name,browser) values(%s,%s,%s,%s,%s)",
-        (uuid4(), acl.digest(token), room, name, browser[:120]),
+        (uuid4(), hashing.digest(token), room, name, browser[:120]),
     )
     return {"api_key": token}
 
@@ -285,7 +285,7 @@ def routes(access, session, store, audit):
                 for code in codes:
                     db.execute(
                         "insert into recovery_codes values(%s,%s,%s)",
-                        (room, name, acl.digest(code)),
+                        (room, name, hashing.digest(code)),
                     )
             return {"recovery_codes": codes}
 
@@ -321,7 +321,7 @@ def routes(access, session, store, audit):
             room = open_room(db, body.sandbox_id)
             used = db.execute(
                 "delete from recovery_codes where room=%s and name=%s and digest=%s returning 1",
-                (room, body.name, acl.digest(body.code.strip().lower())),
+                (room, body.name, hashing.digest(body.code.strip().lower())),
             ).fetchone()
             if not used:
                 raise HTTPException(401, "That code is not valid.")
@@ -333,7 +333,7 @@ def routes(access, session, store, audit):
             db.execute(
                 """insert into passkey_confirmed values(%s,%s,now()+interval '10 minutes')
                 on conflict(room,key_digest) do update set until=excluded.until""",
-                (room, acl.digest(started["api_key"])),
+                (room, hashing.digest(started["api_key"])),
             )
             return started
 

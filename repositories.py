@@ -9,8 +9,8 @@ from typing import Annotated
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
-import planning
 import redaction
+from work_records import event
 
 SCHEMA = """
 create table task_changes(
@@ -203,7 +203,7 @@ def report(db, room, agent, run, url, error):
         (url or None, redaction.redact(error) or None, room, run),
     )
     if url:
-        planning.event(
+        event(
             db,
             room,
             found[0],

@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import execution_profiles
 import planning
 from access_control import protected
+from work_records import event, visible_version
 
 SCHEMA = """
 create table artifact_checks(
@@ -41,14 +42,6 @@ class Job:
     fence: UUID
     profile: execution_profiles.ProfileName
     content: bytes
-
-
-def visible_version(db, room, file, version):
-    return db.execute(
-        """select f.name,octet_length(v.content) from files f join versions v using(room,id)
-           where f.room=%s and f.id=%s and v.version=%s and not f.restricted""",
-        (room, file, version),
-    ).fetchone()
 
 
 def prerequisites(db, room, task, requirements):
@@ -158,7 +151,7 @@ def enqueue(db, room, actor, body, policy):
             auth[4],
         ),
     ).fetchone()
-    planning.event(
+    event(
         db,
         room,
         body.task,
@@ -176,7 +169,7 @@ def finish_record(db, room, rid, task, actor, state, result):
         where room=%s and id=%s returning file,version,profile""",
         (state, Jsonb(result), room, rid),
     ).fetchone()
-    planning.event(
+    event(
         db,
         room,
         task,
@@ -235,7 +228,7 @@ def claim(store, policy):
             where room=%s and id=%s""",
             (fence, room, rid),
         )
-        planning.event(db, room, task, actor, "artifact.check.running", check=str(rid))
+        event(db, room, task, actor, "artifact.check.running", check=str(rid))
         return Job(room, rid, fence, profile, content)
 
 

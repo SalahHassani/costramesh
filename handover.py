@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 import contracts
 import planning
+from work_records import event
 
 # What only the agent that leaves can say. Everything else the server knows itself.
 PARTS = ("done", "remaining", "warnings")
@@ -146,7 +147,7 @@ def give(db, room, run, packet):
         where room=%s and id=%s returning task,agent""",
         (Jsonb(packet), room, run),
     ).fetchone()
-    planning.event(
+    event(
         db,
         room,
         row[0],

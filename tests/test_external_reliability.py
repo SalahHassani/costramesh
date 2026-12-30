@@ -15,6 +15,7 @@ from test_mixed_team import Team
 
 import recovery
 import server
+from local_db import local
 
 
 @pytest.fixture
@@ -336,7 +337,7 @@ def test_restored_backup_accepts_no_old_worker_key(tmp_path, monkeypatch):
             worker.register().raise_for_status()
             rid = queue((client, headers, aid, worker))
             job = worker.claim()
-    with recovery.local(source) as url:
+    with local(source) as url:
         recovery.backup(url, tmp_path / "archive")
     recovery.restore(tmp_path / "archive", target)
     monkeypatch.setenv("PG_LOCAL_DIR", str(target))

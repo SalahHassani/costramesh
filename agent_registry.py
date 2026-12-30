@@ -11,11 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 import access_control as acl
 import agent_actions
+import hooks
 import languages
 import model_router
 import passkeys
 import vault
 from access_control import protected
+from work_records import member_is_human
 
 SCHEMA = """
 create table agents(
@@ -92,12 +94,6 @@ class Edit(Profile):
 
 class Worker(BaseModel):
     name: str = acl.Name
-
-
-def member_is_human(db, room, name):
-    return db.execute(
-        "select human from assignments where room=%s and name=%s", (room, name)
-    ).fetchone()[0]
 
 
 def check_human(db, room, actor):
@@ -297,9 +293,8 @@ def routes(access):
             ).fetchone():
                 raise HTTPException(409, "You already have an agent with that name.")
             if config["provider"] == "external" != body.provider:
-                from gateway import revoke
-
-                revoke(db, room, aid)
+                
+                hooks.call("access_revoked", db, room, aid)
             if config["provider"] != body.provider:
                 db.execute(
                     "delete from agent_credentials where room=%s and agent=%s",

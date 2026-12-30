@@ -18,6 +18,7 @@ import schema
 import secret_files
 import server
 import vault
+from local_db import local
 
 
 def codes(findings, level="problem"):
@@ -75,7 +76,7 @@ def test_a_server_database_is_restored_only_when_empty(client, tmp_path):
     before = recovery.backup(server.store.owner_url, tmp_path / "archive")
     with pytest.raises(ValueError, match="not empty"):
         recovery.restore_server(tmp_path / "archive", server.store.owner_url)
-    with recovery.local(tmp_path / "other", fresh=True) as url:
+    with local(tmp_path / "other", fresh=True) as url:
         report = recovery.restore_server(tmp_path / "archive", url)
         assert report["verified"] == before
         with psycopg.connect(url) as db:

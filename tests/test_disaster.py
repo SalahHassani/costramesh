@@ -8,6 +8,7 @@ from test_membership import create, key_join
 import recovery
 import sealing
 import server
+from local_db import local
 
 
 def test_only_the_private_key_opens_a_sealed_backup(client, tmp_path, capsys):
@@ -81,7 +82,7 @@ def test_revoked_keys_stay_dead_and_the_owner_comes_back(client, tmp_path):
         client.post(
             "/keys/revoke", json={"name": "Eve"}, headers=owner
         ).raise_for_status()
-    with recovery.local(tmp_path / "new", fresh=True) as url:
+    with local(tmp_path / "new", fresh=True) as url:
         report = recovery.restore_server(tmp_path / "backup", url)
         assert report["suspended_members"] == 2
         before, server.store.url = server.store.url, url

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Header, HTTPException
 import planning
 import resources
 from access_control import protected
+from work_records import event
 
 ACTOR = "system:example"
 OBJECTIVE = "Example: fix the order total of a small shop"
@@ -206,7 +207,7 @@ def write(db, room, actor, before, after):
             where room=%s and key=%s""",
             (result, room, key),
         )
-        planning.event(
+        event(
             db,
             room,
             key,

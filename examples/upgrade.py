@@ -10,6 +10,7 @@ import psycopg
 
 import recovery
 import schema
+from local_db import local
 from server import StorageBackend
 
 BASELINE = "9ab8ea50695afde8f7be62a124d684f3fb690a86"
@@ -55,7 +56,7 @@ def main():
         subprocess.run(
             [sys.executable, "-c", SEED], cwd=root, env=env, check=True, timeout=60
         )
-        with recovery.local(data) as url:
+        with local(data) as url:
             with psycopg.connect(url) as db:
                 before = recovery.inventory(db)
                 assert before["versions"] == before["missions"] == 1

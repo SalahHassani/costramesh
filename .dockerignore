@@ -3,6 +3,13 @@
 !server.py
 !places.js
 !notify.py
+!hooks.py
+!hashing.py
+!local_db.py
+!app_role.py
+!work_records.py
+!review_records.py
+!candidates.py
 !example.py
 !deliverable.py
 !receipts.py

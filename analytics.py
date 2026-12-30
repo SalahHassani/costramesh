@@ -7,6 +7,7 @@ from psycopg import sql
 
 import orchestration
 from access_control import protected
+from candidates import registry
 
 RANGES = {1: "hour", 7: "day", 30: "day"}
 STEPS = """select s.run,s.step,s.state,s.started,r.task,r.agent,a.name,
@@ -53,7 +54,7 @@ def workload(db, room):
                 )
             ),
         }
-        for item in orchestration.registry(db, room)
+        for item in registry(db, room)
     ]
 
 

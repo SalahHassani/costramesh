@@ -47,6 +47,7 @@ PUBLIC = {
         "/office_admin.js",
         "/charts.js",
         "/chat.js",
+        "/places.js",
         "/connect.js",
         "/passkeys.js",
         "/roster.js",

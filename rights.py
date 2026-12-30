@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 import chat_turns
 import passkeys
-import planning
+from work_records import event
 
 SCHEMA = """
 create table temp_rights(
@@ -101,7 +101,7 @@ def routes(access, session, store):
                     where room=%s and id=%s""",
                     (body.permission, room, agent),
                 )
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -145,7 +145,7 @@ def routes(access, session, store):
                 "update primary_missions set halted=true where room=%s returning room",
                 (room,),
             ).fetchone():
-                planning.event(db, room, None, actor, "mission.halted")
+                event(db, room, None, actor, "mission.halted")
         return {"stopped": True}
 
     return router

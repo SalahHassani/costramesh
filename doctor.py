@@ -27,6 +27,7 @@ import secret_files
 import vault
 import websocket_access
 import worker_status
+from local_db import local
 
 LOCAL = ("127.0.0.1", "::1", "localhost")
 KNOWN_PASSWORDS = ("local-demo", "postgres", "password")
@@ -288,7 +289,7 @@ def examine(chosen, early=()):
     yield from configuration()
     server = os.getenv("DATABASE_URL")
     if chosen.data:
-        with recovery.local(chosen.data) as url:
+        with local(chosen.data) as url:
             yield from database(url)
     elif server:
         yield from database(server)

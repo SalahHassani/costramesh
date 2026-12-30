@@ -20,7 +20,8 @@ from pathlib import Path
 import psycopg
 
 import secret_files
-from agent_runs import ACTIVE as UNFINISHED
+from local_db import local
+from work_records import ACTIVE as UNFINISHED
 
 SCHEMA = """
 create table storage_samples(
@@ -302,9 +303,8 @@ def main():
     url = os.getenv("DATABASE_URL", "")
     if bool(url) == bool(chosen.data):
         parser.error("Set DATABASE_URL, or name the embedded data directory.")
-    import recovery  # It reads this module's schema, so not at the top.
 
-    with recovery.local(chosen.data) if chosen.data else nullcontext(url) as address:
+    with local(chosen.data) if chosen.data else nullcontext(url) as address:
         if chosen.action == "run":
             print(json.dumps(tidy(lambda: psycopg.connect(address)), indent=1))
             return

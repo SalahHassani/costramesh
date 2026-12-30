@@ -34,6 +34,7 @@ from test_workspaces import (  # noqa: F401
 
 import contracts
 import server
+from review_records import supporters
 
 
 def checked(**results):
@@ -453,7 +454,6 @@ def test_nobody_reviews_a_task_that_it_worked_on(team):
 
 
 def test_reviewers_with_the_same_model_do_not_count_when_another_is_asked():
-    import teamwork
 
     base = {
         "exact": True,
@@ -465,8 +465,8 @@ def test_reviewers_with_the_same_model_do_not_count_when_another_is_asked():
         {**base, "reviewer": 1, "other_model": False},
         {**base, "reviewer": 2, "other_model": True},
     ]
-    assert teamwork.supporters(found) == {1, 2}
-    assert teamwork.supporters(found, other_model=True) == {2}
+    assert supporters(found) == {1, 2}
+    assert supporters(found, other_model=True) == {2}
 
 
 # Finished is not accepted

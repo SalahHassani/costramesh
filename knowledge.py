@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 import grants
 import knowledge_index
 from access_control import protected
+from knowledge_index import find_entry, permitted
 
 SCHEMA = """
 create table knowledge_entries(
@@ -55,28 +56,6 @@ class Entry(Version):
 
 class Update(Version):
     version: int = Field(ge=1)
-
-
-def permitted(db, room, actor, permission):
-    row = db.execute(
-        """select a.human,exists(select 1 from agents g where g.room=a.room and g.worker=a.name
-           and g.shared and g.config->'permissions' ? %s)
-        from assignments a where a.room=%s and a.name=%s""",
-        (permission, room, actor),
-    ).fetchone()
-    if not row or not any(row):
-        raise HTTPException(403, "The agent lacks permission to access knowledge.")
-
-
-def find_entry(db, room, actor, eid):
-    row = db.execute(
-        """select owner,visibility,challenges from knowledge_entries
-        where room=%s and id=%s and (visibility='sandbox' or owner=%s)""",
-        (room, eid, actor),
-    ).fetchone()
-    if not row:
-        raise HTTPException(404)
-    return row
 
 
 def read_evidence(db, room, actor, eid, version, rights=None):

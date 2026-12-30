@@ -21,6 +21,7 @@ from agent_registry import Permission, Tag
 from capabilities import Need
 from contracts import Contract
 from template_library import LIBRARY
+from work_records import event
 
 SCHEMA = """
 create table mission_templates(
@@ -331,7 +332,7 @@ def begin(db, room, actor, key, body):
         "without_agent": [item.key for item in made["tasks"] if not item.assignee],
         "without_workspace": without,
     }
-    planning.event(
+    event(
         db,
         room,
         None,

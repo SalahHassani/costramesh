@@ -10,6 +10,9 @@ from uuid import UUID
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from review_records import reviews
+from work_records import event
+
 FilePattern = Annotated[
     str, Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\\]+$")
 ]
@@ -116,8 +119,6 @@ def to_judge(task):
 
 def judged(db, room, run):
     """What independent reviewers of exactly this result found, by requirement."""
-    from teamwork import reviews
-
     found: dict[str, str] = {}
     for review in reviews(db, room, run["id"]):
         if not review["exact"] or review["resolution"] == "overruled":
@@ -172,8 +173,6 @@ def points(db, room, run, contract):
 
 def check(db, room, run, actor, contract, waived, reason, confirmed=False):
     """Refuse a result that misses a requirement, unless a person says why it is enough."""
-    from planning import event
-
     if not contract:
         return
     if contract.get("second_person") and actor == run["actor"]:

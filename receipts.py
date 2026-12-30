@@ -27,10 +27,10 @@ from pydantic import BaseModel, ConfigDict, Field
 import audit_chain
 import deliverable
 import passkeys
-import planning
 import redaction
 from access_control import protected
 from verify_receipt import FORMAT
+from work_records import event
 
 SCHEMA = """
 create table mission_receipts(
@@ -501,7 +501,7 @@ def routes(access, store):
                     expires,
                 ),
             )
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -549,7 +549,7 @@ def routes(access, store):
                     where room=%s and id=%s""",
                     (room, rid),
                 )
-                planning.event(
+                event(
                     db, room, None, actor, "mission.receipt.revoked", receipt=str(rid)
                 )
         return {"state": "revoked"}

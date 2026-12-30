@@ -23,7 +23,7 @@ import shared_memory
 import usage
 import worker_status
 from access_control import protected
-from agent_messages import people_only
+from work_records import people_only
 
 DAY = "interval '24 hours'"
 FAULTS = list(agent_contract.FAULTS)

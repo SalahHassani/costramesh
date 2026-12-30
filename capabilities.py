@@ -13,6 +13,9 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+import hooks
+from work_records import event, people_only
+
 SCHEMA = """
 create table capability_proofs(
  room bigint not null, id uuid not null, agent uuid not null, capability text not null,
@@ -302,13 +305,11 @@ class Contracts:
     """All levels for one agent, or for one of its workers."""
 
     def __init__(self, db, room, agent, instance=None):
-        from tool_runtime import granted
-
         self.agent = profile(db, room, agent)
         self.config = config = self.agent["config"]
         self.outside = config["provider"] == "external"
         self.workers = workers(db, room, agent, instance) if self.outside else []
-        self.tools = set() if self.outside else set(granted(db, room, agent))
+        self.tools = set() if self.outside else set(hooks.call("granted_tools", db, room, agent))
         self.proofs = proofs(db, room, agent)
         self.skills = {tag.casefold() for tag in config["capabilities"]}
         if self.outside:
@@ -443,10 +444,7 @@ def chosen(needs, settings, outside):
 
 
 def routes(access):
-    import planning
     from access_control import protected
-    from agent_messages import people_only
-
     router = APIRouter()
 
     @router.get("/capabilities")
@@ -507,7 +505,7 @@ def routes(access):
                     actor,
                 ),
             )
-            planning.event(
+            event(
                 db,
                 room,
                 None,

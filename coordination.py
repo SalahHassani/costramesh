@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 import planning
 from access_control import protected
-from agent_registry import member_is_human
+from work_records import event, member_is_human
 
 SCHEMA = """
 create table mission_roles(
@@ -84,7 +84,7 @@ def save_role(db, room, actor, agent, body):
         instructions=excluded.instructions,revision=excluded.revision""",
         (room, agent, body.role, body.instructions, revision),
     )
-    planning.event(
+    event(
         db,
         room,
         None,
@@ -209,7 +209,7 @@ def routes(access):
                     state,
                 ),
             )
-            planning.event(
+            event(
                 db, room, None, actor, "plan.proposed", proposal=str(eid), state=state
             )
             return {"id": eid, "state": state}
@@ -244,7 +244,7 @@ def routes(access):
                 "update plan_proposals set state=%s,reviewer=%s where room=%s and id=%s",
                 (state, actor, room, proposal),
             )
-            planning.event(
+            event(
                 db, room, None, actor, "plan." + state, proposal=str(proposal)
             )
             return {"state": state}
@@ -295,7 +295,7 @@ def routes(access):
                 "update work_tasks set status='blocked',revision=revision+1 where room=%s and key=%s",
                 (room, task),
             )
-            planning.event(db, room, task, actor, "task.question", question=str(eid))
+            event(db, room, task, actor, "task.question", question=str(eid))
             return {"id": eid, "status": "blocked"}
 
     @router.post("/questions/{question}")
@@ -333,7 +333,7 @@ def routes(access):
                 where room=%s and key=%s and status='blocked'""",
                 (room, task),
             )
-            planning.event(
+            event(
                 db, room, task, actor, "task.answered", question=str(question)
             )
             return {"task": task, "answered": True}

@@ -17,8 +17,8 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-import planning
 from access_control import protected
+from work_records import event
 
 SCHEMA = """
 create table usage_records(
@@ -582,7 +582,7 @@ def notice(db, room, agent, worker=None, task=None, provider=None):
                     where room=%s and scope=%s and subject=%s""",
                     (room, limit["scope"], limit["subject"]),
                 )
-                planning.event(
+                event(
                     db,
                     room,
                     None,
@@ -1038,7 +1038,7 @@ def routes(access):
                         body.warn_percent,
                     ),
                 )
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -1073,7 +1073,7 @@ def routes(access):
                       changed=clock_timestamp()""",
                     (room, subject, body.unknown_cost, actor),
                 )
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -1106,7 +1106,7 @@ def routes(access):
                 (room, actor, *values.values()),
             ).fetchone()
             if added:
-                planning.event(
+                event(
                     db,
                     room,
                     None,

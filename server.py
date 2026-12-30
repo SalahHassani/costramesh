@@ -47,7 +47,6 @@ import connect
 import control_room
 import conversations
 import coordination
-import db_roles
 import deliverable
 import evaluation
 import events
@@ -98,6 +97,7 @@ import websocket_access
 import worker_runtime
 import worker_status
 import workspaces
+from app_role import app_url, grant, may_own
 
 LOG = logging.getLogger(__name__)
 may_create = security.may_create
@@ -235,12 +235,12 @@ class StorageBackend:
         self.close_idle()
         self.url = url
         with self.connect() as db:
-            if not db_roles.may_own(db):
+            if not may_own(db):
                 # The app account. The owner's account updates the database.
                 row = db.execute("select revision from mesh_schema").fetchone()
                 if row[0] != schema.VERSION:
                     raise RuntimeError(
-                        "The database needs an update. Run python -m db_roles."
+                        "The database needs an update. Run python -m "
                     )
                 return
             self.owner_url = url
@@ -277,7 +277,7 @@ class StorageBackend:
             db.execute(outbound.SCHEMA)
             db.execute(collaboration.SCHEMA)
             schema.migrate(db, previous)
-            db_roles.grant(db)
+            grant(db)
 
     def expire(self):
         with self.connect() as db:
@@ -345,7 +345,7 @@ async def lifespan(app):
         if not os.getenv("DATABASE_URL"):
             # Work as the account that cannot rewrite the audit records.
             store.close_idle()
-            store.url = db_roles.app_url(url)
+            store.url = app_url(url)
         expire()
         limits.reset()
         rates.reset()

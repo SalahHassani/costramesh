@@ -14,6 +14,29 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 import planning
 from access_control import protected
 
+
+def permitted(db, room, actor, permission):
+    row = db.execute(
+        """select a.human,exists(select 1 from agents g where g.room=a.room and g.worker=a.name
+           and g.shared and g.config->'permissions' ? %s)
+        from assignments a where a.room=%s and a.name=%s""",
+        (permission, room, actor),
+    ).fetchone()
+    if not row or not any(row):
+        raise HTTPException(403, "The agent lacks permission to access knowledge.")
+
+
+def find_entry(db, room, actor, eid):
+    row = db.execute(
+        """select owner,visibility,challenges from knowledge_entries
+        where room=%s and id=%s and (visibility='sandbox' or owner=%s)""",
+        (room, eid, actor),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404)
+    return row
+
+
 SCHEMA = """
 alter table knowledge_versions add column details jsonb not null default '{}'::jsonb;
 create index knowledge_lexical on knowledge_versions using gin(
@@ -225,7 +248,6 @@ def find_similar(db, room, actor, vector, limit):
 
 
 def routes(access):
-    import knowledge
 
     router = APIRouter(prefix="/knowledge")
 
@@ -233,7 +255,7 @@ def routes(access):
     def summary(authorization: str = Header()):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
-            knowledge.permitted(db, room, actor, "knowledge.read")
+            permitted(db, room, actor, "knowledge.read")
             row = db.execute(
                 "select snapshot,updated,dirty or coalesce(next_expiry<=now(),false) from knowledge_consolidation where room=%s",
                 (room,),
@@ -246,8 +268,8 @@ def routes(access):
     def assess(eid: UUID, body: Review, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            knowledge.permitted(db, room, actor, "knowledge.read")
-            _, visibility, challenge = knowledge.find_entry(db, room, actor, eid)
+            permitted(db, room, actor, "knowledge.read")
+            _, visibility, challenge = find_entry(db, room, actor, eid)
             if visibility != "sandbox":
                 raise HTTPException(403, "Publish the knowledge before mission review.")
             version = db.execute(
@@ -270,8 +292,8 @@ def routes(access):
     def assessments(eid: UUID, authorization: str = Header()):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
-            knowledge.permitted(db, room, actor, "knowledge.read")
-            knowledge.find_entry(db, room, actor, eid)
+            permitted(db, room, actor, "knowledge.read")
+            find_entry(db, room, actor, eid)
             return [
                 {
                     "version": version,
@@ -291,8 +313,8 @@ def routes(access):
     def vectorize(eid: UUID, version: int, body: Vector, authorization: str = Header()):
         with access(authorization, "studio.write") as (db, room, actor):
             protected(db, room)
-            knowledge.permitted(db, room, actor, "knowledge.publish")
-            owner, _, _ = knowledge.find_entry(db, room, actor, eid)
+            permitted(db, room, actor, "knowledge.publish")
+            owner, _, _ = find_entry(db, room, actor, eid)
             if owner != actor:
                 raise HTTPException(403)
             if not db.execute(
@@ -315,7 +337,7 @@ def routes(access):
     ):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
-            knowledge.permitted(db, room, actor, "knowledge.read")
+            permitted(db, room, actor, "knowledge.read")
             return find_similar(db, room, actor, body, limit)
 
     return router

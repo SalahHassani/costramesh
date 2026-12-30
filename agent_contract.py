@@ -12,6 +12,7 @@ from fastapi import APIRouter, Header, HTTPException
 import capabilities
 import worker_status
 from access_control import protected
+from work_records import people_only
 
 SCHEMA_NAME = "costramesh.agent-contract"
 VERSION = 1
@@ -268,8 +269,6 @@ def contract(db, room, agent, found=None):
 
 
 def routes(access):
-    from agent_messages import people_only
-
     router = APIRouter()
 
     @router.get("/agent-contracts")

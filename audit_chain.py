@@ -32,6 +32,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import plugins
 import secret_files
+from local_db import local
 
 LOG = logging.getLogger("costramesh.audit")
 FORMAT = "costramesh.audit"
@@ -709,11 +710,10 @@ def main():
     url = os.getenv("DATABASE_URL", "")
     if bool(url) == bool(chosen.path):
         parser.error("Set DATABASE_URL, or name the embedded data directory.")
-    import recovery  # It reads the schema of all modules, so not at the top.
 
     if chosen.path:
         os.environ["PG_LOCAL_DIR"] = str(chosen.path)
-    with recovery.local(chosen.path) if chosen.path else nullcontext(url) as address:
+    with local(chosen.path) if chosen.path else nullcontext(url) as address:
         if chosen.action == "checkpoint":
             print(json.dumps(round_(lambda: psycopg.connect(address)), indent=1))
             return

@@ -14,6 +14,7 @@ import lifecycle
 import recovery
 import schema
 import server
+from local_db import local
 
 
 def rows(query, *values):
@@ -209,7 +210,7 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
         assert found["all"]["tables"]["audit"]["rows"] > 0
         assert found["all"]["counters"]["work_events_cursor_seq"] > 0
     recovery.restore(tmp_path / "archive", tmp_path / "restored")
-    with recovery.local(tmp_path / "restored") as url:
+    with local(tmp_path / "restored") as url:
         import psycopg
 
         with psycopg.connect(url) as db:
@@ -219,7 +220,7 @@ def test_backup_compares_every_table_and_stops_checks(monkeypatch, tmp_path):
     # An older archive names its own tables and is still accepted.
     manifest = tmp_path / "archive" / "manifest.json"
     data = json.loads(manifest.read_text())
-    with recovery.local(tmp_path / "postgres") as url, psycopg.connect(url) as db:
+    with local(tmp_path / "postgres") as url, psycopg.connect(url) as db:
         older = recovery.workspace_inventory(db, ("rooms", "agents", "projects"))
     changed = data["inventory"].pop("all")
     data |= {"format": 2, "inventory": {**data["inventory"], "workspace": older}}

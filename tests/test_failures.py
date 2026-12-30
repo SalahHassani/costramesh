@@ -27,6 +27,7 @@ import gateway
 import recovery
 import server
 from bridges import worker as supervisor
+from local_db import local
 
 
 class Network:
@@ -336,7 +337,7 @@ def test_restored_database_and_a_worker_from_before(tmp_path, monkeypatch):
             rid = queue((client, headers, aid, worker))
             job = worker.claim()
             worker.on(job, "progress", json={"session": "session-1"})
-    with recovery.local(source) as url:
+    with local(source) as url:
         recovery.backup(url, tmp_path / "archive")
     recovery.restore(tmp_path / "archive", target)
     monkeypatch.setenv("PG_LOCAL_DIR", str(target))

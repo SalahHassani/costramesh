@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 import leaks
 from access_control import protected
-from agent_registry import member_is_human
+from work_records import member_is_human
 
 SCHEMA = """
 create table conversations(

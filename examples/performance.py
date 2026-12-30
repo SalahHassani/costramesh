@@ -29,7 +29,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]
 import psycopg
 
-import recovery
+from local_db import local
 
 SECONDS = float(os.getenv("MESH_LOAD_SECONDS", "6"))
 # A slow shared computer passes these. A lost index, a new global lock or a read of whole
@@ -295,7 +295,7 @@ def measure():
             before = psutil.Process(pid).memory_info().rss
             result: dict = {}
             with contextlib.ExitStack() as stack:
-                uri = stack.enter_context(recovery.local(Path(folder, "postgres")))
+                uri = stack.enter_context(local(Path(folder, "postgres")))
                 rooms = []
                 for _ in range(5):
                     room = Owner()

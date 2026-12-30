@@ -1,7 +1,5 @@
 """Delegated subtasks and independent reviews, validated against the existing task graph."""
 
-import hashlib
-import json
 from collections import Counter
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
@@ -15,12 +13,16 @@ import agent_runs
 import capabilities
 import contracts
 import coordination
+import hooks
 import planning
 import tool_catalog
 import usage
 from access_control import protected
 from agent_registry import Tag
+from candidates import recommendations
 from capabilities import Need
+from review_records import contradicts, delivery, digest, reviews, supporters
+from work_records import ACTIVE, event, people_only
 
 SCHEMA = """
 alter table work_questions add column agent uuid;
@@ -167,7 +169,6 @@ def validate(db, room, run, tasks):
 
 def choose(db, room, run, tasks):
     """Find an agent for each subtask that names none, and spread them."""
-    import orchestration
 
     settings, given = run["settings"], Counter(item.assignee for item in tasks)
     team = {UUID(agent) for agent in settings.get("team", [])} or None
@@ -176,7 +177,7 @@ def choose(db, room, run, tasks):
             continue
         options = [
             entry
-            for entry in orchestration.recommendations(
+            for entry in recommendations(
                 db,
                 room,
                 run["actor"],
@@ -219,7 +220,7 @@ def propose(db, room, run, action):
         ),
     )
     author = f"agent:{run['agent']}"
-    planning.event(
+    event(
         db, room, run["task"], author, "agent.delegation.proposed", delegation=str(did)
     )
     if mission["mode"] == "automatic":
@@ -277,7 +278,7 @@ def dispatch(db, room, run, key, agent):
                 db, room, run["actor"], request, team=settings.get("team")
             )["id"]
     except HTTPException as error:
-        planning.event(
+        event(
             db, room, key, run["actor"], "task.dispatch_failed", reason=error.detail
         )
         return None
@@ -290,7 +291,7 @@ def accept(db, room, did, actor, automatic=False):
         (room, did),
     ).fetchone()
     run = agent_runs.load(db, room, run_id)
-    if run["state"] not in agent_runs.ACTIVE:
+    if run["state"] not in ACTIVE:
         raise HTTPException(409, "The run that proposed this delegation has ended.")
     if planning.mission(db, room)["revision"] != revision:
         raise HTTPException(409, "The objective changed after this proposal.")
@@ -307,7 +308,7 @@ def accept(db, room, did, actor, automatic=False):
         "update agent_delegations set state='accepted',reviewer=%s where room=%s and id=%s",
         (actor, room, did),
     )
-    planning.event(
+    event(
         db, room, run["task"], actor, "agent.delegation.accepted", delegation=str(did)
     )
     if automatic or actor == run["actor"]:
@@ -332,7 +333,7 @@ def decide(db, room, did, actor, action):
             "update agent_delegations set state='rejected',reviewer=%s where room=%s and id=%s",
             (actor, room, did),
         )
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -450,7 +451,7 @@ def answer(db, room, run, text, answered=True):
     agent_runs.set_task_state(
         db, room, run, "completed", text[:4000], accepted="system"
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -460,37 +461,6 @@ def answer(db, room, run, text, answered=True):
         run=str(asked["run"]),
     )
     return True
-
-
-def leave_waiting(db, room, run):
-    """Close requests that a run no longer waits for."""
-    db.execute(
-        "update work_questions set superseded=true where room=%s and run=%s and answer is null",
-        (room, run["id"]),
-    )
-    db.execute(
-        """update agent_delegations set state='withdrawn' where room=%s and run=%s
-        and state='pending' and wait""",
-        (room, run["id"]),
-    )
-
-
-def digest(claim, evidence, delivered=None):
-    """Names exactly what a review is about, with the files and code when there are some."""
-    parts = [claim, evidence, *([delivered] if delivered else [])]
-    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
-
-
-def delivery(submission):
-    return {
-        name: submission[name]
-        for name in ("artifacts", "workspace")
-        if submission.get(name)
-    }
-
-
-def submitted(submission):
-    return digest(submission["summary"], submission["evidence"], delivery(submission))
 
 
 def worked_before(db, room, run):
@@ -558,7 +528,7 @@ def request_review(db, room, run, reviewer, claim, evidence, requester, delivere
             Jsonb(contracts.to_judge(subject)),
         ),
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -608,18 +578,6 @@ def packet(db, room, task):
     }
 
 
-def explicit(review):
-    """A reviewer who supports a result must have checked something and found no problem."""
-    if review["checks"] is None:
-        return True  # From before reviewers were asked for this.
-    results = {
-        item["result"]
-        for item in review["checks"]
-        if item["result"] != "met" or item["how"].strip()
-    }
-    return "met" in results and "not_met" not in results
-
-
 def record_verdict(db, room, run, action):
     asked = db.execute(
         "select requirements from agent_reviews where room=%s and task=%s",
@@ -660,7 +618,7 @@ def record_verdict(db, room, run, action):
         accepted="system",
     )
     agent_runs.transition(db, room, run, "completed", review=str(review[0]))
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -674,78 +632,8 @@ def record_verdict(db, room, run, action):
     )
 
 
-def reviews(db, room, run=None):
-    found = [
-        {
-            "id": row[0],
-            "run": row[1],
-            "author": row[2],
-            "reviewer": row[3],
-            "requester": row[4],
-            "task": row[5],
-            "claim": row[6],
-            "evidence": row[7],
-            "verdict": row[8],
-            "confidence": row[9],
-            "findings": row[10],
-            "disagreements": row[11],
-            "resolution": row[12],
-            "resolver": row[13],
-            "note": row[14],
-            "same_owner": row[15],
-            "current": row[16] is None
-            or row[4].startswith("agent:")
-            # Reviews from before M58 name the text only.
-            or row[17]
-            in (submitted(row[16]), digest(row[16]["summary"], row[16]["evidence"])),
-            "exact": bool(row[16]) and row[17] == submitted(row[16]),
-            "checks": row[18],
-            "limitations": row[19],
-            "requirements": row[20] or [],
-            "other_model": row[21],
-        }
-        for row in db.execute(
-            """select v.id,v.subject_run,v.author,v.reviewer,v.requester,v.task,v.claim,v.evidence,
-                v.verdict,v.confidence,v.findings,v.disagreements,v.resolution,v.resolver,v.note,
-                a.owner=b.owner,r.checkpoint->'submission',v.subject_digest,
-                v.checks,v.limitations,v.requirements,
-                (a.config->>'provider',a.config->>'tool',a.config->>'model') is distinct from
-                (b.config->>'provider',b.config->>'tool',b.config->>'model')
-            from agent_reviews v join agent_runs r on r.room=v.room and r.id=v.subject_run
-            join agents a on a.room=v.room and a.id=v.author
-            join agents b on b.room=v.room and b.id=v.reviewer
-            where v.room=%s and (%s::uuid is null or v.subject_run=%s)
-            order by v.created desc,v.id limit 100""",
-            (room, run, run),
-        )
-    ]
-    return [
-        {**item, "explicit": bool(item["verdict"]) and explicit(item)} for item in found
-    ]
-
-
-def supporters(found, other_model=False):
-    """Different agents that checked exactly what was submitted, and support it."""
-    return {
-        item["reviewer"]
-        for item in found
-        if item["exact"]
-        and (item["other_model"] or not other_model)
-        and (
-            (item["verdict"] == "supports" and item["explicit"])
-            or item["resolution"] == "overruled"
-        )
-    }
-
-
-def contradicts(review):
-    """The verdict supports the result, and the same reviewer found a requirement not met."""
-    return any(item["result"] == "not_met" for item in review["checks"] or [])
-
-
 def request_required(db, room, run):
     """Ask for the reviews that the task needs. Prefer a reviewer with another model."""
-    import orchestration
 
     item = agent_runs.task(db, room, run["task"])
     needed = item.get("reviews") or 0
@@ -755,7 +643,7 @@ def request_required(db, room, run):
     asked = {entry["reviewer"] for entry in found}
     before = worked_before(db, room, run)
     submission = run["checkpoint"]["submission"]
-    options = orchestration.recommendations(
+    options = recommendations(
         db,
         room,
         run["actor"],
@@ -800,7 +688,7 @@ def request_required(db, room, run):
         dispatch(db, room, run, key, entry["agent"])
         asked.add(entry["agent"])
     if len(asked) < needed:
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -812,6 +700,7 @@ def request_required(db, room, run):
         )
 
 
+@hooks.provides("check_acceptance")
 def check_acceptance(db, room, run, actor, body):
     """A person must settle open disagreement before accepting the work."""
     found = reviews(db, room, run["id"])
@@ -830,7 +719,7 @@ def check_acceptance(db, room, run, actor, body):
             )
         if not body.message.strip():
             raise HTTPException(422, "Say why you accept it without the reviews.")
-        planning.event(
+        event(
             db,
             room,
             run["task"],
@@ -863,7 +752,7 @@ def routes(access):
     ):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
-            agent_messages.people_only(db, room, actor)
+            people_only(db, room, actor)
             return [
                 dict(
                     zip(
@@ -900,7 +789,7 @@ def routes(access):
     def list_reviews(run: UUID | None = None, authorization: str = Header()):
         with access(authorization, "read") as (db, room, actor):
             protected(db, room)
-            agent_messages.people_only(db, room, actor)
+            people_only(db, room, actor)
             return reviews(db, room, run)
 
     @router.post("/reviews", status_code=201)
@@ -939,7 +828,7 @@ def routes(access):
             ).fetchone()
             if not row:
                 raise HTTPException(409, "This review has no open verdict.")
-            planning.event(
+            event(
                 db, room, row[0], actor, "agent.review.resolved", review=str(rid)
             )
             return {"resolution": body.resolution}

@@ -12,8 +12,8 @@ from test_membership import create, key_join
 from test_processes import pair, sandbox  # noqa: F401 - a fixture
 
 import events
-import planning
 import server
+from work_records import event
 
 SOON = 1.5  # The regular look of a page takes two seconds, so this proves a notice.
 
@@ -33,7 +33,7 @@ def add(room, kind="demo.note", url=None, **payload):
             "select id from rooms where invite=%s", (room["sandbox_id"],)
         ).fetchone()
         assert found
-        planning.event(db, found[0], None, "Owner", kind, **payload)
+        event(db, found[0], None, "Owner", kind, **payload)
 
 
 def test_an_event_says_who_what_where_and_in_which_version(room):
@@ -130,7 +130,7 @@ def test_writers_at_the_same_time_never_hide_an_event(room):
     client, headers, made = room
     with server.store.owner() as first:
         (number,) = first.execute("select id from rooms").fetchone()
-        planning.event(first, number, None, "Owner", "demo.first")
+        event(first, number, None, "Owner", "demo.first")
         second = threading.Thread(target=add, args=(made, "demo.second"))
         second.start()
         time.sleep(0.3)

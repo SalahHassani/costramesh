@@ -32,9 +32,10 @@ from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 import agent_runs
+import hooks
 import planning
 from access_control import protected
-from agent_messages import people_only
+from work_records import event, people_only
 
 SCHEMA = """
 create table registered_tools(
@@ -468,6 +469,7 @@ def registry(db, room):
     return result
 
 
+@hooks.provides("granted_tools")
 def granted(db, room, agent):
     tools = registry(db, room)
     result = {}
@@ -580,7 +582,7 @@ def propose(db, room, run, action):
         tool_review=approval,
         tool_approved=not approval,
     )
-    planning.event(
+    event(
         db,
         room,
         run["task"],
@@ -595,6 +597,7 @@ def propose(db, room, run, action):
     )
 
 
+@hooks.provides("decide_tool")
 def decide(db, room, xid, actor, approve):
     """Record a person's decision against the exact stored request."""
     row = db.execute(
@@ -612,15 +615,6 @@ def decide(db, room, xid, actor, approve):
             room,
             xid,
         ),
-    )
-
-
-def close(db, room, run):
-    """Cancel requests that have not started when their run stops waiting."""
-    db.execute(
-        """update tool_executions set state='cancelled',finished=clock_timestamp()
-        where room=%s and run=%s and state in ('awaiting_approval','queued')""",
-        (room, run["id"]),
     )
 
 
@@ -649,7 +643,7 @@ def settle(db, room, xid, state, output=None, error=None):
         ),
     ).fetchone()
     run = agent_runs.load(db, room, row[0])
-    planning.event(
+    event(
         db,
         room,
         row[3],
@@ -915,7 +909,7 @@ def routes(access):
                     ),
                 )
                 found.append(tid)
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -940,7 +934,7 @@ def routes(access):
                 db.execute(
                     "delete from tool_grants where room=%s and tool=%s", (room, tool)
                 )
-            planning.event(
+            event(
                 db,
                 room,
                 None,
@@ -968,7 +962,7 @@ def routes(access):
                   version=excluded.version,skip_approval=excluded.skip_approval,actor=excluded.actor""",
                 (room, tool, body.agent, body.version, body.skip_approval, actor),
             )
-            planning.event(
+            event(
                 db, room, None, actor, "tool.granted", tool=tool, agent=str(body.agent)
             )
             return {"granted": True}
@@ -981,7 +975,7 @@ def routes(access):
                 "delete from tool_grants where room=%s and tool=%s and agent=%s",
                 (room, tool, agent),
             )
-            planning.event(
+            event(
                 db, room, None, actor, "tool.grant_revoked", tool=tool, agent=str(agent)
             )
             return {"granted": False}
