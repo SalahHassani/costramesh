@@ -79,6 +79,7 @@ def discuss(*agents):
 
 def test_agents_discuss_without_mentions_and_stop_at_the_limit(client):
     person, claude, codex = team(client)
+    person.press("/chat/settings", mode="team")
     person.say("How should we fix the login bug?")
     assert discuss(claude, codex) == 6
     assert claude.say("One more.")["type"] == "error"
@@ -175,7 +176,7 @@ def test_a_message_sent_while_an_agent_works_is_answered_too(client):
     state = person.state()
     assert state["holder"] == "claude" and state["grant_no"] == turn + 1
     assert answer(claude, "Risks.", turn=turn + 1, read=second)["type"] == "ack"
-    assert person.state()["holder"] == "codex"
+    assert person.state()["holder"] is None
 
 
 def test_an_answer_from_before_stop_is_not_taken_for_the_next_one(client):

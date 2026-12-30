@@ -4,6 +4,8 @@ from psycopg.errors import DeadlockDetected
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    50: """alter table chat_turns drop column waiting, drop constraint chat_turns_mode_check,
+        add constraint chat_turns_mode_check check(mode in ('everyone','only','quiet'))""",
     49: """drop function mesh_remove_expired(), mesh_close_room(bigint,text);""",
     48: "drop table temp_rights",
     47: "drop table passkeys,web_sessions,recovery_codes,passkey_challenges,passkey_confirmed",

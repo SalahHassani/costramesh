@@ -30,9 +30,15 @@ create table chat_agents(
 # Chat answers use the agents' plans, so each sandbox has a limit for a day.
 DAILY = """alter table chat_turns add column daily_limit int not null default 100
   check(daily_limit between 0 and 10000), add column day date, add column day_used int not null default 0;"""
+# One agent answers by default. "team" lets all agents discuss, and named agents wait here.
+WAITING = """alter table chat_turns drop constraint chat_turns_mode_check,
+  add constraint chat_turns_mode_check check(mode in ('everyone','team','only','quiet')),
+  add column waiting text[] not null default '{}';"""
+# Modes in which another agent may take over from one that cannot answer.
+OPEN = ("everyone", "team")
 # A holder that says nothing for this long loses the turn.
 SILENT = 60
-COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,last,note,tried,daily_limit,day_used"
+COLUMNS = "mode,only_agent,turn_limit,holder,grant_no,used,stopped,once,hello,last,note,tried,daily_limit,day_used,waiting"
 
 
 def state(db, room, lock=False):
@@ -74,6 +80,11 @@ def save(db, room, **values):
 
 def named(text, names, at_only=False):
     """The first of the names that the text addresses, as a whole word."""
+    return next(iter(addressed(text, names, at_only)), None)
+
+
+def addressed(text, names, at_only=False):
+    """All the names that the text addresses, in the order in which it does."""
     mark = "@" if at_only else "@?"
     found = [
         (match.start(), name)
@@ -84,7 +95,7 @@ def named(text, names, at_only=False):
             )
         )
     ]
-    return min(found)[1] if found else None
+    return [name for _, name in sorted(found)]
 
 
 def words(text):
@@ -137,7 +148,7 @@ def person_wrote(db, room, text):
     holder, once = direct, bool(direct)
     if not holder and current["mode"] == "only":
         holder = current["only_agent"] if current["only_agent"] in here else None
-    elif not holder and current["mode"] == "everyone":
+    elif not holder and current["mode"] in OPEN:
         working = current["holder"] if not current["hello"] else None
         holder = (
             named(text, here)
@@ -146,10 +157,14 @@ def person_wrote(db, room, text):
             or (current["last"] if current["last"] in here else None)
             or (here[0] if here else None)
         )
+    # Everyone who was named answers, one after the other. A plain name counts only
+    # where any agent may answer.
+    asked = addressed(text, here, at_only=bool(direct) or current["mode"] not in OPEN)
+    waiting = [name for name in asked if name != holder] if holder else []
     note = "" if holder or current["mode"] == "quiet" else "nobody"
     # The same holder keeps its number: it reads this message with the others.
     if current["day_used"] >= current["daily_limit"]:
-        holder, once, note = None, False, "daily"
+        holder, once, note, waiting = None, False, "daily", []
     values = {
         "used": 0,
         "stopped": False,
@@ -157,6 +172,7 @@ def person_wrote(db, room, text):
         "hello": False,
         "tried": [],
         "note": note,
+        "waiting": waiting,
     }
     if holder == current["holder"] and holder and not current["hello"]:
         save(db, room, **values)
@@ -221,28 +237,42 @@ def agent_wrote(db, room, name, text, read=None):
         (room,),
     )
     today = current["day_used"] + 1
-    after = None
+    after, waiting = None, [n for n in current["waiting"] if n != name]
     if current["holder"] and current["holder"] != name:
         # An older agent that answered a mention does not take the turn of another one.
         over = used >= current["turn_limit"] or today >= current["daily_limit"]
         values = {"holder": None, "once": False} if over else {}
-        save(db, room, used=used, last=name, **values)
+        save(db, room, used=used, last=name, waiting=[] if over else waiting, **values)
         return
     others = [n for n in online(db, room) if n != name]
-    if again and used < current["turn_limit"] and today < current["daily_limit"]:
+    waiting = [n for n in waiting if n in others]
+    once = current["once"]
+    if used >= current["turn_limit"] or today >= current["daily_limit"]:
+        waiting = []
+    elif again:
         after = name
-    elif (
-        others
-        and not current["once"]
-        and current["mode"] == "everyone"
-        and used < current["turn_limit"]
-        and today < current["daily_limit"]
-    ):
+    elif waiting:
+        after, waiting = waiting[0], waiting[1:]
+    elif others and not once and current["mode"] == "team":
         order = online(db, room, also=name)
         rest = order[order.index(name) + 1 :] + order[: order.index(name)]
         after = named(text, others) or rest[0]
-    once = bool(after == name and current["once"])
-    save(db, room, holder=after, used=used, once=once, last=name, tried=[])
+    elif not once and current["mode"] == "everyone":
+        # One answer is enough, unless it asks another agent for more.
+        after = named(text, others, at_only=True)
+    else:
+        once = False
+    once = bool(after and once and current["mode"] != "team")
+    save(
+        db,
+        room,
+        holder=after,
+        used=used,
+        once=once,
+        last=name,
+        tried=[],
+        waiting=waiting,
+    )
 
 
 def passed(db, room, name, turn=None, read=None, failed=False):
@@ -253,22 +283,26 @@ def passed(db, room, name, turn=None, read=None, failed=False):
     if turn is not None and turn != current["grant_no"]:
         return
     after, note, tried = None, "", current["tried"]
+    waiting = [n for n in current["waiting"] if n in online(db, room) and n != name]
     if not failed and unread(db, room, read):
         after = name
+    elif waiting:
+        after, waiting = waiting[0], waiting[1:]
     elif current["used"] == 0 and not current["hello"]:
         note = "failed" if failed else "passed"
         tried = [*tried, name]
         rest = [n for n in online(db, room) if n not in tried]
-        if rest and current["mode"] == "everyone" and not current["once"]:
+        if rest and current["mode"] in OPEN and not current["once"]:
             after, note = rest[0], ""
     save(
         db,
         room,
         holder=after,
         hello=False,
-        once=bool(after == name and current["once"]),
+        once=bool(after and current["once"]),
         note=note,
         tried=tried,
+        waiting=waiting,
     )
 
 
@@ -287,14 +321,20 @@ def move_on(db, room):
         return
     tried = [*current["tried"], current["holder"]]
     rest = [n for n in online(db, room) if n not in tried]
-    if current["mode"] != "everyone" or current["hello"]:
+    waiting = [n for n in current["waiting"] if n in rest]
+    if current["hello"]:
+        rest, waiting = [], []
+    elif waiting:
+        rest = waiting
+    elif current["mode"] not in OPEN:
         rest = []
     save(
         db,
         room,
         holder=rest[0] if rest else None,
         note="" if rest or current["hello"] else "nobody",
-        once=False,
+        once=bool(waiting and current["once"]),
+        waiting=waiting[1:],
         hello=False,
         tried=tried,
     )
@@ -322,7 +362,7 @@ def view(db, room):
 
 
 class Settings(BaseModel):
-    mode: Literal["everyone", "only", "quiet"] | None = None
+    mode: Literal["everyone", "team", "only", "quiet"] | None = None
     only: str | None = Field(default=None, pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     limit: int | None = Field(default=None, ge=1, le=20)
     daily: int | None = Field(default=None, ge=0, le=10000)
@@ -364,7 +404,7 @@ def routes(access, session, changed):
                 only = cmd.only if cmd.mode == "only" else None
                 if cmd.mode == "only" and not only:
                     raise HTTPException(422, "Name the agent.")
-                values.update(mode=mode, only_agent=only)
+                values.update(mode=mode, only_agent=only, waiting=[])
                 holder = current["holder"]
                 if mode == "quiet" or mode == "only" and holder != only:
                     values.update(holder=None, once=False, hello=False)
@@ -383,7 +423,15 @@ def routes(access, session, changed):
         person(authorization)
         with access(authorization, "post") as (db, room, _name):
             if state(db, room, lock=True):
-                save(db, room, holder=None, stopped=True, once=False, hello=False)
+                save(
+                    db,
+                    room,
+                    holder=None,
+                    stopped=True,
+                    once=False,
+                    hello=False,
+                    waiting=[],
+                )
             result = view(db, room) or {}
         changed(authorization)
         return result

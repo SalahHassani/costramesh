@@ -41,7 +41,7 @@ function renderWhy(why,offer){
  if(!why)return
  $('whyText').textContent=why.reason
  const fix=$('whyFix')
- const fixes={everyone:['Let everyone answer',()=>chatMode('everyone')],write:['Write a message',()=>$('body').focus()],
+ const fixes={everyone:['Let agents answer',()=>chatMode('everyone')],write:['Write a message',()=>$('body').focus()],
   add:['Add an agent',()=>$('addAgent').click()],connect:['Show how to connect',()=>showConnect(why.agent)],
   limit:['Change the limit',()=>$('chatDailyLimit').focus()],
   task:['Give it a task',()=>openDraft(0,$('body').value,why.agent)]}

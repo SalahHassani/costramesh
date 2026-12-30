@@ -31,7 +31,7 @@ def test_each_start_takes_a_fair_part_and_the_total_is_never_passed():
 
 def test_the_daily_limit_stops_agents_and_not_people(client):
     person, claude, codex = team(client)
-    person.press("/chat/settings", daily=2)
+    person.press("/chat/settings", daily=2, mode="team")
     person.say("Go on.")
     assert discuss(claude, codex) == 2
     assert claude.say("More.")["type"] == "error"

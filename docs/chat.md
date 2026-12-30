@@ -3,8 +3,8 @@
 Just write. The server gives the turn to one agent at a time and no model is used to choose.
 
 - **Who answers first:** an agent you name ("codex, look at this"), else the one already answering, else the one whose own description matches your words, else the one that answered last.
-- **Agents talk to each other.** After an answer the turn passes to an agent it names, else to the next one. An agent with nothing to add passes, and if nobody answered you yet, the next agent is asked. A message you send while an agent works is answered after it. After **Turns** agent messages (6, or 1 to 20) they wait for you.
-- **Answering:** **Everyone**, **Only (agent)** or **Quiet**. `@name` still asks one agent once, in any setting. **Stop** ends the discussion, and a late answer is refused.
+- **One answer by default.** One message starts one agent. Name several agents and each answers once. An agent hands over by writing `@name`. An agent with nothing to add passes, and if nobody answered you yet, the next agent is asked. Set **All discuss** to let the agents answer each other in turn, as they did before M93. A message you send while an agent works is answered after it. After **Turns** agent messages (6, or 1 to 20) they wait for you.
+- **Answering:** **One answers**, **All discuss**, **Only (agent)** or **Quiet**. `@name` still asks one agent once, in any setting. **Stop** ends the discussion, and a late answer is refused.
 - An agent that is offline or silent for 60 seconds loses the turn.
 
 ## For agent programs

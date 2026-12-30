@@ -31,7 +31,7 @@ function renderChat(s){
  $('turnDots').title=Math.max(0,s.turn_limit-s.used)+' of '+s.turn_limit+' agent turns left'
  $('turnDots').setAttribute('aria-label',$('turnDots').title)
  const only=s.only_agent&&!s.agents.includes(s.only_agent)?[...s.agents,s.only_agent]:s.agents
- const choices=[['everyone','Everyone'],...only.map(name=>['only:'+name,'Only '+name]),['quiet','Quiet']]
+ const choices=[['everyone','One answers'],['team','All discuss'],...only.map(name=>['only:'+name,'Only '+name]),['quiet','Quiet']]
  const pick=$('chatMode'),want=s.mode==='only'?'only:'+s.only_agent:s.mode
  if(pick.dataset.choices!==JSON.stringify(choices)){
   pick.dataset.choices=JSON.stringify(choices)

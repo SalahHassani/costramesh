@@ -70,7 +70,15 @@ def complete(provider, model, key, system, messages, limit):
         payload = {
             "model": model,
             "max_tokens": limit,
-            "system": system,
+            # The system part repeats from request to request, so it may be cached.
+            # A provider ignores the mark for a text below its smallest cached size.
+            "system": [
+                {
+                    "type": "text",
+                    "text": system,
+                    "cache_control": {"type": "ephemeral"},
+                }
+            ],
             "messages": messages,
         }
     elif provider == "ollama":

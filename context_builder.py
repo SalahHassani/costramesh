@@ -82,4 +82,4 @@ def build(db, room, cid, actor, agent, config):
                 0,
                 {"role": "user", "content": "Sandbox evidence:\n" + "\n\n".join(notes)},
             )
-    return Context("\n".join(filter(None, system)), messages, evidence)
+    return Context("\n".join(dict.fromkeys(filter(None, system))), messages, evidence)

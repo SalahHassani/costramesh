@@ -153,6 +153,27 @@ def present(run):
     }
 
 
+def used(db, room, runs):
+    """Tokens that the runtimes reported for each run. Numbers only, never content."""
+    found = {
+        row[0]: row[1:]
+        for row in db.execute(
+            """select run,sum(input_tokens)::bigint,sum(cached_input_tokens)::bigint,
+              sum(output_tokens)::bigint from usage_records
+            where room=%s and run=any(%s) and settled group by run""",
+            (room, [run["id"] for run in runs]),
+        )
+    }
+    names = ("input_tokens", "cached_input_tokens", "output_tokens")
+    for run in runs:
+        run["usage"] = (
+            dict(zip(names, found[run["id"]], strict=True))
+            if run["id"] in found
+            else None
+        )
+    return runs
+
+
 def transition(db, room, run, next_state, *, trace=None, **changes):
     if next_state not in TRANSITIONS.get(run["state"], set()):
         raise HTTPException(409, "That action is unavailable in the current run state.")
@@ -680,19 +701,17 @@ def routes(access, policy):
     ):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
-            return [
-                present(load(db, room, rid))
-                for (rid,) in db.execute(
-                    "select id from agent_runs where room=%s order by created desc,id limit %s",
-                    (room, limit),
-                )
-            ]
+            found = db.execute(
+                "select id from agent_runs where room=%s order by created desc,id limit %s",
+                (room, limit),
+            ).fetchall()
+            return used(db, room, [present(load(db, room, rid)) for (rid,) in found])
 
     @router.get("/runs/{rid}")
     def detail(rid: UUID, authorization: str = Header()):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
-            run = present(load(db, room, rid))
+            run = used(db, room, [present(load(db, room, rid))])[0]
             run["steps"] = [
                 {
                     "step": number,

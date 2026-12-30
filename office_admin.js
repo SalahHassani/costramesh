@@ -143,7 +143,7 @@ const officeAdmin=ui=>{
    ['Attempts without a cost',number(totals.unpriced_attempts)],['Attempts without a usage report',number(totals.unreported_attempts)],
   ])
   money.append(typed('p','These are different sources for the same work, so do not add them. A tool may calculate its cost at list prices. Only an invoice shows what you pay.','officeMuted'))
-  for(const item of spent.agents)money.append(typed('p',[item.name||'Removed agent',runtimeName(item.runtime),number(item.input_tokens+item.output_tokens)+' tokens',
+  for(const item of spent.agents)money.append(typed('p',[item.name||'Removed agent',runtimeName(item.runtime),number(item.input_tokens+item.output_tokens)+' tokens'+(item.cached_input_tokens?' ('+number(item.cached_input_tokens)+' from cache)':''),
    item.reported_usd!==null&&dollars(item.reported_usd)+' reported',item.estimated_usd!==null&&dollars(item.estimated_usd)+' estimated'].filter(Boolean).join(' · ')))
   const bounds=card('Usage limits'),names=new Map(spent.agents.map(item=>[item.agent,item.name])),agents=await request('/agents'),tasks=await request('/plan/tasks'),links=await request('/gateway')
   if(!current(view))return

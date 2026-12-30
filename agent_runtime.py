@@ -174,21 +174,23 @@ def build_context(db, room, run, task, config):
     payload, evidence, role, review = work_packet(db, room, run, task, config)
     settings = run["settings"]
     system = "\n".join(
-        filter(
-            None,
-            [
-                actions.protocol(
-                    settings["tools"],
-                    settings["publish_findings"],
-                    config["permissions"],
-                    review is not None,
-                    tool_runtime.describe(tool_runtime.offered(db, room, run)),
-                ),
-                config["instructions"],
-                config["rules"],
-                f"Mission role: {role[0]}. {role[1]}" if role else "",
-                settings["instructions"],
-            ],
+        dict.fromkeys(
+            filter(
+                None,
+                [
+                    actions.protocol(
+                        settings["tools"],
+                        settings["publish_findings"],
+                        config["permissions"],
+                        review is not None,
+                        tool_runtime.describe(tool_runtime.offered(db, room, run)),
+                    ),
+                    config["instructions"],
+                    config["rules"],
+                    f"Mission role: {role[0]}. {role[1]}" if role else "",
+                    settings["instructions"],
+                ],
+            )
         )
     )
     return Context(
