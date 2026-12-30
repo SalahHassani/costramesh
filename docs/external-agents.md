@@ -68,13 +68,14 @@ Later, after a restart: `costramesh-agent https://your.server NAME`. To upgrade,
 
 ## Work from other people
 
-A task that another member wrote, started or answered reaches the tool on your computer. So does a delegated task or a review that goes back to their words, and every task while the mission text is theirs.
+A task that another member wrote, started or answered reaches the tool on your computer. So does a delegated task, a question or a review that goes back to their words, every task while the mission text is theirs, and every task of an agent whose mission role they wrote.
 
 - Such a run goes only to a worker that uses containers (`--isolate`, see [isolation.md](isolation.md)). The task says whom it comes from and whom it waits for.
-- On your agent's page you can allow one person to do without the container. Their tasks then run as you, with your files and network. It applies to that person and that agent, and you can withdraw it: a run that depended on it ends.
+- In the office, under **Agents** and **Connect a worker**, you can allow one person to do without the container. Their tasks then run as you, with your files and network. It applies to that person and that agent, and you can withdraw it: a run that depended on it ends. Removing the person from the sandbox withdraws it too.
+- A message that another member writes to your agent waits until the agent works in a container or you allow that person. Your own tasks go on without it.
 - Only the agent's owner changes this, with a passkey where one is set up. Both changes are recorded.
 - The group chat is not covered by this: chat turns get no tools and an empty folder.
-- What other agents return is data for your agent, not a task from them. It does not count here.
+- Results, files, findings and memory of others, and messages from other agents, are data for your agent, not a task. They do not count here, but they can still mislead a model.
 
 ## Run a local worker
 
@@ -142,25 +143,27 @@ Give the worker a repository, as an address or a folder:
 
     python -m bridges.worker claude --root ~/agents/builder --repo git@github.com:you/project.git
 
-With the one-line connect command, add `--repo URL_OR_FOLDER` to `join.py`. It is remembered.
+With the one-line connect command, add `--repo URL_OR_FOLDER` to `join.py`. It is remembered. Give an address without a password in it, and let Git ask your credential helper.
 
 - The worker keeps its own clone in its folder. Git runs as you, with your credentials. The server never receives them or the address with a password.
 - Each run gets the branch `costramesh/<task>-<run>` and a worktree of its own, so two agents never share files. A task with a workspace of the sandbox still uses that workspace.
 - The worker commits for the agent. It returns the commits and the diff (up to 400 KiB) for review, and pushes nothing.
 - Your own folder is never changed. Changes there that you have not committed are not part of tasks.
-- A task starts from the default branch of the repository (`--base NAME` changes it). Conflicts with that branch are listed on the result. Nothing is merged for you.
+- A task starts from the default branch of the repository, or from the branch that is checked out in your folder (`--base NAME` changes it). Conflicts with that branch are listed on the result. Nothing is merged for you.
 - When an attempt is stopped or fails, what it did stays committed or uncommitted in `runs/<run>/work`, and the next attempt goes on there. Old run folders are removed after `--keep-days`; the branch stays in the clone.
+- A result with another Git repository inside it is not committed, because Git would run programs that its settings name.
 - Text that looks like a password or key shows as `[redacted]` in the diff on the server.
-- Without a container, a tool that may run commands can reach this computer, including the clone. See [isolation.md](isolation.md).
+- Without a container, a tool that may run commands can reach this computer, including the clone and your Git sign-in, so it could push by itself. See [isolation.md](isolation.md).
 
 ### Draft pull requests
 
-Add `--pull-requests` (worker or `join.py`) and set `GH_TOKEN` to a token that may push to the repository and open pull requests. Use `--github-repo owner/name` when `--repo` is a folder.
+Add `--pull-requests` (worker or `join.py`) and set `GH_TOKEN` to a token that may open pull requests. The push itself uses your Git sign-in. When `--repo` is a folder, tasks start from its remote `origin` and the branch goes there, so commits you have not pushed stay with you. The worker also takes `--github-repo owner/name`, for an address that does not say it.
 
 - Nothing is pushed until a person of the sandbox accepts the task. That person does not have to be you, so turn this on only where you trust everyone who may accept.
 - The branch gets one commit with the accepted state. Earlier attempts and steps in between stay on your computer.
 - The draft names the task, who accepted it, agent reviews, recorded checks, what the agent says it could not test, tokens and cost, and links to the task. CostraMesh does not run your repository's tests itself.
-- A rejected, cancelled or replaced result is never pushed. A diff that held text like a credential is not pushed either.
+- A rejected, cancelled or replaced result is never pushed. A diff that held text like a credential, or that was too long to show whole, is not pushed either.
+- Only a new branch is pushed. A branch that already exists on GitHub is never overwritten.
 - Merging stays with you, on GitHub.
 - A failed attempt shows on the task. Restart the worker to try again. Keep the worker running, or start it later: it then opens what is waiting.
 
