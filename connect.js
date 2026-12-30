@@ -18,7 +18,7 @@ $('connectForm').onsubmit=async e=>{
  const made=await r.json()
  if(!r.ok){$('connectError').textContent=typeof made.detail==='string'?made.detail:'Check the name and try again.';return}
  $('connectError').textContent='';$('connectForm').hidden=true;$('connectLine').hidden=false
- $('connectCommand').textContent=made.command;$('connectAgain').textContent=made.again
+ $('connectCommand').textContent=made.command;$('connectAgain').textContent=made.again;$('connectPackaged').textContent=made.packaged
  $('copyConnect').textContent='Copy'
  clearInterval(connectTimer)
  const show=async()=>{

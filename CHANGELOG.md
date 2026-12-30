@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
+- **M101, the agent package:** `python -m agent_package` builds `costramesh-agent`, which a second computer installs and joins with one command, without the server or the repository. **Add an agent** shows that line too. Not published, and not tried on macOS, Windows or a second computer.
 - **M100, draft pull requests with proof** (schema 52): with `--pull-requests`, an accepted task is pushed as one commit and opened as a draft pull request with reviewer, checks, cost and a link to the task. Rejected work is never pushed. Tested against a stand-in for GitHub only.
 - **M99, work on a Git repository** (schema 51): `--repo` on a worker or `join.py` gives each task its own branch and worktree of the owner's repository. The server gets the commits and the diff for review, and no Git credentials. Real remote repositories and two computers are not tried.
 - **M91, one change limit:** `MESH_MEMBER_WRITES` (300 a minute) is now the limit on changes. A fixed limit of 30 in the database check no longer overrides it, and Compose passes the limit settings to the server.

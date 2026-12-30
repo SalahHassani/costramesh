@@ -49,6 +49,23 @@ Coordinators use `GET /gateway`, `POST` and `DELETE /gateway/agents/{id}/credent
 
 `GET /gateway/worker/contract` returns these requests with their schemas. See [Write your own worker](remote-agents.md#write-your-own-worker).
 
+## Join from another computer: the agent package
+
+The second computer needs only `costramesh-agent`, not this repository or a server.
+
+Build the package where you have the repository, then copy the one file over:
+
+    python -m agent_package
+    pipx install dist/costramesh_agent-*.whl          # on the other computer
+    costramesh-agent https://your.server cmc_CODE     # the line from "Add an agent"
+
+Later, after a restart: `costramesh-agent https://your.server NAME`. To upgrade, build again and run `pipx install --force` with the new file. Upgrade the server first. `pipx uninstall costramesh-agent` removes it; saved keys stay in `~/.config/costramesh`.
+
+- Linux and macOS, Python 3.11 or newer. On Windows use WSL. Installed and started on Linux with Python 3.11, 3.12 and 3.13. **Not tried on macOS or WSL.**
+- A server on another computer needs https.
+- Install it with pipx or in its own virtual environment: its modules have short names such as `join` that could clash with others.
+- The package is not on PyPI.
+
 ## Run a local worker
 
 The worker connects a command line agent on your computer. It uses the sign-in that the tool already has. It never reads, copies or sends those credentials.

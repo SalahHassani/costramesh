@@ -57,6 +57,11 @@ def command(url, code):
     )
 
 
+def packaged(url, code):
+    """The same line for a computer that has only the costramesh-agent package."""
+    return " ".join(("costramesh-agent", shlex.quote(url), shlex.quote(code)))
+
+
 def redeem(db, code):
     row = db.execute(
         """select id,room,name,about,tool,can,issuer from connect_codes
@@ -186,6 +191,7 @@ def routes(access, session, store):
             "id": cid,
             "command": command(url, code),
             "again": command(url, wanted.name),
+            "packaged": packaged(url, code),
             "minutes": MINUTES,
         }
 

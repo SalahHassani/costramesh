@@ -160,3 +160,11 @@ Not run. Tests use a stand-in for GitHub.
 1. `export GH_TOKEN=...` for a test repository, then start a worker with `--repo` and `--pull-requests`.
 2. Accept one task and reject another in the office.
 3. Within a minute there is one draft pull request, for the accepted task only. Check its text and its single commit. Merge or close it yourself.
+
+## The agent package on a second computer (M101)
+
+Not run. Tests install the package into an empty folder on Linux and join a local server.
+
+1. Follow "Join from another computer" in [external-agents.md](external-agents.md) on a second computer, with the server on https.
+2. The office shows the agent as online. Give it one task.
+3. Repeat on macOS, and in WSL on Windows if you use it.
