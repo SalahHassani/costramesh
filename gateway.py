@@ -34,6 +34,7 @@ import knowledge_index
 import ledger
 import passkeys
 import planning
+import repositories
 import resources
 import rights
 import shared_memory
@@ -562,6 +563,8 @@ def start(caller, instance, worker, run, item, config, want):
         previous.get("session") if previous.get("worker") == str(instance) else None
     )
     lease, number = uuid4(), run["step_count"] + 1
+    # A new attempt returns its own commits, so an earlier diff is never submitted for it.
+    db.execute("delete from task_changes where room=%s and run=%s", (room, run["id"]))
     known = {ref["id"]: ref for ref in [*previous.get("evidence", []), *evidence]}
     runs.transition(
         db,
@@ -894,6 +897,7 @@ def finish(caller, rid, lease, body, policy):
             workspace={"id": str(desk["id"]), "revision": desk["head"]}
             if desk
             else None,
+            changes=repositories.summary(db, room, rid),
         )
         for reviewer in dict.fromkeys(report.reviewers):
             ask_reviewer(caller, run, principal, reviewer)
@@ -1056,7 +1060,7 @@ def register(caller, body):
         "heartbeat_seconds": HEARTBEAT,
         "lease_seconds": LEASE,
         # What this server takes beyond version 1. A worker sends it only if named here.
-        "accepts": ["usage.requests"],
+        "accepts": ["usage.requests", "repository.changes"],
         "released": released,
     }
 
@@ -1321,6 +1325,22 @@ def write_workspace(caller, rid, lease, base, files, tree, policy):
         ),
         "changed": True,
     }
+
+
+def save_changes(caller, rid, lease, body, policy):
+    db, room = caller.db, caller.room
+    run = held(caller, rid, lease)
+    principal = authorized(caller, run, policy)
+    if not principal:
+        return None
+    if run["settings"]["external"]["access"] != "write" or not policy.check(
+        principal[:4], "code.write", room
+    ):
+        raise HTTPException(403, "This run may not change code.")
+    if open_workspace(db, room, run):
+        raise HTTPException(409, "This task uses a workspace of the sandbox.")
+    repositories.save(db, room, rid, body)
+    return {"head": body.head}
 
 
 def reap(store):
@@ -1722,6 +1742,17 @@ def routes(access, store, policy):
                     body.usage.model_dump(),
                 )
             }
+
+    @router.put("/worker/runs/{rid}/changes")
+    def worker_commits(
+        rid: UUID,
+        body: repositories.Changes,
+        x_lease: LeaseHeader,
+        authorization: str = Header(),
+    ):
+        with entry(store, authorization) as caller:
+            result = save_changes(caller, rid, x_lease, body, policy)
+        return active(result)
 
     @router.put("/worker/runs/{rid}/artifacts")
     async def worker_artifact(

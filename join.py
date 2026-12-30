@@ -3,6 +3,8 @@
     python join.py SERVER cmc_CODE      the first time, with the line from "Add an agent"
     python join.py SERVER NAME          again, after a restart
 
+Add --repo URL_OR_FOLDER to let the agent work on your Git repository. It is remembered.
+
 The keys are saved in a file that only you can read. While waiting, no model runs: the
 tool starts only when the agent has the turn."""
 
@@ -335,6 +337,7 @@ def start_worker(data, binary, report):
             "--root",
             str(root),
             *(isolated or ["--binary", binary]),
+            *(["--repo", data["repo"]] if data.get("repo") else []),
         ],
         cwd=ROOT,
         env={**os.environ, "MESH_WORKER_TOKEN": data["worker_token"]},
@@ -342,7 +345,15 @@ def start_worker(data, binary, report):
 
 
 def main(arguments=None):
-    arguments = sys.argv[1:] if arguments is None else arguments
+    arguments = list(sys.argv[1:] if arguments is None else arguments)
+    repo = ""
+    if "--repo" in arguments[:-1]:
+        at = arguments.index("--repo")
+        repo = arguments[at + 1]
+        del arguments[at : at + 2]
+        # The worker starts in another folder, so keep a full path.
+        if Path(repo).expanduser().is_dir():
+            repo = str(Path(repo).expanduser().resolve())
     if len(arguments) != 2:
         raise SystemExit(__doc__)
     url, given = address(arguments[0]).rstrip("/"), arguments[1]
@@ -357,6 +368,9 @@ def main(arguments=None):
         save(path, data)
     else:
         path, data = saved(url, given)
+    if repo:
+        data["repo"] = repo
+        save(path, data)
     runtime = RUNTIMES[NAMES[data["tool"]]]()
     if not runtime.binary:
         report(

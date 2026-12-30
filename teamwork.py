@@ -583,7 +583,21 @@ def packet(db, room, task):
     if not row:
         return None
     # What was asked comes first, and what the author says about it last.
+    changes = db.execute(
+        """select c.repository,c.branch,c.files,c.diff from task_changes c
+        join agent_reviews v on v.room=c.room and v.subject_run=c.run
+        where v.room=%s and v.task=%s""",
+        (room, task),
+    ).fetchone()
+    made = (
+        {"code_changes": dict(zip(("repository", "branch", "files"), changes[:3]))}
+        if changes
+        else {}
+    )
+    if changes:
+        made["code_changes"]["diff"] = changes[3][:30_000]
     return {
+        **made,
         "id": str(row[0]),
         "task": row[4],
         "original": {"title": row[6], "instructions": row[7]},

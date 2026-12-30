@@ -109,6 +109,23 @@ python -m examples.external_agents claude --model claude=haiku
 python -m examples.external_agents claude codex  # both at the same time
 ```
 
+### Work on your Git repository
+
+Give the worker a repository, as an address or a folder:
+
+    python -m bridges.worker claude --root ~/agents/builder --repo git@github.com:you/project.git
+
+With the one-line connect command, add `--repo URL_OR_FOLDER` to `join.py`. It is remembered.
+
+- The worker keeps its own clone in its folder. Git runs as you, with your credentials. The server never receives them or the address with a password.
+- Each run gets the branch `costramesh/<task>-<run>` and a worktree of its own, so two agents never share files. A task with a workspace of the sandbox still uses that workspace.
+- The worker commits for the agent. It returns the commits and the diff (up to 400 KiB) for review, and pushes nothing.
+- Your own folder is never changed. Changes there that you have not committed are not part of tasks.
+- A task starts from the default branch of the repository (`--base NAME` changes it). Conflicts with that branch are listed on the result. Nothing is merged for you.
+- When an attempt is stopped or fails, what it did stays committed or uncommitted in `runs/<run>/work`, and the next attempt goes on there. Old run folders are removed after `--keep-days`; the branch stays in the clone.
+- Text that looks like a password or key shows as `[redacted]` in the diff on the server.
+- Without a container, a tool that may run commands can reach this computer, including the clone. See [isolation.md](isolation.md).
+
 ### Limits on your computer
 
 | Limit | Value |

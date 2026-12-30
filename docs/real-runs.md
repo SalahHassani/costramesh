@@ -144,3 +144,11 @@ Uses a little of your plan. Connect Claude Code and Codex with the descriptions 
 ## New users and outside review (M90)
 
 See [the trial](trial.md) and [the review folder](../review/README.md). Not run.
+
+## A real Git repository (M99)
+
+Not run. Tests use a local repository and a scripted tool.
+
+1. On your computer: `python -m bridges.worker claude --root ~/agents/a --repo git@github.com:you/test.git`, and a second agent with `--root ~/agents/b`.
+2. Give each one a task that edits the same file. Both results show their own branch and diff.
+3. Check that `git ls-remote` shows no new branch, and that your checkout is unchanged.

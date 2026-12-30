@@ -26,6 +26,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]
 
 from bridges import isolation, storage
+from bridges.repository import GitError, Repository, branch_of
 from bridges.runtimes import (
     INPUTS,
     RUNTIMES,
@@ -239,6 +240,7 @@ class Worker:
         extra=(),
         disk=Disk(),
         load=Load(),
+        repository=None,
     ):
         self.gateway, self.runtime, self.options = gateway, runtime, options
         self.container = runtime.container
@@ -246,6 +248,7 @@ class Worker:
         self.slots, self.timeout, self.extra = slots, timeout, extra
         self.disk, self.full = disk, False
         self.load = load
+        self.repository = repository
         self.process = str(uuid4())
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
@@ -512,6 +515,8 @@ class Worker:
         folder, marker = home / "work", home / "base.json"
         desk = data["workspace"]
         base = [desk["id"], desk["revision"]] if desk else None
+        if self.repository and not desk:
+            return self.prepare_branch(job, home, folder, marker)
         try:
             with storage.opened(marker) as source:
                 saved = json.load(source)
@@ -537,6 +542,68 @@ class Worker:
         self.add_inputs(job, folder)
         return home, folder, None, files
 
+    def prepare_branch(self, job, home, folder, marker):
+        """Give the run its own branch and worktree of the owner's repository.
+
+        A folder from an earlier attempt stays, with anything it did not commit.
+        """
+        data, repository = job.data, self.repository
+        write = data["policy"]["access"] == "write"
+        branch = branch_of(data["task"], data["run"])
+        kept = (folder / ".git").is_file()
+        if not kept:
+            storage.remove(home)
+            home.mkdir(mode=0o700)
+        repository.fetch()
+        repository.checkout(folder, branch, write)
+        data["repository"] = {
+            "name": repository.name,
+            "branch": branch if write else "",
+        }
+        storage.private(marker, json.dumps({"base": ["repository"], "files": {}}))
+        self.add_inputs(job, folder)
+        session = data["session"] or ""
+        return (
+            home,
+            folder,
+            session if kept and SESSION.fullmatch(session) else None,
+            {},
+        )
+
+    def commit(self, job, folder, note):
+        """Commit on the run's branch. The answer is empty, or why nothing was committed."""
+        held = job.data.get("repository")
+        if not held or not held["branch"]:
+            return ""
+        try:
+            self.repository.commit(
+                folder,
+                held["branch"],
+                f"{job.data['task']}: {short(note, 72)}",
+                self.gateway.secrets,
+            )
+        except (GitError, OSError) as error:
+            return str(error)
+        return ""
+
+    def send_changes(self, job, folder, note):
+        """Return commits and a diff. The repository and its credentials stay here."""
+        if problem := self.commit(job, folder, note):
+            return problem
+        held = job.data["repository"]
+        if not held["branch"]:
+            return ""
+        if "repository.changes" not in self.accepts:
+            return "the server is too old to take commits"
+        try:
+            found = self.repository.changes(held["branch"], self.repository.base())
+        except GitError as error:
+            return str(error)
+        if not found:
+            return ""
+        reply = self.ask(job, "PUT", "changes", json=found)
+        return "" if reply.is_success else "refused by the server"
+
     def add_inputs(self, job, folder):
         # An earlier attempt may have left a link here.
         storage.remove(folder / INPUTS)
@@ -558,7 +625,14 @@ class Worker:
         )
         options = Options(self.options.model, commands, bool(self.container))
         started = time.monotonic()
-        seen = self.launch(job, home, folder, session, options)
+        try:
+            seen = self.launch(job, home, folder, session, options)
+        except BaseException:
+            self.commit(job, folder, "unfinished work")
+            raise
+        if job.stopped.is_set() or not seen.report:
+            # Keep what an interrupted or failed attempt did on the run's branch.
+            self.commit(job, folder, f"unfinished work, attempt {job.data['attempt']}")
         if "usage.requests" not in self.accepts:
             seen.usage.pop("requests", None)  # An older server would refuse the report.
         if self.options.model and seen.usage:
@@ -593,7 +667,11 @@ class Worker:
             report["limitations"] = short(
                 f"{report['limitations']} Blocked network access: {hosts}.", 2000
             )
-        missing = self.deliver(job, home, folder, before)
+        if job.data.get("repository"):
+            problem = self.send_changes(job, folder, report["summary"])
+            missing = {"the code changes": problem} if problem else {}
+        else:
+            missing = self.deliver(job, home, folder, before)
         if missing:
             report["limitations"] = short(
                 f"{report['limitations']} Not returned: {storage.explain(missing)}",
@@ -948,6 +1026,15 @@ def main(arguments=None):
         type=int,
         help="processes for one run (512 in a container and for an ACP agent)",
     )
+    parser.add_argument(
+        "--repo",
+        default="",
+        metavar="URL_OR_FOLDER",
+        help="Git repository to work on; each task gets its own branch",
+    )
+    parser.add_argument(
+        "--base", default="", help="branch that tasks start from (the default branch)"
+    )
     parser.add_argument("--agent-url", default="", help="address of an A2A agent")
     parser.add_argument("--a2a-version", choices=["1.0", "0.3"], default="1.0")
     parser.add_argument(
@@ -1005,6 +1092,17 @@ def main(arguments=None):
         if not token or not chosen.root:
             parser.error("Give --root and a credential in MESH_WORKER_TOKEN or a file.")
         secrets = [os.environ.get(name, "") for name in chosen.pass_env]
+        repository = None
+        if chosen.repo:
+            repository = Repository(
+                chosen.repo, Path(chosen.root).expanduser(), chosen.base
+            )
+            if repository.uncommitted():
+                print(
+                    "Your folder has uncommitted changes. Tasks start from the last "
+                    "commit and leave your folder as it is.",
+                    file=sys.stderr,
+                )
         worker = Worker(
             Gateway(
                 httpx.Client(base_url=address(chosen.url), timeout=60), token, secrets
@@ -1021,6 +1119,7 @@ def main(arguments=None):
                 chosen.keep_days,
             ),
             load=Load((chosen.memory_mb or 0) * storage.MIB, chosen.processes or 0),
+            repository=repository,
         )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)

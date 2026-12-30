@@ -49,7 +49,7 @@ CLASSES = {
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
         knowledge_versions project_versions projects run_artifacts shared_memories
-        shared_memory_decisions versions""",
+        shared_memory_decisions task_changes versions""",
     ANALYTICS: "agent_run_steps model_calls storage_samples usage_records",
 }
 KIND = {table: kind for kind, names in CLASSES.items() for table in names.split()}

@@ -1,0 +1,284 @@
+"""The owner's Git repository, cloned on the owner's computer.
+
+Each run that may write gets a branch and a worktree of its own, so two agents never share
+files. Git runs here as the owner, with the owner's credentials. The tool never runs these
+commands, and the server receives only commits and a diff.
+"""
+
+import contextlib
+import fcntl
+import os
+import re
+import subprocess
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from bridges import storage
+from bridges.runtimes import INPUTS
+
+DIFF = 400 * 1024
+COMMITS = 100
+SECONDS = 600
+# Anything the tool wrote into the worktree must not make Git run a program of its choice.
+SAFE = (
+    "core.hooksPath=/dev/null",
+    "core.fsmonitor=false",
+    "commit.gpgsign=false",
+    "submodule.recurse=false",
+)
+
+
+class GitError(RuntimeError):
+    """Git refused. The message is safe to show: it carries no address with a password."""
+
+
+def shown(address):
+    """A name for the repository without any user name, password or local path."""
+    parts = urlsplit(address)
+    if parts.scheme and parts.hostname:
+        name = parts.hostname + parts.path
+    elif match := re.fullmatch(r"(?:[\w.-]+@)?([\w.-]+):(?!/)(.+)", address):
+        name = f"{match[1]}/{match[2]}"
+    else:
+        name = Path(address).expanduser().resolve().name
+    return name.removesuffix("/").removesuffix(".git")[:200]
+
+
+def clean(text):
+    return re.sub(r"(\w+://)[^/@\s]+@", r"\1", text)
+
+
+class Repository:
+    def __init__(self, source, root, base=""):
+        local = Path(source).expanduser()
+        self.local = local.resolve() if local.is_dir() else None
+        self.source = str(self.local or source)
+        self.name, self.wanted = shown(self.source), base
+        self.folder = Path(root) / "repository.git"
+
+    def git(self, *arguments, folder=None, work=None, check=True, limit=None):
+        command = ["git", *(item for pair in SAFE for item in ("-c", pair))]
+        command += ["--git-dir", str(folder or self.folder)]
+        if work:
+            command += ["--work-tree", str(work)]
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if name != "MESH_WORKER_TOKEN"
+            and name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+        }
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        process = subprocess.Popen(
+            [*command, *arguments],
+            cwd=work or self.folder.parent,
+            env=environment,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            if limit and process.stdout:
+                output = process.stdout.read(limit + 1)
+                if len(output) > limit:
+                    process.kill()
+                    process.communicate()
+                    return 0, output[:limit], True
+            output_rest, errors = process.communicate(timeout=SECONDS)
+            output = output + output_rest if limit else output_rest
+        except subprocess.TimeoutExpired as error:
+            process.kill()
+            process.communicate()
+            raise GitError(f"git {arguments[0]} took too long.") from error
+        if check and process.returncode:
+            detail = clean(errors.decode(errors="replace").strip())[-300:]
+            raise GitError(f"git {arguments[0]} failed: {detail}")
+        return process.returncode, output, False
+
+    def text(self, *arguments, **values):
+        return self.git(*arguments, **values)[1].decode(errors="replace").strip()
+
+    @contextlib.contextmanager
+    def locked(self):
+        """Two slots of one worker share the clone."""
+        self.folder.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.folder.parent / "repository.lock", "w") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            yield
+
+    def fetch(self):
+        """Clone once, then fetch. A new branch starts from what the remote has now."""
+        with self.locked():
+            if not (self.folder / "HEAD").exists():
+                self.git("init", "--bare", "--quiet", str(self.folder))
+                self.git("remote", "add", "origin", self.source)
+            elif self.text("remote", "get-url", "origin") != self.source:
+                raise GitError(
+                    "This worker folder holds another repository. Use a new --root."
+                )
+            # Caches the tool made are never committed, also without a .gitignore.
+            storage.private(
+                self.folder / "info" / "exclude",
+                "".join(
+                    f"{name}/\n" for name in sorted(storage.CACHES | storage.GENERATED)
+                ),
+            )
+            self.git("fetch", "--quiet", "--prune", "origin")
+            if not self.wanted:
+                self.git("remote", "set-head", "origin", "--auto")
+
+    def base(self):
+        ref = f"refs/remotes/origin/{self.wanted or 'HEAD'}"
+        return self.text("rev-parse", "--verify", ref + "^{commit}")
+
+    def base_name(self):
+        if self.wanted:
+            return self.wanted
+        head = self.text("symbolic-ref", "refs/remotes/origin/HEAD")
+        return head.removeprefix("refs/remotes/origin/")
+
+    def uncommitted(self):
+        """Changes in the owner's own folder are not committed, so no task sees them."""
+        if not self.local or not (self.local / ".git").exists():
+            return False
+        code, output, _ = self.git(
+            "status",
+            "--porcelain",
+            folder=self.local / ".git",
+            work=self.local,
+            check=False,
+        )
+        return not code and bool(output.strip())
+
+    def checkout(self, work, branch, write=True):
+        """Give one run its folder. A folder from an earlier attempt is kept as it is."""
+        with self.locked():
+            if (work / ".git").is_file():
+                return
+            storage.remove(work)
+            self.git("worktree", "prune")
+            exists = not self.git(
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"refs/heads/{branch}",
+                check=False,
+            )[0]
+            if not write:
+                self.git(
+                    "worktree", "add", "--quiet", "--detach", str(work), self.base()
+                )
+            elif exists:
+                self.git("worktree", "add", "--quiet", str(work), branch)
+            else:
+                self.git(
+                    "worktree",
+                    "add",
+                    "--quiet",
+                    "--no-track",
+                    "-b",
+                    branch,
+                    str(work),
+                    self.base(),
+                )
+
+    def state(self, work):
+        """The worktree's own Git folder, found without trusting the file in `work`."""
+        for folder in (self.folder / "worktrees").iterdir():
+            link = (folder / "gitdir").read_text().strip()
+            if Path(link) == work.resolve() / ".git":
+                expected = f"gitdir: {folder.resolve()}"
+                with storage.opened(work / ".git") as handle:
+                    if handle.read(4096).decode().strip() != expected:
+                        break
+                return folder
+        raise GitError("The agent changed the Git link of its folder.")
+
+    def commit(self, work, branch, message, secrets=()):
+        """Commit what the tool left on the run's branch. Nothing is pushed."""
+        with self.locked():
+            state = self.state(work)
+            where = {"folder": state, "work": work}
+            if self.text("symbolic-ref", "HEAD", **where) != f"refs/heads/{branch}":
+                raise GitError("The agent left the branch of its task.")
+            self.git("add", "--all", "--", ".", f":(exclude){INPUTS}", **where)
+            if not self.git("diff", "--cached", "--quiet", check=False, **where)[0]:
+                return
+            added = self.git("diff", "--cached", "--text", **where)[1]
+            if any(secret.encode() in added for secret in secrets):
+                self.git("reset", "--quiet", **where)
+                raise GitError("A change holds a worker key. Nothing was committed.")
+            identity = []
+            if self.git("config", "user.email", check=False, **where)[0]:
+                identity = [
+                    "-c",
+                    "user.name=CostraMesh agent",
+                    "-c",
+                    "user.email=agent@costramesh.invalid",
+                ]
+            self.git(
+                *identity, "commit", "--quiet", "--no-verify", "-m", message, **where
+            )
+
+    def changes(self, branch, base):
+        """What the branch holds beyond the commit it started from, for the server."""
+        head = self.text("rev-parse", f"refs/heads/{branch}")
+        fork = self.text("merge-base", base, head)
+        if head == fork:
+            return None
+        log = self.text(
+            "log",
+            f"--max-count={COMMITS}",
+            "--format=%H%x00%an%x00%aI%x00%s",
+            f"{fork}..{head}",
+        )
+        commits = [
+            dict(zip(("sha", "author", "date", "subject"), line.split("\0")))
+            for line in log.splitlines()
+        ]
+        _, diff, truncated = self.git(
+            "diff",
+            "--no-color",
+            "--no-ext-diff",
+            "--no-textconv",
+            fork,
+            head,
+            limit=DIFF,
+        )
+        names = self.text("diff", "--name-only", "--no-renames", fork, head)
+        code, output, _ = self.git(
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            self.base(),
+            head,
+            check=False,
+        )
+        conflicts = []
+        if code == 1:
+            conflicts = output.decode(errors="replace").strip().splitlines()[1:]
+        elif code:
+            raise GitError("git merge-tree failed.")
+        return {
+            "repository": self.name,
+            "branch": branch,
+            "base": fork,
+            "head": head,
+            "commits": [
+                {
+                    **item,
+                    "subject": item["subject"][:300],
+                    "author": item["author"][:120],
+                }
+                for item in commits
+            ],
+            "files": names.splitlines()[:500],
+            "conflicts": conflicts[:100],
+            "diff": diff.decode(errors="replace"),
+            "truncated": truncated,
+        }
+
+
+def branch_of(task, run):
+    name = re.sub(r"[^A-Za-z0-9_-]+", "-", task).strip("-")[:50] or "task"
+    return f"costramesh/{name}-{str(run)[:8]}"

@@ -314,6 +314,11 @@ def prompt(job, commands):
             f"Files and code from earlier tasks are in ./{INPUTS}/<task>/. Read what you "
             "need there. Changes in that folder are not returned."
         )
+    if held := job.get("repository"):
+        parts.append(
+            f"This folder is a Git worktree of {held['name']}. Do not commit, push or "
+            "switch branches. Your changes are committed for you when you finish."
+        )
     if job.get("role"):
         parts.append(f"ROLE: {job['role']['name']}\n{job['role']['instructions']}")
     parts += job["instructions"]

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
+- **M99, work on a Git repository** (schema 51): `--repo` on a worker or `join.py` gives each task its own branch and worktree of the owner's repository. The server gets the commits and the diff for review, and no Git credentials. Real remote repositories and two computers are not tried.
 - **M91, one change limit:** `MESH_MEMBER_WRITES` (300 a minute) is now the limit on changes. A fixed limit of 30 in the database check no longer overrides it, and Compose passes the limit settings to the server.
 - **M92, reliable model calls:** answers are no longer cut at 8,000 characters. An answer that the model stops at its output limit is marked incomplete, and an incomplete action is not applied. The model timeout is 120 seconds and `MESH_MODEL_TIMEOUT` changes it, with worker leases longer than it. Ollama is sent `num_ctx` (`MESH_OLLAMA_CONTEXT`).
 - **M93, fewer tokens and visible use** (schema 50): a chat message starts one agent; named agents each answer once, and **All discuss** brings back the discussion. Anthropic requests mark the system part for prompt caching. Runs show input, cached and output tokens. A real cache test is not run.

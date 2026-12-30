@@ -15,6 +15,7 @@ import contracts
 import languages
 import ledger
 import planning
+import repositories
 import tool_catalog
 from access_control import protected
 
@@ -732,6 +733,7 @@ def routes(access, policy):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
             run = noted(db, room, used(db, room, [present(load(db, room, rid))]))[0]
+            run["changes"] = repositories.load(db, room, rid)
             run["steps"] = [
                 {
                     "step": number,

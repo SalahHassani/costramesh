@@ -70,6 +70,12 @@ const officeTasks=ui=>{
    result.append(typed('p',checkpoint.submission.summary))
    if(checkpoint.submission.limitations)result.append(typed('p',checkpoint.submission.limitations))
    for(const item of checkpoint.submission.artifacts||[])result.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
+   const made=run.changes
+   if(made){
+    result.append(typed('p',`${made.commits.length} commit(s) on ${made.branch} in ${made.repository}: ${made.files.join(', ')}`))
+    if(made.conflicts.length)result.append(typed('p','Conflicts with the main branch: '+made.conflicts.join(', ')))
+    const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',made.diff+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));result.append(shown)
+   }
    if(checkpoint.submission.workspace)result.append(action('Review code changes',()=>navigate('Files and Artifacts',checkpoint.submission.workspace.id)))
    if(checkpoint.submission.evidence.length)result.append(typed('small',checkpoint.submission.evidence.length+' cited findings'))
    node.append(result)
