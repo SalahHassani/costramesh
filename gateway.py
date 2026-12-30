@@ -608,6 +608,7 @@ def start(caller, instance, worker, run, item, config, want):
             Jsonb(
                 {
                     "provider": "external",
+                    "agent_revision": run["agent_revision"],
                     "runtime": worker[1],
                     "version": worker[2],
                     "worker": str(instance),

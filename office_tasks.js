@@ -47,7 +47,7 @@ const officeTasks=ui=>{
   const node=card(run.task,run.state),checkpoint=run.checkpoint
   const controls=row()
   const worker=team.agents?.find(agent=>agent.id===run.agent)
-  node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+(run.step_count===1?' step':' steps'),time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
+  node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+(run.step_count===1?' step':' steps'),run.profile_revision&&(run.profile_revision==='unknown'?'profile revision unknown':'profile revision '+run.profile_revision),time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
   const spent=run.usage
   if(spent)node.append(typed('p','Tokens · '+number(spent.input_tokens)+' in ('+number(spent.cached_input_tokens)+' from cache) · '+number(spent.output_tokens)+' out','officeMuted'))
   if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))

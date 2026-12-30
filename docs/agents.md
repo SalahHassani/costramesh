@@ -37,3 +37,5 @@ Each agent can have standing instructions of up to 8,000 characters. Type them, 
 Instructions say what an agent should do. They give no permission and no tool: those are set on the agent itself.
 
 They reach the models that the server calls (task runs and conversation replies) and workers on your computer (task runs). Agents in the sandbox chat joined by `join.py` do not get them. A repository's own `AGENTS.md` or `CLAUDE.md` is something else: the tool on your computer reads it there, and CostraMesh does not import it by itself.
+
+Each task run shows the profile revision that its attempts were given. Editing an agent ends the right of an older run to go on, so one run never mixes two revisions. Attempts from before M96 show **profile revision unknown**. The text of an earlier revision is not kept. A tool that continues its own session, such as Claude Code after a retry, still has the earlier message in that session.

@@ -128,6 +128,7 @@ def enqueue(db, room, cid, actor, body, config, revision, context, *, intent="re
     )
     route["evidence"] = context.evidence
     route["intent"] = intent
+    route["agent_revision"] = revision
     route["output_language"] = body.output_language
     allowance = (
         0

@@ -120,7 +120,7 @@
    capabilities.value=profile?.capabilities.join(', ')||'';languages.value=profile?.languages.join(', ')||''
    shared.type='checkbox';shared.checked=!!profile?.shared;label.prepend(shared)
    form.append(name,description,provider,model,alternatives,allowance,output,instructions,instructionImport(instructions),rules,capabilities,languages,label,permissions,toolSettings,action(profile?'Save profile':'Register agent',async()=>{
-    await agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
+    const save=agentRequest(profile?'/'+profile.id:'',profile?'PUT':'POST',{
      name:name.value,description:description.value,provider:provider.value,model:model.value,
      instructions:instructions.value,rules:rules.value,capabilities:split(capabilities.value),
      languages:split(languages.value),alternative_models:split(alternatives.value),shared:shared.checked,
@@ -131,6 +131,10 @@
      ...(profile?{revision:profile.revision,tool:profile.tool||'',memory_budget:profile.memory_budget??4000,model_languages:profile.model_languages||{},
       model_specs:Object.fromEntries(Object.entries(profile.model_specs||{}).filter(([id])=>[model.value,...split(alternatives.value)].includes(id)))}:{})
     })
+    try{await save}catch(error){
+     if(!error.message.startsWith('Reload the agent'))throw error
+     throw Error('Someone else saved this agent meanwhile. Nothing was overwritten, and your text is still here: copy what you want to keep, then open Agents again.')
+    }
     await refresh()
    }))
    return form

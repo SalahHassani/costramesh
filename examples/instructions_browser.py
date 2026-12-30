@@ -17,8 +17,8 @@ def main():
             "picture.md": b"\xff\xfe\x00\x01",
             "empty.md": b" \n",
         }
-        for name, content in files.items():
-            Path(folder, name).write_bytes(content)
+        for name, raw in files.items():
+            Path(folder, name).write_bytes(raw)
         browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
         page = browser.new_page(viewport={"width": 390, "height": 844})
         errors: list[str] = []

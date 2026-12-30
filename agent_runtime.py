@@ -479,6 +479,8 @@ def prepare_step(db, room, run, item, config):
         step_count=%s where room=%s and id=%s""",
         (fence, model_adapters.lease_seconds(), number, room, run["id"]),
     )
+    # The profile that this step was built from. Authorization has checked that it is current.
+    route["agent_revision"] = run["agent_revision"]
     db.execute(
         """insert into agent_run_steps(room,run,step,state,route,reservation)
         values(%s,%s,%s,'running',%s,%s)""",

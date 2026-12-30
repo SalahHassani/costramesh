@@ -174,6 +174,25 @@ def used(db, room, runs):
     return runs
 
 
+def noted(db, room, runs):
+    """The profile revision that each run was given. A run without an attempt has none.
+    Attempts from before the note was made say "unknown", and nothing is guessed."""
+    found = dict(
+        db.execute(
+            """select run,case when count(*)=count(route->>'agent_revision')
+              then max((route->>'agent_revision')::int) end
+            from agent_run_steps where room=%s and run=any(%s) group by run""",
+            (room, [run["id"] for run in runs]),
+        ).fetchall()
+    )
+    for run in runs:
+        revision = found.get(run["id"])
+        run["profile_revision"] = (
+            None if run["id"] not in found else revision or "unknown"
+        )
+    return runs
+
+
 def transition(db, room, run, next_state, *, trace=None, **changes):
     if next_state not in TRANSITIONS.get(run["state"], set()):
         raise HTTPException(409, "That action is unavailable in the current run state.")
@@ -705,13 +724,14 @@ def routes(access, policy):
                 "select id from agent_runs where room=%s order by created desc,id limit %s",
                 (room, limit),
             ).fetchall()
-            return used(db, room, [present(load(db, room, rid)) for (rid,) in found])
+            runs = [present(load(db, room, rid)) for (rid,) in found]
+            return noted(db, room, used(db, room, runs))
 
     @router.get("/runs/{rid}")
     def detail(rid: UUID, authorization: str = Header()):
         with access(authorization, "read") as (db, room, _):
             protected(db, room)
-            run = used(db, room, [present(load(db, room, rid))])[0]
+            run = noted(db, room, used(db, room, [present(load(db, room, rid))]))[0]
             run["steps"] = [
                 {
                     "step": number,
