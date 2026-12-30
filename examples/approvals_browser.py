@@ -50,7 +50,9 @@ def main():
                 const answer = await plain(url, options)
                 if (!options?.method || options.method === 'GET') {
                   n = (n * 48271) % 2147483647
-                  await new Promise(done => setTimeout(done, n % 700))
+                  const hold = window.hold || n % 700
+                  window.hold = 0
+                  await new Promise(done => setTimeout(done, hold))
                 }
                 return answer } }"""
         )
@@ -119,10 +121,19 @@ def main():
                     0, timeout=15000
                 )
                 assert sent.count(text) == 1, (text, sent)
-            # Somebody else answers the last one while a draft is open here.
+            # The first load of a decision ends long after a newer one has drawn it. It must
+            # not take the focus from the person who already types.
             ask(ROUNDS)
+            page.evaluate("window.hold = 5000")
             content.get_by_role("button", name=f"Question {ROUNDS // 5}").click()
-            decision.get_by_label("Answer").fill("Too late")
+            worker.on(busy, "progress", json={"note": "Newer"}).raise_for_status()
+            box = decision.get_by_label("Answer")
+            box.click(timeout=4000)
+            page.keyboard.type("Too ")
+            page.wait_for_timeout(5500)
+            page.keyboard.type("late")
+            expect(box).to_have_value("Too late")
+            # Somebody else answers the last one while a draft is open here.
             control(client, {}, runs[-1], "answer", message="First").raise_for_status()
             expect(decision.get_by_label("Answer")).to_have_count(0, timeout=15000)
         assert len(sent) == ROUNDS, sent

@@ -79,7 +79,9 @@ const officeControl=ui=>{
   let chosen=typeof selection==='string'?selection:'',items=[],previous=''
   const filter=field(panel,'Show',{type:'select',options:[['','Every decision']]}),split=typed('div','','officeSplit'),left=typed('section','','officeColumn'),right=typed('section','','officeDetail')
   left.setAttribute('aria-label','Open decisions');right.setAttribute('aria-label','Selected decision');right.tabIndex=-1;split.append(left,right);panel.append(split)
-  const pick=id=>{chosen=id;draw();detail().then(()=>right.focus({preventScroll:innerWidth>900})).catch(report)}
+  // A load can end after a newer one has drawn. Whoever already types here keeps the focus.
+  const show=still=>{if(!right.contains(document.activeElement))right.focus({preventScroll:still})}
+  const pick=id=>{chosen=id;draw();detail().then(()=>show(innerWidth>900)).catch(report)}
   function draw(){
    const kinds=[...new Map(items.map(item=>[item.kind,item.label]))],value=filter.value
    filter.replaceChildren(new Option('Every decision ('+items.length+')',''),...kinds.map(([id,name])=>new Option(name+' ('+items.filter(item=>item.kind===id).length+')',id)))
@@ -116,7 +118,7 @@ const officeControl=ui=>{
   }
   // What a person can do right here. Results, code and memory need reading first.
   async function answer(item){
-   const buttons=row(),post=(path,body)=>async()=>{await request(path,'POST',body);chosen='';await refresh();await detail();right.focus({preventScroll:true})}
+   const buttons=row(),post=(path,body)=>async()=>{await request(path,'POST',body);chosen='';await refresh();await detail();show(true)}
    if(item.run){
     const team=await ui.tasks.crew(),run=team.runs.find(one=>one.id===item.run)||await request('/runtime/runs/'+item.run)
     const tasks=team.tasks||[],own=tasks.find(one=>one.key===run.task),word=one=>!one?'removed':one.status!=='completed'?'not finished':one.accepted?'accepted':'finished, not accepted'
