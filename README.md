@@ -294,7 +294,7 @@ Use synthetic data and keep the server on your own machine for now. [Runs left t
 
 | Area | Guides |
 |---|---|
-| Start here | [Group chat](docs/chat.md) · [One command](docs/local.md) · [Passkeys and devices](docs/passkeys.md) |
+| Start here | [Release 0.1.0: install, upgrade, roll back](docs/releases/v0.1.0.md) · [Group chat](docs/chat.md) · [One command](docs/local.md) · [Passkeys and devices](docs/passkeys.md) |
 | Sandboxes and access | [Workspace](docs/workspace.md) · [Export a reviewed mission](docs/export.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
 | Missions and collaboration | [Virtual office](docs/office.md) · [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
 | Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [External agents](docs/external-agents.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |

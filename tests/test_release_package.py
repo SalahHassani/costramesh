@@ -21,6 +21,9 @@ def test_a_package_verifies_and_a_changed_one_does_not(tmp_path):
     public = release_package.make_key(tmp_path / "key")
     archive = release_package.build(tmp_path / "key", tmp_path / "dist", source)
     assert release_package.verify(archive, public) == 1
+    (source / "VERSION").write_text("9.9.9\n")
+    named = release_package.build(tmp_path / "key", tmp_path / "named", source)
+    assert named.name.startswith("costramesh-9.9.9-")
     other = release_package.make_key(tmp_path / "other")
     with pytest.raises(ValueError):
         release_package.verify(archive, other)

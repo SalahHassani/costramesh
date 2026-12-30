@@ -9,6 +9,7 @@
 - **M95, instructions from a file:** import `AGENTS.md`, `CLAUDE.md` or another text file into an agent's instructions, after a preview that you can edit or discard. The server refuses a zero character instead of failing.
 - **M96, which instructions a run got:** runs show the profile revision of their attempts, and older attempts show it as unknown. A save that lost a race keeps the typed text and says why.
 - **M97, documentation:** the README starts with the one-command connection, the status table says what is untested, earlier milestone reports are in docs/archive/ and the threat model covers chat, passkeys, connect codes, instructions and workers.
+- **M98, release 0.1.0 prepared:** a `VERSION` file, release notes with install, upgrade and rollback, and the version in the package name. Not yet tagged, signed or published.
 - **Independent check of M81 to M90, fixed:**
   - Codex in the chat runs without its shell and cannot read files. A version that cannot switch its shell off is refused.
   - A chat agent reads the end of a long conversation and not its oldest messages, and it answers again after a restart.

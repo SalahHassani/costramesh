@@ -65,7 +65,9 @@ def signed_text(archive: Path, listing: str) -> bytes:
 def build(key_file: Path, out: Path, root: Path = ROOT) -> Path:
     commit = git(root, "rev-parse", "--short", "HEAD").decode().strip()
     out.mkdir(parents=True, exist_ok=True)
-    archive = out / f"costramesh-{commit}-preview.tar.gz"
+    named = root / "VERSION"
+    version = named.read_text().strip() + "-" if named.is_file() else ""
+    archive = out / f"costramesh-{version}{commit}-preview.tar.gz"
     git(root, "archive", "--prefix=costramesh/", "-o", str(archive.resolve()), "HEAD")
     listing = contents(archive)
     signature = private(key_file).sign(signed_text(archive, listing))
