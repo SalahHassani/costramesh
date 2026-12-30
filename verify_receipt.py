@@ -26,6 +26,8 @@ def read(document, public):
         raise ValueError("The file has fields that a receipt does not have.")
     if document["format"] != FORMAT:
         raise ValueError("This is no receipt that this version can read.")
+    if document["key"] != public:
+        raise ValueError("The receipt names another key than yours.")
     try:
         Ed25519PublicKey.from_public_bytes(b64decode(public, validate=True)).verify(
             b64decode(document["signature"], validate=True),
@@ -46,6 +48,11 @@ def main():
     except (ValueError, OSError) as error:
         sys.exit(str(error))
     print("Signature is valid. The content is as it was signed.")
+    # A page can show anything. What counts is what was signed.
+    text = json.dumps(found, indent=1, ensure_ascii=False)
+    # A screen may lack some letters, which is no reason to fail.
+    letters = sys.stdout.encoding or "ascii"
+    print(text.encode(letters, "backslashreplace").decode(letters))
     accepted = found["accepted"]
     print(f"Accepted by {accepted['by']} at {accepted['at']}.")
     print(f"Issued {found['issued']}, valid until {found['expires']}.")

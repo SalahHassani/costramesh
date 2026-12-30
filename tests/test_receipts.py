@@ -104,6 +104,8 @@ def test_a_changed_receipt_does_not_verify(client, monkeypatch, tmp_path):
     assert done.returncode != 0 and "does not fit" in done.stderr
     other = audit_chain.public(audit_chain.Ed25519PrivateKey.generate())
     done = check(tmp_path, json.dumps(document), other)
+    assert done.returncode != 0 and "another key" in done.stderr
+    done = check(tmp_path, json.dumps({**document, "key": other}), other)
     assert done.returncode != 0 and "does not fit" in done.stderr
     # A field outside the signed text could be read as part of the evidence.
     done = check(tmp_path, json.dumps({**document, "note": "x"}), made["key"])
@@ -344,6 +346,24 @@ def test_publishing_and_revoking_are_in_the_audit_trail(client, monkeypatch):
             assert event["actor"] == "Owner"
             assert event["payload"]["receipt"] == made["id"]
             assert made["path"].rsplit("/", 1)[1] not in json.dumps(event)
+
+
+def test_the_checker_shows_the_signed_content_and_needs_the_right_key(
+    client, monkeypatch, tmp_path
+):
+    """The page comes from the server, so the reader needs the facts from the file."""
+    with client.websocket_connect("/stream") as ws:
+        _, headers = accepted(client, ws, monkeypatch)
+        made = publish(client, headers)
+    page = client.get(made["path"]).text
+    # Whoever doubts the server must not take the checker from it.
+    assert "github.com/SalahHassani/costramesh" in page
+    document = client.get(made["path"] + ".json").json()
+    done = check(tmp_path, json.dumps(document), made["key"])
+    assert '"done_by": "Ada"' in done.stdout
+    other = audit_chain.public(audit_chain.Ed25519PrivateKey.generate())
+    done = check(tmp_path, json.dumps({**document, "key": other}), made["key"])
+    assert done.returncode != 0
 
 
 def test_the_simulated_first_mission_gives_a_receipt_with_its_tests(client):

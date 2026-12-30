@@ -62,6 +62,7 @@ PLACES = re.compile(
     r"|\b[\w-]+(?:\.[\w-]+)+:\d{2,5}\b",
     re.IGNORECASE,
 )
+SOURCE = "https://github.com/SalahHassani/costramesh/blob/main/verify_receipt.py"
 SHORT = 300
 PUBLIC_HEADERS = {
     "Cache-Control": "no-store",
@@ -410,9 +411,11 @@ def page(token, facts, key, signature, withdrawn):
         f"<p>Signature: <code>{escape(signature)}</code></p>"
         "<p>This page is shown by the server that signed it. To check it yourself, "
         f'download the <a href="/receipt/{token}.json" download="receipt.json">receipt</a>'
-        ' and the <a href="/receipt/verify.py">checker</a>, ask the owner for their key '
-        "by another way, and run <code>python verify_receipt.py receipt.json "
-        "--public-key KEY</code>.</p>"
+        f' and the checker, <a href="{SOURCE}">verify_receipt.py</a>, from its public '
+        "source. Ask the owner for their key by another way, and run "
+        "<code>python verify_receipt.py receipt.json --public-key KEY</code>. It prints "
+        'the signed content. This server has <a href="/receipt/verify.py">a copy of the '
+        "checker</a>, which is only as trustworthy as the server.</p>"
     )
     return (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
