@@ -8,6 +8,7 @@
 - **M105, shareable mission receipt** (schema 54): a coordinator previews and publishes a signed, read-only page about an accepted mission, with a link that expires and can be revoked. It is built from a list of allowed facts, and `verify_receipt.py` checks it without CostraMesh. Removal of private text from titles can miss things, so the preview matters.
 - **Independent check of M103 to M105**, faults found and fixed. No real or paid run was made:
   - M105: a receipt listed every file a task ever made, also of rejected tries, and called them sources. It now lists the exact accepted files and code, and apart from them what the work was made from.
+  - M105: work without an agent run was shown as done by a person, also in the simulated example. The receipt now names who handed it in.
   - M105: passwords and tokens on a command line, IPv6 addresses, hosts with a port and some folder paths stayed readable in check commands. Names that the publisher left out stayed in titles.
   - M105: publishing and revoking are in the audit trail. The checker prints the signed content and refuses a receipt that names another key, and the page points to the public source of the checker instead of only the server's copy.
   - M104: failed attempts counted as 0 tokens, a stopped study could not be scored, and a second run replaced paid results.

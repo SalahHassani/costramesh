@@ -379,7 +379,11 @@ def test_the_simulated_first_mission_gives_a_receipt_with_its_tests(client):
             client.post(path, headers=headers, json={"revision": step["revision"]})
             step = client.get("/example", headers=headers).json()["next"]
         made = publish(client, headers)
+        bare = publish(client, headers, names=False)
     statement = json.loads(client.get(made["path"] + ".json").json()["body"])
     states = [c["state"] for task in statement["tasks"] for c in task["checks"]]
     assert states and len(statement["tasks"]) == 2
     assert any("simulation" in line for line in statement["limitations"])
+    # Nobody may read that a person did what a program did.
+    assert {task["done_by"] for task in statement["tasks"]} == {"system:example"}
+    assert "Done by system:example." in client.get(bare["path"]).text

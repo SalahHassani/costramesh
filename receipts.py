@@ -184,6 +184,13 @@ def statement(db, room, names=True, titles=True):
             return instead
         return clean(text if names or not known else hide.sub("[name]", str(text)))
 
+    def handed_in(actor):
+        """A program is no person, also when names are left out."""
+        kind, _, name = (actor or "").partition(":")
+        if kind == "agent":
+            return agent(called.get(name, name))
+        return actor if kind == "system" else person(actor)
+
     given = {item["task"]: item for item in manifest["tasks"]}
     entries = accepted["record"]["tasks"]
     labels = {entry["task"]: f"Task {n}" for n, entry in enumerate(entries, 1)}
@@ -194,6 +201,12 @@ def statement(db, room, names=True, titles=True):
             """select agent::text,checkpoint->'submission'->'evidence' from agent_runs
             where room=%s and task=%s and state in ('verifying','completed')
             order by created desc limit 1""",
+            (room, key),
+        ).fetchone()
+        # Work that no agent run made has only the name in its own record, if any.
+        made = db.execute(
+            """select actor from work_events where room=%s and task=%s
+            and kind='task.completed' order by cursor desc limit 1""",
             (room, key),
         ).fetchone()
         reviews = []
@@ -236,7 +249,9 @@ def statement(db, room, names=True, titles=True):
             {
                 "task": labels[key],
                 "title": label(entry["title"]),
-                "done_by": agent(called.get(run[0], run[0])) if run else None,
+                "done_by": agent(called.get(run[0], run[0]))
+                if run
+                else handed_in(made and made[0]),
                 "accepted_by": person(entry["accepted_by"]),
                 "reviews": reviews,
                 "checks": [
@@ -347,7 +362,7 @@ def page(token, facts, key, signature, withdrawn):
     for task in facts["tasks"]:
         name = task["task"] + (f": {task['title']}" if task["title"] else "")
         parts.append(
-            f"<h2>{escape(name)}</h2><p>Done by {escape(task['done_by'] or 'a person')}. "
+            f"<h2>{escape(name)}</h2><p>Done by {escape(task['done_by'] or 'someone that was not recorded')}. "
             f"Accepted by {escape(task['accepted_by'] or 'nobody')}.</p><h3>Tests</h3>"
             + table(
                 ("Check", "Result", "How"),
