@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import audit_chain
 import deliverable
 import passkeys
+import planning
 import redaction
 from access_control import protected
 from verify_receipt import FORMAT
@@ -478,6 +479,17 @@ def routes(access, store):
                     expires,
                 ),
             )
+            planning.event(
+                db,
+                room,
+                None,
+                actor,
+                "mission.receipt.published",
+                receipt=str(rid),
+                expires=expires.isoformat(),
+                names=body.names,
+                titles=body.titles,
+            )
         return {
             "id": str(rid),
             # Shown once. Only its digest is stored.
@@ -501,13 +513,23 @@ def routes(access, store):
 
     @router.post("/receipts/{rid}/revoke")
     def revoke(rid: uuid.UUID, authorization: str = Header()):
-        with access(authorization, "mission.manage") as (db, room, _):
-            if not db.execute(
-                """update mission_receipts set revoked=coalesce(revoked,clock_timestamp())
-                where room=%s and id=%s returning 1""",
+        with access(authorization, "mission.manage") as (db, room, actor):
+            row = db.execute(
+                """select revoked from mission_receipts where room=%s and id=%s
+                for update""",
                 (room, rid),
-            ).fetchone():
+            ).fetchone()
+            if not row:
                 raise HTTPException(404, "No such receipt.")
+            if not row[0]:
+                db.execute(
+                    """update mission_receipts set revoked=clock_timestamp()
+                    where room=%s and id=%s""",
+                    (room, rid),
+                )
+                planning.event(
+                    db, room, None, actor, "mission.receipt.revoked", receipt=str(rid)
+                )
         return {"state": "revoked"}
 
     @router.get("/receipt/verify.py")

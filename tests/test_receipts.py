@@ -331,6 +331,21 @@ def test_plain_text_stays(text):
     assert receipts.clean(text) == text
 
 
+def test_publishing_and_revoking_are_in_the_audit_trail(client, monkeypatch):
+    with client.websocket_connect("/stream") as ws:
+        _, headers = accepted(client, ws, monkeypatch)
+        made = publish(client, headers)
+        for _ in range(2):
+            client.post(
+                f"/receipts/{made['id']}/revoke", headers=headers
+            ).raise_for_status()
+        for kind in ("mission.receipt.published", "mission.receipt.revoked"):
+            (event,) = team.events(client, headers, kind)
+            assert event["actor"] == "Owner"
+            assert event["payload"]["receipt"] == made["id"]
+            assert made["path"].rsplit("/", 1)[1] not in json.dumps(event)
+
+
 def test_the_simulated_first_mission_gives_a_receipt_with_its_tests(client):
     with client.websocket_connect("/stream") as ws:
         headers = team.owner(ws, create(client))
