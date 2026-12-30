@@ -30,6 +30,7 @@ async def record(tmp):
         room = await (await created.value).json()
         try:
             await page.wait_for_selector("#send:enabled")
+            await page.click("#tabwork")
             await page.locator("#title").press_sequentially(TASK, delay=45)
             await page.click("#newTask button")
             await page.locator("#board").get_by_text(TASK).wait_for()

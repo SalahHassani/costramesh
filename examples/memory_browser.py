@@ -34,6 +34,7 @@ def main():
             }""",
             FACT,
         )
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
         go(page, "Shared Memory")

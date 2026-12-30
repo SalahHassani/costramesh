@@ -70,6 +70,7 @@ $('recoverKey').onclick=async()=>{
  }catch(err){$('notice').textContent=err.message}
 }
 function openRoom(){
+ showPlace('chat')
  $('memberKey').value='';$('ownerKey').value=''
  $('controls').hidden=!owner
  $('home').hidden=true;$('room').hidden=false
@@ -285,35 +286,37 @@ function renderBoard(items){
   const heading=document.createElement('h3')
   heading.textContent=label+' · '+cards.length
   board.append(heading)
-  for(const item of cards){
-   const card=document.createElement('div')
-   card.className='card'
-   function line(type,text){
-    const el=document.createElement(type)
-    el.textContent=text
-    card.append(el)
-   }
-   line('strong',item.title)
-   line('small','By '+item.owner+(item.assignee?' → '+item.assignee:'')+' · '+(item.status==='review'?'Needs review':item.status))
-   if(item.partial){
-    const meter=document.createElement('progress')
-    meter.max=100;meter.value=item.progress;meter.setAttribute('aria-label','Task progress')
-    card.append(meter)
-    line('div',item.progress+'% · '+item.partial)
-   }
-   if(item.result)line('div','Result · '+item.result)
-   if(item.note)line('div',item.note)
-   item.actions.forEach((action,i)=>{
-    const button=document.createElement('button')
-    button.textContent=labels[action]
-    if(!i&&action!=='cancel')button.className='primary'
-    button.onclick=()=>choose(action,item)
-    card.append(button)
-   })
-   if(protectedRoom&&canWrite&&['active','review'].includes(item.status))card.append(button('Code',()=>openCodeTask(item.id)))
-   board.append(card)
-  }
+  for(const item of cards)board.append(taskCard(item))
  }
+ showWaiting(items)
+}
+function taskCard(item){
+ const card=document.createElement('div')
+ card.className='card'
+ function line(type,text){
+  const el=document.createElement(type)
+  el.textContent=text
+  card.append(el)
+ }
+ line('strong',item.title)
+ line('small','By '+item.owner+(item.assignee?' → '+item.assignee:'')+' · '+(item.status==='review'?'Needs review':item.status))
+ if(item.partial){
+  const meter=document.createElement('progress')
+  meter.max=100;meter.value=item.progress;meter.setAttribute('aria-label','Task progress')
+  card.append(meter)
+  line('div',item.progress+'% · '+item.partial)
+ }
+ if(item.result)line('div','Result · '+item.result)
+ if(item.note)line('div',item.note)
+ item.actions.forEach((action,i)=>{
+  const button=document.createElement('button')
+  button.textContent=labels[action]
+  if(!i&&action!=='cancel')button.className='primary'
+  button.onclick=()=>choose(action,item)
+  card.append(button)
+ })
+ if(protectedRoom&&canWrite&&['active','review'].includes(item.status))card.append(button('Code',()=>openCodeTask(item.id)))
+ return card
 }
 
 // Only a server run with ./costra keeps daily backups and says how old the newest is.

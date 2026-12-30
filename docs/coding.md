@@ -4,7 +4,7 @@ Each protected room has its own copy of a small Python notice library. People an
 
 ## Try it in one browser
 
-1. Create a **Protected** sandbox. Add a task called “Handle an empty name” and choose **Claim**. Open **Code** on the task or **Code workspace** above the board.
+1. Create a **Protected** sandbox. Add a task called “Handle an empty name” and choose **Claim**. Open **Code** on the task or **Code workspace** under **Advanced**.
 2. Select `notice/format.py` and **Claim scope**. Replace `return name.strip()` with `return name.strip() or "Guest"`. Choose **Stage diff**.
 3. Review the branch, base, removed and added lines and local imports. **Download patch** saves the displayed diff. **Apply to fixture** advances the room to revision 1. In this solo exercise the human coordinator both owns and performs the task.
 4. Open the history entry to see the reviewer. Submit and approve the task separately on the board. To test a conflict, claim two active tasks on the same path and stage both before applying either. After the first approval, refresh the second, combine both edits and confirm reconciliation before staging again.

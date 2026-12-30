@@ -25,6 +25,7 @@ def demo():
             page.get_by_role("button", name=label, exact=True).click()
 
         try:
+            page.click("#tabwork")
             page.fill("#title", "Title fallback")
             page.click("#newTask button")
             click("Claim")

@@ -77,6 +77,7 @@ def main():
         workers = {name: Worker(entry["token"]) for name, entry in agents.items()}
 
         # A person says what done means.
+        page.click("#advancedButton")
         page.locator("#openMissionWorkspace").click()
         plan = page.locator("#missionWorkspace")
         plan.get_by_role("button", name="Tasks", exact=True).click()
@@ -104,6 +105,7 @@ def main():
         )
         workers["Ben"].work("notes.csv", b"date,topic\n2027-01-02,Garden\n")
 
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
         go(page, "Tasks")

@@ -41,6 +41,7 @@ def main():
                 })
             }"""
         )
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
 

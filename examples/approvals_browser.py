@@ -81,6 +81,7 @@ def main():
                 ).raise_for_status()
 
             runs: list[str] = []
+            page.click("#advancedButton")
             page.locator("#openOffice").click()
             office = page.locator("#virtualOffice")
             content = office.locator("#officeContent")

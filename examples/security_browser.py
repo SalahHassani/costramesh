@@ -90,6 +90,7 @@ def main():
         with httpx.Client(base_url=URL, headers=access, timeout=30) as client:
             seed(client)
 
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
         nav = office.get_by_role("navigation", name="Office sections")

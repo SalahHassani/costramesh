@@ -19,6 +19,7 @@ def main():
         page.locator("#who").fill("Owner")
         page.locator("#create").click()
         expect(page.locator("#status")).to_contain_text("Protected")
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         content = page.locator("#officeContent")
 
@@ -37,6 +38,7 @@ def main():
         expect(content.get_by_text("Next: Accept: Fix the order total")).to_be_visible()
         page.reload()
         expect(page.locator("#status")).to_contain_text("Protected")
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         press("Continue the example")
         press("Accept: Fix the order total")

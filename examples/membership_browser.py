@@ -21,6 +21,7 @@ def main():
         owner.locator("#create").click()
         expect(owner.locator("#status")).to_contain_text("coordinator")
 
+        owner.click("#tabreview")
         owner.locator("#membershipReview").click()
         owner.locator("#copyMembershipCode").click()
         expect(owner.locator("#membershipError")).to_have_text(
@@ -47,6 +48,7 @@ def main():
         expect(member.locator("#status")).to_contain_text("worker")
 
         owner.locator("#exitMembership").click()
+        owner.locator("#tabchat").click()
         owner.locator("#body").fill("Membership browser check")
         owner.locator("#send").click()
         expect(member.locator("#feed")).to_contain_text("Membership browser check")
@@ -57,6 +59,7 @@ def main():
         member.locator("#resumeSandbox").click()
         expect(member.locator("#status")).to_contain_text("worker")
 
+        owner.click("#advancedButton")
         owner.locator("#roomSettings").click()
         owner.once("dialog", lambda dialog: dialog.accept())
         owner.locator('[data-action="close"]').click()

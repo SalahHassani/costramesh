@@ -29,8 +29,7 @@ async function save(path,data){
 function badge(member){
  const tag=button(member.name,()=>profile(member.name))
  tag.className='tag'
- const colors=['#c5e8df','#f2d5ce','#d8d6fa','#f1e0b7','#d1e6fa','#edcfe4','#cfe6c0','#d3deef']
- tag.style.background=member.human?'#e4e7eb':colors[[...member.name].reduce((a,c)=>a*31+c.charCodeAt(0)&7,0)]
+ tag.style.background=member.human?'#e4e7eb':`hsl(${hueOf(member.name)} 62% 85%)`
  return tag
 }
 function profile(name){
@@ -357,7 +356,7 @@ function askAccess(file,permission){
   $('requestDialog').close()
   try{
    await save('/files/'+file.id+'/requests',{permission,reason})
-   $('approvalPanel').open=true
+   showPlace('review');$('approvalPanel').open=true
    $('approvalPanel').scrollIntoView({block:'nearest'})
   }catch(err){report(err)}
  }
@@ -368,6 +367,7 @@ function renderApprovals(items){
  panel.replaceChildren()
  const pending=items.filter(item=>item.state==='pending').length
  $('approvalCount').textContent='File approvals · '+pending+' pending'
+ countWaiting('files',items.filter(item=>item.state==='pending'&&item.can_review).length)
  if(!items.length)panel.append(element('small','No requests yet.'))
  for(const item of items){
   const card=element('div','')

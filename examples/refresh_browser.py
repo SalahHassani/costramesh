@@ -37,7 +37,9 @@ def main():
         same_room(page, "Keeper")
         page.goto(URL)  # The same as pressing Enter in the address bar.
         same_room(page, "Keeper")
+        page.click("#advancedButton")
         expect(page.locator("#manageKeys")).to_be_visible()
+        page.keyboard.press("Escape")
 
         # A new tab starts at the landing page and lists the sandbox.
         tab = context.new_page()

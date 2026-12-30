@@ -24,6 +24,8 @@ with sync_playwright() as pw:
     b.fill("#body", "Hello @Ada")
     b.click("#send")
     a.get_by_text("Hello @Ada").wait_for()
+    a.click("#tabwork")
+    b.click("#tabwork")
     a.fill("#title", "Draft the announcement")
     a.click("#newTask button")
     b.get_by_role("button", name="Claim").click()
@@ -36,7 +38,7 @@ with sync_playwright() as pw:
     b.get_by_role("button", name="Submit").click()
     b.fill("#detail", "Release draft ready")
     b.click("#confirmAction")
-    a.get_by_text("Result · Release draft ready").wait_for()
+    a.locator("#board").get_by_text("Result · Release draft ready").wait_for()
     a.get_by_role("button", name="Request changes").click()
     a.fill("#detail", "Add date")
     a.click("#confirmAction")
@@ -46,9 +48,11 @@ with sync_playwright() as pw:
     b.click("#confirmAction")
     a.get_by_role("button", name="Approve").click()
     b.get_by_text("Done · 1").wait_for()
+    a.click("#tabchat")
     a.locator("#people").get_by_text("Bob").click()
     a.locator("#person").get_by_text("Human · worker").wait_for()
     a.click("#profile button")
+    a.click("#tabwork")
 
     def upload(page, selector, data):
         with page.expect_file_chooser() as picker:
@@ -82,13 +86,15 @@ with sync_playwright() as pw:
         "Build · Publish release notes", exact=True
     ).wait_for()
     assert b.get_by_role("button", name="Accept").count() == 3
-    a.locator("#resources").get_by_text("Activity", exact=True).click()
+    a.click("#advancedButton")
+    a.locator("#advanced").get_by_text("Activity", exact=True).click()
     a.locator("#activity").get_by_text("Created a plan").wait_for()
     a.on("dialog", lambda d: d.accept())
     a.click("#plugins summary")
     card = a.locator("#catalog .card").filter(has_text="WebAssembly tools")
     card.get_by_text("Install", exact=True).click()
     card.get_by_text("Remove", exact=True).wait_for()
+    b.click("#advancedButton")
     b.click("#plugins summary")
     b.locator("#catalog .card").filter(has_text="WebAssembly tools").get_by_text(
         "v1 · Installed"
@@ -100,6 +106,8 @@ with sync_playwright() as pw:
         a.screenshot(path="/tmp/m1-room.png")
     for page in [a, b]:
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    a.keyboard.press("Escape")
+    a.click("#advancedButton")
     a.click("#roomSettings")
     a.click('[data-action="close"]')
     b.wait_for_selector("#home")

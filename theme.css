@@ -128,3 +128,32 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 .agentCard .rights{flex-basis:100%;font-size:12px;padding:4px 8px}
 #stopAll{color:#b3261e;border-color:#e3a6a1}
 @media(prefers-color-scheme:dark){#stopAll,#chatStop:not(:disabled){color:#ff9d94;border-color:#7d3a35}}
+
+/* Three places. Colour: about 60% page, 30% panels and text, 10% accent for what to do next. */
+#places{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+#places [role=tab]{border-radius:999px;padding:8px 20px}
+#places [role=tab][aria-selected=true]{background:var(--blue);color:#fff;border-color:transparent}
+#advancedButton{margin-left:auto}
+#reviewCount{display:inline-block;min-width:20px;margin-left:4px;padding:0 6px;border-radius:999px;background:#b3261e;color:#fff;font-size:12px}
+#reviewCount[hidden]{display:none}
+#advanced{width:min(560px,94vw);max-height:85dvh;overflow:auto;padding:22px;border-radius:16px;border:1px solid var(--border);background:var(--surface);color:var(--ink)}
+#advanced h2{margin:0 0 10px}
+#review{background:var(--surface);border:1px solid #1f293325;border-radius:16px;padding:18px;overflow:auto;min-width:0;min-height:0}
+#review h2{margin:0 0 10px}
+#work[data-place=chat]>:not(#crew):not(#chat),
+#work[data-place=work]>:not(#tasks):not(#resources),
+#work[data-place=review]>:not(#review){display:none}
+#work[data-place]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+#work[data-place=chat]>*,#work[data-place=work]>*{grid-row:auto;grid-column:auto;order:0}
+#crew{min-width:0;overflow:auto;overflow-wrap:anywhere}
+@media(min-width:761px){
+ #work[data-place=chat]{grid-template-columns:minmax(230px,26%) minmax(0,1fr)}
+ #work[data-place=work]{grid-template-columns:minmax(0,1fr) minmax(280px,32%)}
+ #work[data-place=work]>#tasks{order:-1}
+}
+@media(max-width:760px){
+ #work[data-place=chat]>#chat{order:-1}
+ #work[data-place=work]>#tasks{order:-1}
+ #advancedButton{margin-left:0}
+}
+#advanced #openDesk{background:var(--surface);color:var(--ink);border-color:var(--border)}

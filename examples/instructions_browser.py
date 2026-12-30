@@ -43,6 +43,7 @@ def main():
         page.locator("#who").fill("Owner")
         page.locator("#create").click()
         expect(page.locator("#status")).to_contain_text("Protected")
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         page.locator("#officeMenu").click()
         page.get_by_role("navigation", name="Office sections").get_by_role(

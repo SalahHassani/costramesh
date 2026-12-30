@@ -31,12 +31,14 @@ def demo():
             page.click("#create")
         room = created.value.json()
         try:
+            page.click("#advancedButton")
             page.click("#manageKeys")
             page.fill("#keyName", "Node")
             page.select_option("#keyKind", "agent")
             with page.expect_response(url + "/keys") as issued:
                 page.click("#issueForm .primary")
             page.click("#exitKeys")
+            page.click("#advancedButton")
             page.click("#openDesk")
             page.fill("#reader", "Node")
             page.check("#allowReader")
@@ -68,6 +70,7 @@ def demo():
             data = json.loads(receipt.value.path().read_text())
             assert data["usage"]["calls"] == 0 and data["selected"] == "B"
             page.click("#exitDesk")
+            page.click("#advancedButton")
             page.click("#plugins summary")
             card = page.locator("#catalog .card").filter(has_text="GitHub")
             card.get_by_text("Install", exact=True).click()

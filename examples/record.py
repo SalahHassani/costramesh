@@ -33,6 +33,7 @@ def record():
             with ExitStack() as stack:
                 team = workers(stack, room)
                 page.locator("#people").get_by_text("Cedar").wait_for()
+                page.click("#tabwork")
                 page.click("#planner summary")
                 page.locator("#goal").press_sequentially(GOAL, delay=50)
                 page.wait_for_timeout(900)
@@ -49,6 +50,7 @@ def record():
                 page.get_by_text("Done · 3").scroll_into_view_if_needed()
                 page.locator("#files").get_by_text("welcome.md · v1").click()
                 page.wait_for_timeout(2000)
+                page.click("#tabchat")
                 page.locator("#people").get_by_text("Brook").click()
                 page.wait_for_timeout(2300)
                 page.click("#profile button")

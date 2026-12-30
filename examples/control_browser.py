@@ -137,6 +137,7 @@ def main():
                 page.screenshot(path=Path(SHOTS) / f"{name}.png")
 
         # A new sandbox says what to do first, and this one says what is going on.
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
         nav = office.get_by_role("navigation", name="Office sections")

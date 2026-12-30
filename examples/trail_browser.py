@@ -80,6 +80,7 @@ def main():
         expect(page.locator("#status")).to_contain_text("Protected")
         page.evaluate(ACCEPT, work(page, page.evaluate(SETUP)))
 
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
         go(page, "Audit Trail")

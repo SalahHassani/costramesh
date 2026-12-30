@@ -68,6 +68,7 @@ import membership
 import metrics
 import mission_log
 import missions
+import notify
 import operations
 import orchestration
 import outbound
@@ -326,6 +327,7 @@ async def lifespan(app):
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
+    notify.configuration()
     audit_chain.settings()
     ledger.prices()
     ledger.guesses()
@@ -353,6 +355,7 @@ async def lifespan(app):
         task = asyncio.create_task(sweep())
         alive = asyncio.create_task(processes.run(store.connect))
         sender = asyncio.create_task(wake.run(store, policy))
+        phone = asyncio.create_task(notify.run(store))
         worker_stop = asyncio.Event()
         worker = (
             asyncio.create_task(worker_runtime.run(store, policy, worker_stop))
@@ -368,9 +371,10 @@ async def lifespan(app):
                     await worker
             finally:
                 sender.cancel()
+                phone.cancel()
                 task.cancel()
                 alive.cancel()
-                await asyncio.gather(sender, task, alive, return_exceptions=True)
+                await asyncio.gather(sender, phone, task, alive, return_exceptions=True)
                 await asyncio.to_thread(events.news.stop)
                 processes.stop(store.connect)
     finally:
@@ -646,6 +650,11 @@ app.include_router(coding.routes(access))
 @app.get("/room.js")
 def room_script():
     return FileResponse("room.js", media_type="text/javascript")
+
+
+@app.get("/places.js")
+def places_script():
+    return FileResponse(Path(__file__).with_name("places.js"))
 
 
 @app.get("/chat.js")

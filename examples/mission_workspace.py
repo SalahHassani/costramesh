@@ -15,6 +15,7 @@ def main():
         page.locator("#who").fill("WorkspaceOwner")
         page.locator("#security").select_option("key")
         page.locator("#create").click()
+        page.click("#advancedButton")
         page.locator("#openMissionWorkspace").click()
         desk = page.locator("#missionWorkspace")
         desk.get_by_label("Objective", exact=True).fill("Prepare a release brief")

@@ -1,6 +1,8 @@
 *
 !requirements.txt
 !server.py
+!places.js
+!notify.py
 !example.py
 !deliverable.py
 !receipts.py

@@ -28,6 +28,7 @@ def demo():
             owner.click("#create")
         room = created.value.json()
         try:
+            owner.click("#advancedButton")
             owner.click("#manageKeys")
             owner.fill("#keyName", "Jo")
             owner.select_option("#keyRole", "worker")
@@ -37,9 +38,11 @@ def demo():
             visitor.fill("#memberKey", issued.value.json()["invitation"])
             visitor.click("#join")
             owner.click("#exitKeys")
+            owner.click("#tabwork")
             owner.fill("#title", "Trace fixture")
             owner.click("#newTask button")
             click(owner, "Claim")
+            owner.click("#advancedButton")
             click(owner, "Team tools")
             owner.get_by_placeholder("Paste A2A or OASF JSON here").fill(
                 '{"description":"Review code","skills":[{"name":"Python"}]}'
@@ -52,6 +55,7 @@ def demo():
                 click(owner, "Export skills")
             card = json.loads(exported.value.path().read_text())
             assert card["skills"] == [{"name": "python"}] and card["name"] == "Alex"
+            visitor.click("#advancedButton")
             click(visitor, "Team tools")
             visitor.locator("#studioPanel article", has_text="Review code").wait_for()
             click(owner, "Timeline")

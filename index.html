@@ -86,20 +86,35 @@
 </form>
 </section>
 <section id="room" hidden>
-<div class="row roomNav"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="membershipReview" hidden>Membership requests</button><button id="stopAll" hidden>Stop all agents</button><button id="myDevices" hidden>My devices</button><button id="leave">Leave</button></div>
+<div class="row roomNav"><button id="copy">Copy ID</button><button id="saveMember" hidden>Copy my member key</button><button id="stopAll" hidden>Stop all agents</button><button id="myDevices" hidden>My devices</button><button id="leave">Leave</button></div>
+
+<small id="expiry"></small> <small id="backupAge"></small>
+<div id="places" role="tablist" aria-label="Places">
+<button type="button" role="tab" id="tabchat" data-place="chat" aria-controls="work" aria-selected="true">Chat</button>
+<button type="button" role="tab" id="tabwork" data-place="work" aria-controls="work" aria-selected="false" tabindex="-1">Work</button>
+<button type="button" role="tab" id="tabreview" data-place="review" aria-controls="work" aria-selected="false" tabindex="-1">Review <span id="reviewCount" hidden></span></button>
+<button type="button" id="advancedButton" popovertarget="advanced">Advanced</button>
+</div>
+<div id="advanced" popover aria-label="Advanced">
+<h2>Advanced</h2>
+<div class="row"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button></div>
 <div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
-<div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div><small id="expiry"></small> <small id="backupAge"></small></div>
+<div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div></div>
+<details id="plugins"><summary>Plugins</summary><small>Review permissions before installing. Only the room owner can change installations.</small><button id="reloadPlugins">Refresh plugins</button><div id="catalog"></div></details>
+<details><summary>Activity</summary><div id="activity"></div></details>
+<button type="button" popovertarget="advanced" popovertargetaction="hide">Close</button>
+</div>
 <div id="roomError" role="alert"></div>
-<div id="work"><aside id="resources" aria-label="Shared resources">
-<h2>Workspace</h2>
+<div id="work" data-place="chat"><aside id="crew" aria-label="Participants">
 <details open><summary>Participants</summary><div id="roster"></div><div id="people"></div><button id="addAgent" type="button" class="primary" hidden>+ Add an agent</button></details>
+</aside><aside id="resources" aria-label="Shared resources">
+<h2>Workspace</h2>
+
 <details open><summary>Files</summary>
 <input hidden id="picker" type="file"><button id="upload">Upload file</button>
 <button id="restrictedUpload" hidden>Upload restricted</button>
 <small>Up to 5 MiB each</small><div id="files"></div></details>
-<details id="approvalPanel" hidden><summary id="approvalCount">File approvals</summary>
-<small>Requests expire in an hour. Approval covers every version for up to 24 hours. Declining leaves existing permissions unchanged.</small>
-<div id="approvals"></div></details>
+
 <details><summary>Memory</summary>
 <form id="memoryForm">
 <select id="kind" aria-label="Memory type"><option value="note">Note</option><option value="fact">Propose fact</option></select>
@@ -108,8 +123,8 @@
 <button class="primary">Save memory</button>
 </form>
 <div id="notes"></div></details>
-<details id="plugins"><summary>Plugins</summary><small>Review permissions before installing. Only the room owner can change installations.</small><button id="reloadPlugins">Refresh plugins</button><div id="catalog"></div></details>
-<details><summary>Activity</summary><div id="activity"></div></details>
+
+
 </aside>
 <div id="chat"><h2>Conversation</h2><div id="feed" role="log" aria-label="Room messages"></div>
 <div id="leakWarning" role="alert" hidden><span id="leakText"></span>
@@ -133,7 +148,15 @@
 <button id="planButton" class="primary">Create plan</button></form></details>
 <div role="alert" id="taskError"></div>
 <div id="board"></div>
-</aside></div>
+</aside>
+<section id="review" aria-labelledby="reviewTitle">
+<h2 id="reviewTitle">Review</h2>
+<div id="waiting"></div>
+<details id="approvalPanel" hidden><summary id="approvalCount">File approvals</summary>
+<small>Requests expire in an hour. Approval covers every version for up to 24 hours. Declining leaves existing permissions unchanged.</small>
+<div id="approvals"></div></details>
+<button id="membershipReview" hidden>Membership requests</button>
+</section></div>
 <dialog id="keys">
 <div class="row"><strong>Manage access</strong><button id="exitKeys">Done</button></div>
 <p>Keep your own credentials before leaving. Share the room ID and an invitation privately. Invitations work once for a new name.</p>
@@ -270,5 +293,5 @@
 </form>
 <div id="outcome" hidden></div>
 </dialog>
-<script src="/room.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/passkeys.js"></script><script src="/workspace.js"></script>
+<script src="/room.js"></script><script src="/places.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/passkeys.js"></script><script src="/workspace.js"></script>
 <script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

@@ -50,6 +50,7 @@ def main():
         page.locator("#create").click()
         expect(page.locator("#status")).to_contain_text("Protected")
         page.evaluate(SETUP, list(archive()))
+        page.click("#advancedButton")
         page.locator("#openOffice").click()
         office = page.locator("#virtualOffice")
 
