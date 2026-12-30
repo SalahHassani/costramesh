@@ -6,6 +6,11 @@
 - **M104, study prepared and not run:** 20 tasks, a script that runs one agent, a reviewed agent and a team with the same model and token limit, a judging sheet that hides which is which, and a report that says when the team did not do better. No results exist yet.
 - **M103, real runs:** every planned real run has a status, all **not run**, and a test refuses a passed one without a record.
 - **M105, shareable mission receipt** (schema 54): a coordinator previews and publishes a signed, read-only page about an accepted mission, with a link that expires and can be revoked. It is built from a list of allowed facts, and `verify_receipt.py` checks it without CostraMesh. Removal of private text from titles can miss things, so the preview matters.
+- **Independent check of M103 to M105**, faults found and fixed. No real or paid run was made:
+  - M105: a receipt listed every file a task ever made, also of rejected tries, and called them sources. It now lists the exact accepted files and code, and apart from them what the work was made from.
+  - M105: passwords and tokens on a command line, IPv6 addresses, hosts with a port and some folder paths stayed readable in check commands. Names that the publisher left out stayed in titles.
+  - M105: publishing and revoking are in the audit trail. The checker prints the signed content and refuses a receipt that names another key, and the page points to the public source of the checker instead of only the server's copy.
+  - M104: failed attempts counted as 0 tokens, a stopped study could not be scored, and a second run replaced paid results.
 - **Independent check of M99 to M102**, faults found and fixed:
   - M99: a tool in a container could plant a Git repository in its folder, and Git then ran a program of its choice on the owner's computer. Such a result is now refused. File names with accents arrive as written, and a password with `@` in it is removed from error messages.
   - M100: with `--repo FOLDER`, the branch went to the owner's folder and never to GitHub. It now goes to the folder's own remote, without commits the owner has not pushed. A second try could replace commits a person had added; nothing on the remote is replaced now. A diff too long to show whole is not published. Each published change is in the event trail.
