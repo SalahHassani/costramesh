@@ -10,9 +10,9 @@
 | Ways | **single**: one agent. **reviewed**: an author, a second agent that reviews, and one revision if the review does not support the result. **team**: one member lists facts and traps, one drafts, and a lead writes the answer from both |
 | Fairness | The same tool and model for every agent, the same token limit per task (120,000 by default) as a mission limit, the same time limit per run, and a new sandbox for each task. Order is random, so that a slow hour hits every way |
 | Variability | Each task and way three times by default: 180 tasks, up to about 420 runs |
-| Judge | One person who did not run the study and does not know which way made an answer |
-| Measured | Accepted as it is, corrections needed, tokens, cost (reported or estimated, unknown stays unknown), wall time, runs that did not finish |
-| Comparison | Task by task, the share of accepted repeats of each way against **single**. The report says so when a way did not do better |
+| Judge | One person who did not run the study and does not know which way made an answer. Agents are told not to mention other agents, drafts or reviews |
+| Measured | Accepted as it is, corrections needed, tokens, cost (reported or estimated, unknown stays unknown), wall time, runs that did not finish. A failed attempt counts with the tokens it used |
+| Comparison | Task by task, the share of accepted repeats of each way against **single**. The report says so when a way did not do better. A task that a stopped study did not try in all three ways is left out and counted |
 
 ## Run it
 
@@ -22,7 +22,7 @@ python -m examples.study sheet study/raw.json     # give the judge the -sheet fo
 python -m examples.study score study/raw.json     # after every item is judged
 ```
 
-Try `--tasks 2 --repeats 1` first to see what it costs. `run` uses your plan or a provider key.
+Try `--tasks 2 --repeats 1` with another output file first to see what it costs. An existing file is never replaced. `run` uses your plan or a provider key.
 
 The judge reads `sheet.md` and fills `accepted` (yes or no) and `corrections` (a number) in `judgments.csv`.
 

@@ -38,6 +38,8 @@ CONFIGS = ("single", "reviewed", "team")
 # The same for all three ways: the total tokens of one task, and its revisions.
 BUDGET = 120_000
 AGENT_NAMES = re.compile(r"\b(?:(?:Claude|Codex|Ollama|Anthropic|Openai) \d+|Author)\b")
+# Otherwise an answer tells the judge how it was made.
+ALONE = "Write only the answer, and do not mention other agents, drafts or reviews."
 FIELDS = ("item", "accepted", "corrections", "comment")
 
 
@@ -50,8 +52,7 @@ def load_tasks():
 
 def single(bench, names, task):
     key = bench.give(names[0], task["title"], task["instructions"])
-    run = bench.finish(bench.start(key))
-    return run, [run["id"]]
+    return bench.finish(bench.start(key))
 
 
 def reviewed(bench, names, task):
@@ -61,7 +62,7 @@ def reviewed(bench, names, task):
     rid = bench.start(key)
     run = bench.finish(rid)
     if run["state"] != "verifying":
-        return run, [rid]
+        return run
     body = {"run": rid, "reviewer": bench.agents[reviewer]}
     review = bench.call("POST", "/runtime/reviews", json=body)["id"]
     row: dict = {}
@@ -74,17 +75,13 @@ def reviewed(bench, names, task):
         row = next(item for item in rows if item["id"] == review)
     if row["verdict"] != "supports":
         given = json.dumps([row.get("findings"), row.get("disagreements")])
-        text = "A reviewer found this. Correct what is right about it.\n" + given
+        text = (
+            f"A reviewer found this. Correct what is right about it. {ALONE}\n{given}"
+        )
         decide(bench.call, rid, "revise", text[:4000])
         bench.revised = True
         run = bench.finish(rid)
-    # The review is a run of its own, and its tokens count.
-    found = [
-        item["id"]
-        for item in bench.call("GET", "/runtime/runs")
-        if item["id"] == row.get("review_run") or item["task"] == row.get("task")
-    ]
-    return run, [rid, *found[:1]]
+    return run
 
 
 def team(bench, names, task):
@@ -104,16 +101,15 @@ def team(bench, names, task):
         if run["state"] == "verifying":
             decide(bench.call, rid, "accept")
         elif run["state"] != "completed":
-            return run, parts
+            return run
     whole = bench.give(
         lead,
         task["title"],
         "Write the final answer. Use your teammates' facts and draft, and correct them "
-        f"where they are wrong.\n\n{text}",
+        f"where they are wrong. {ALONE}\n\n{text}",
         [facts, draft],
     )
-    run = bench.finish(bench.start(whole))
-    return run, [*parts, run["id"]]
+    return bench.finish(bench.start(whole))
 
 
 WAYS = {"single": (single, 1), "reviewed": (reviewed, 2), "team": (team, 3)}
@@ -138,7 +134,7 @@ def sandbox(folder, agent, size, scripted, limit, budget):
 
 
 def measure(bench, runs):
-    """What the runs of one task used, from the server's own reports."""
+    """What the runs of one attempt used, from the server's own reports."""
     found: dict = {"tokens": 0, "unknown_cost_attempts": 0, "runs": len(runs)}
     costs: dict[str, list] = {"reported_usd": [], "estimated_usd": []}
     for rid in runs:
@@ -162,14 +158,18 @@ def attempt(folder, agent, config, task, repeat, scripted, limit, budget):
     try:
         with sandbox(folder, agent, size, scripted, limit, budget) as (bench, names):
             started = time.monotonic()
-            run, runs = way(bench, names, task)
-            record["seconds"] = round(time.monotonic() - started, 1)
-            record["answer"] = said(run)
-            record["revised"] = getattr(bench, "revised", False)
-            if run["state"] not in ENDED[:2]:
-                reason = run["checkpoint"].get("reason") or ""
-                record["failure"] = f"{run['state']}: {reason}"[:300]
-            record |= measure(bench, [rid for rid in runs if rid])
+            try:
+                run = way(bench, names, task)
+                record["seconds"] = round(time.monotonic() - started, 1)
+                record["answer"] = said(run)
+                record["revised"] = getattr(bench, "revised", False)
+                if run["state"] not in ENDED[:2]:
+                    reason = run["checkpoint"].get("reason") or ""
+                    record["failure"] = f"{run['state']}: {reason}"[:300]
+            finally:
+                # An attempt that failed used tokens too. Every run counts, once.
+                runs = bench.call("GET", "/runtime/runs")
+                record |= measure(bench, [run["id"] for run in runs])
     except (httpx.HTTPError, TimeoutError, KeyError) as error:
         record["failure"] = f"{type(error).__name__}: {error}"[:300]
     return record
@@ -302,6 +302,18 @@ def score(records, key, judgments):
         (place["task"], place["config"], place["repeat"]): judgments[item]
         for item, place in key.items()
     }
+    # A study that stopped early has tasks that one way never tried. Counting them would
+    # compare the ways on different work.
+    done = {(r["task"], r["repeat"], r["config"]) for r in records}
+    whole = {
+        (task, repeat)
+        for task, repeat, _ in done
+        if all((task, repeat, config) in done for config in CONFIGS)
+    }
+    left_out = [r for r in records if (r["task"], r["repeat"]) not in whole]
+    records = [r for r in records if (r["task"], r["repeat"]) in whole]
+    if not records:
+        raise ValueError("No task was tried in all three ways.")
     configs: dict = {}
     shares: dict = {}
     for config in CONFIGS:
@@ -334,7 +346,11 @@ def score(records, key, judgments):
             word = "better" if ours > theirs else "worse" if ours < theirs else "same"
             counts[word] += 1
         against[config] = counts
-    return {"configs": configs, "against_single": against}
+    return {
+        "configs": configs,
+        "against_single": against,
+        "left_out": sorted({f"{r['task']} {r['repeat']}" for r in left_out}),
+    }
 
 
 def summary(result):
@@ -355,6 +371,11 @@ def summary(result):
         lines.append(
             f"{said_} Tasks better, same, worse: {counts['better']}, "
             f"{counts['same']}, {counts['worse']}."
+        )
+    if result["left_out"]:
+        lines.append(
+            "Left out, because not every way tried them: "
+            f"{len(result['left_out'])} task and repeat pairs."
         )
     lines.append(
         "A difference of a few tasks can be chance. One judge's view is one view."
@@ -398,6 +419,8 @@ def main():
         return show(chosen.results)
     if chosen.scripted == bool(chosen.agent):
         parser.error("Name one --agent, or use --scripted without one.")
+    if chosen.output.exists():
+        parser.error(f"{chosen.output} exists. Results that were paid for stay.")
     if "MESH_URL" in os.environ:
         return run_study(chosen)
     # A server of its own, so that nothing else changes the numbers.

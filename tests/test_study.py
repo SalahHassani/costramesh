@@ -1,5 +1,6 @@
 """M104: the study compares three ways of working, and its judge does not know which."""
 
+import contextlib
 import json
 import os
 import subprocess
@@ -122,3 +123,59 @@ def test_a_dispute_leads_to_one_revision(tmp_path):
     reviewed = records["reviewed"]
     assert reviewed["revised"] and not reviewed["failure"] and reviewed["answer"]
     assert not records["single"]["revised"] and not records["team"]["revised"]
+
+
+def test_a_stopped_study_compares_only_whole_tasks():
+    """A plan that runs out in the middle leaves tasks that one way never tried."""
+    tasks = [task["id"] for task in study.load_tasks()[:2]]
+    records = [fake(config, task) for task in tasks for config in study.CONFIGS][:-1]
+    _, _, key = study.blind(records, seed=1)
+    result = study.score(records, key, judged(key, lambda place: True))
+    assert result["against_single"]["team"] == {"better": 0, "same": 1, "worse": 0}
+    assert result["left_out"] == [f"{tasks[1]} 1"]
+    # Totals of ways that did a different number of tasks cannot be compared.
+    assert {found["judged"] for found in result["configs"].values()} == {1}
+    assert "them: 1 task" in study.summary(result)
+
+
+def test_a_failed_attempt_keeps_what_it_used(monkeypatch, tmp_path):
+    class Stub:
+        def call(self, method, path):
+            assert (method, path) == ("GET", "/runtime/runs")
+            return [{"id": "r1"}]
+
+        def report(self, run):
+            cost = {"reported_usd": 0.5, "estimated_usd": None}
+            return {
+                "tokens": {"input_tokens": 70, "output_tokens": 7},
+                "cost": {**cost, "attempts_of_unknown_cost": 0},
+            }
+
+    @contextlib.contextmanager
+    def sandbox(*_):
+        yield Stub(), ["one"]
+
+    def way(*_):
+        raise TimeoutError("The review gave no verdict.")
+
+    monkeypatch.setattr(study, "sandbox", sandbox)
+    monkeypatch.setitem(study.WAYS, "single", (way, 1))
+    task = study.load_tasks()[0]
+    found = study.attempt(tmp_path, "a", "single", task, 1, True, 1, 1)
+    assert "no verdict" in found["failure"]
+    assert (found["tokens"], found["reported_usd"], found["runs"]) == (77, 0.5, 1)
+
+
+def test_paid_results_are_never_replaced(tmp_path):
+    raw = tmp_path / "raw.json"
+    raw.write_text("paid")
+    done = subprocess.run(
+        [sys.executable, "-m", "examples.study", "run", "--scripted"]
+        + ["--output", str(raw)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode != 0 and "exists" in done.stderr
+    assert raw.read_text() == "paid"
