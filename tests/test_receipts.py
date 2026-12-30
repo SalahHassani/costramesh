@@ -1,9 +1,11 @@
 """M105: a signed receipt of an accepted mission that an outsider can read and check."""
 
+import hashlib
 import json
 import logging
 import subprocess
 import sys
+import uuid
 
 import office_team as team
 import pytest
@@ -26,7 +28,7 @@ ADDRESS = "http://10.1.2.3:8080/internal"
 HIDDEN = (RESULT, NOTE, CONSTRAINT, INSTRUCTIONS, KEY, EMAIL, FOLDER, ADDRESS)
 
 
-def accepted(client, ws, monkeypatch):
+def accepted(client, ws, monkeypatch, before=lambda room: None):
     """A sandbox whose mission was accepted, with private text all over it."""
     room = create(client)
     headers = team.owner(ws, room)
@@ -42,6 +44,7 @@ def accepted(client, ws, monkeypatch):
     rid = team.start(client, headers, "notes", allow_provider=True)
     wait_state(client, headers, rid, "verifying")
     team.control(client, headers, rid, "accept").raise_for_status()
+    before(room)
     client.post(
         "/operations/accept", headers=headers, json={"revision": 1, "note": NOTE}
     ).raise_for_status()
@@ -130,6 +133,15 @@ def test_private_text_and_secrets_stay_out(client, monkeypatch):
         stored = str(db.execute("select * from mission_receipts").fetchall())
     for made_one in (made, bare):
         assert made_one["path"].rsplit("/", 1)[1] not in stored
+
+
+def test_names_left_out_are_left_out_of_titles_too(client, monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "ADDRESS", "the desk of Ada")
+    with client.websocket_connect("/stream") as ws:
+        _, headers = accepted(client, ws, monkeypatch)
+        made = publish(client, headers, names=False)
+    text = client.get(made["path"]).text
+    assert "the desk of [name]" in text and "Ada" not in text
 
 
 def test_only_what_was_previewed_is_published(client, monkeypatch):
@@ -225,33 +237,98 @@ def test_the_request_log_does_not_keep_the_link(path, caplog):
     assert token not in caplog.text and "/receipt/" in caplog.text
 
 
-def test_sources_are_named_and_restricted_files_are_not(client, monkeypatch):
-    with client.websocket_connect("/stream") as ws:
-        _, headers = accepted(client, ws, monkeypatch)
+def test_a_receipt_lists_what_was_accepted_and_what_it_rests_on(client, monkeypatch):
+    """Files of another try are no part of the accepted work, and what a result was made
+    from is not what it produced."""
+    versions = {"open": 2, "closed": 1, "draft": 1}
+
+    def handed_in(_):
         with server.store.connect() as db:
-            room = db.execute("select room from mission_acceptances").fetchone()[0]
-            for fid, name, restricted in (
-                ("open", "facts.md", False),
-                ("closed", "salaries.md", True),
+            room = db.execute("select room from agent_runs").fetchone()[0]
+            for fid, name in (
+                ("open", "facts.md"),
+                ("closed", "salaries.md"),
+                ("draft", "rejected.md"),
             ):
                 db.execute(
                     "insert into files(room,id,name,restricted) values(%s,%s,%s,%s)",
-                    (room, fid, name, restricted),
+                    (room, fid, name, fid == "closed"),
                 )
-        used = [
-            {"file": fid, "name": name, "version": 1, "sha256": fid * 2}
-            for fid, name in (("open", "facts.md"), ("closed", "salaries.md"))
-        ]
-        monkeypatch.setattr(
-            receipts.footprint,
-            "produced",
-            lambda db, room, task: {"files": used, "code": []},
-        )
+                for version in (1, 2):
+                    db.execute(
+                        """insert into versions(room,id,version,author,content)
+                        values(%s,%s,%s,'Owner',%s)""",
+                        (room, fid, version, f"{fid}{version}".encode()),
+                    )
+            eid = uuid.uuid4()
+            db.execute(
+                """insert into knowledge_entries(room,id,owner,visibility)
+                values(%s,%s,'Owner','sandbox')""",
+                (room, eid),
+            )
+            db.execute(
+                """insert into knowledge_versions(room,entry,version,title,content,kind,
+                language) values(%s,%s,1,%s,'PRIVATE-FINDING','fact','en')""",
+                (room, eid, f"Prices from {EMAIL}"),
+            )
+            given = {
+                "artifacts": [
+                    {"file": fid, "version": versions[fid], "name": fid, "sha256": "x"}
+                    for fid in ("open", "closed")
+                ],
+                "evidence": [{"id": str(eid), "version": 1}],
+            }
+            db.execute(
+                """update agent_runs set checkpoint=jsonb_set(checkpoint,'{submission}',
+                (checkpoint->'submission')||%s::jsonb)""",
+                (json.dumps(given),),
+            )
+
+    with client.websocket_connect("/stream") as ws:
+        _, headers = accepted(client, ws, monkeypatch, handed_in)
         made = publish(client, headers)
+        bare = publish(client, headers, titles=False)
+    task = json.loads(client.get(made["path"] + ".json").json()["body"])["tasks"][0]
+    sha = hashlib.sha256(b"open2").hexdigest()
+    assert task["files"] == [{"name": "facts.md", "version": 2, "sha256": sha}]
+    assert task["left_out"] == 1
+    assert [source["name"] for source in task["sources"]] == ["Prices from [redacted]"]
     text = client.get(made["path"]).text
-    assert "facts.md" in text and "openopen" in text
-    assert "salaries.md" not in text and "closedclosed" not in text
-    assert "Restricted: 1 not shown." in text
+    for private in ("salaries", "rejected", "PRIVATE-FINDING", EMAIL):
+        assert private not in text
+    text = client.get(bare["path"]).text
+    assert "facts.md" not in text and "Prices" not in text and "Finding 1" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "private"),
+    [
+        ("gcc -I/home/carol/inc/x a.c", "carol"),
+        ("read /home/carol/My\\ Project/plan.md", "Project"),
+        ("ssh fe80::1ff:fe23:4567:890a", "890a"),
+        ("open localhost:8080/admin", "8080"),
+        ("psql db.prod.example.com:5432", "example"),
+        ("see www.customer.com/x", "customer"),
+        ("curl --password hunter2 x", "hunter2"),
+        ("curl -u carol:hunter22 x", "hunter22"),
+        ("deploy --token=abcdef123456", "abcdef"),
+        ("API_TOKEN=abc deploy", "abc"),
+        ("\\\\fileserver\\share\\x", "fileserver"),
+    ],
+)
+def test_private_forms_are_removed(text, private):
+    assert private not in receipts.clean(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "python -m pytest -q tests/unit/a.py",
+        "Fix the token count at 12:30:45 and/or/else",
+    ],
+)
+def test_plain_text_stays(text):
+    assert receipts.clean(text) == text
 
 
 def test_the_simulated_first_mission_gives_a_receipt_with_its_tests(client):

@@ -26,7 +26,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import audit_chain
 import deliverable
-import footprint
 import passkeys
 import redaction
 from access_control import protected
@@ -42,14 +41,24 @@ create table mission_receipts(
  primary key(room,id));
 """
 VERIFIER = str(Path(__file__).with_name("verify_receipt.py"))
-# Private places and addresses that are no credential, so redaction keeps them.
+# Private places and addresses that are no credential, and credentials on a command line
+# that are too short or too loose for the redaction of stored text. Here it is better to
+# remove too much.
 PLACES = re.compile(
     r"[a-z][a-z0-9+.-]*://\S+"
     r"|[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+    r"|(?<!\S)(?:-u|--user)[ =]\S+:\S+"
+    r"|--[\w-]*(?:password|passwd|passphrase|pwd|secret|token|credential|key)s?[ =]\S+"
+    r"|\b[\w-]*(?:password|passwd|passphrase|pwd|secret|token|credential|api[-_]?key)s?=\S+"
     r"|~[\\/]\S*"
-    r"|(?<![\w.])(?:[a-z]:)?(?:[\\/][\w.@-]+){2,}[\\/]?"
+    # Also right after an option of one letter, such as -I/home/name.
+    r"|(?:(?<![\w.])|(?<=\s-[a-z]))(?:[a-z]:)?(?:[\\/]+(?:[\w.@+%~-]|\\ )+){2,}[\\/]?"
+    r"|\blocalhost\b(?::\d+)?(?:/\S*)?"
+    r"|\bwww\.\S+"
     r"|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b"
-    r"|\b[\w-]+(?:\.[\w-]+)*\.(?:internal|local|lan|corp)\b(?::\d+)?",
+    r"|(?<![\w:])(?=[a-f:]*\d)(?=[\da-f:]*::|(?:[\da-f]{1,4}:){7})[\da-f:]{3,}(?![\w:])"
+    r"|\b[\w-]+(?:\.[\w-]+)*\.(?:internal|local|lan|corp)\b(?::\d+)?"
+    r"|\b[\w-]+(?:\.[\w-]+)+:\d{2,5}\b",
     re.IGNORECASE,
 )
 SHORT = 300
@@ -104,6 +113,50 @@ class Names:
         return self.seen.setdefault(name, f"{self.kind} {len(self.seen) + 1}")
 
 
+def results(db, room, entry, label):
+    """The exact files and code that were accepted, and how many may not be named."""
+    files: list = []
+    hidden = 0
+    for item in entry.get("files") or []:
+        row = db.execute(
+            """select f.name,encode(sha256(v.content),'hex'),f.restricted
+            from versions v join files f using(room,id)
+            where v.room=%s and v.id=%s and v.version=%s""",
+            (room, str(item.get("file") or item.get("id")), item["version"]),
+        ).fetchone()
+        if not row or row[2]:
+            hidden += 1
+            continue
+        name = label(row[0], f"File {len(files) + 1}")
+        files.append({"name": name, "version": item["version"], "sha256": row[1]})
+    desk = entry.get("workspace")
+    code = (
+        desk
+        and db.execute(
+            """select number,digest from workspace_revisions
+        where room=%s and workspace=%s and number=%s""",
+            (room, desk["id"], desk["revision"]),
+        ).fetchone()
+    )
+    return files, code and {"revision": code[0], "digest": code[1]}, hidden
+
+
+def findings(db, room, cited, label):
+    """The titles of the findings that a result cites. Their text stays private."""
+    named: list = []
+    for item in cited:
+        row = db.execute(
+            """select v.title from knowledge_versions v join knowledge_entries e
+            on e.room=v.room and e.id=v.entry
+            where v.room=%s and v.entry=%s and v.version=%s and e.visibility='sandbox'""",
+            (room, item["id"], item["version"]),
+        ).fetchone()
+        if row:
+            name = label(row[0], f"Finding {len(named) + 1}")
+            named.append({"name": name, "version": item["version"]})
+    return named, len(cited) - len(named)
+
+
 def statement(db, room, names=True, titles=True):
     """The public facts of the accepted mission, and the decision that they are about."""
     protected(db, room)
@@ -113,14 +166,32 @@ def statement(db, room, names=True, titles=True):
     called = dict(
         db.execute("select id::text,name from agents where room=%s", (room,)).fetchall()
     )
+    members = db.execute("select name from assignments where room=%s", (room,))
+    known = {*called.values(), *(name for (name,) in members)}
+    # A title can name the people that the publisher chose to leave out.
+    hide = re.compile(
+        r"(?<!\w)(?:"
+        + "|".join(map(re.escape, sorted(known, key=len)[::-1]))
+        + r")(?!\w)",
+        re.IGNORECASE,
+    )
+
+    def label(text, instead=None):
+        """A title, name or command as it may be shown, or what stands in for it."""
+        if not titles:
+            return instead
+        return clean(text if names or not known else hide.sub("[name]", str(text)))
+
     given = {item["task"]: item for item in manifest["tasks"]}
-    tasks, labels, approvals = [], {}, []
-    for number, entry in enumerate(accepted["record"]["tasks"], 1):
+    entries = accepted["record"]["tasks"]
+    labels = {entry["task"]: f"Task {n}" for n, entry in enumerate(entries, 1)}
+    tasks, approvals = [], []
+    for entry in entries:
         key = entry["task"]
-        label = labels[key] = f"Task {number}"
         run = db.execute(
-            """select agent::text from agent_runs where room=%s and task=%s
-            and state in ('verifying','completed') order by created desc limit 1""",
+            """select agent::text,checkpoint->'submission'->'evidence' from agent_runs
+            where room=%s and task=%s and state in ('verifying','completed')
+            order by created desc limit 1""",
             (room, key),
         ).fetchone()
         reviews = []
@@ -139,27 +210,12 @@ def statement(db, room, names=True, titles=True):
                         "resolved_by": person(row[3]),
                     }
                 )
-        sources: list = []
-        hidden = 0
-        seen = set()
-        for item in footprint.produced(db, room, key)["files"]:
-            found = db.execute(
-                "select restricted from files where room=%s and id=%s",
-                (room, item["file"]),
-            ).fetchone()
-            if not found or found[0]:
-                hidden += 1
-            elif (item["file"], item["version"]) not in seen:
-                seen.add((item["file"], item["version"]))
-                sources.append(
-                    {
-                        "name": clean(item["name"])
-                        if titles
-                        else f"File {len(sources) + 1}",
-                        "version": item["version"],
-                        "sha256": item["sha256"],
-                    }
-                )
+        files, code, hidden = results(db, room, entry, label)
+        sources, unnamed = findings(db, room, (run and run[1]) or [], label)
+        needs = db.execute(
+            "select requires from work_dependencies where room=%s and task=%s",
+            (room, key),
+        ).fetchall()
         for tool, approver, state in db.execute(
             """select tool,approver,state from tool_executions where room=%s and task=%s
             and approver is not null order by created,id""",
@@ -167,8 +223,8 @@ def statement(db, room, names=True, titles=True):
         ):
             approvals.append(
                 {
-                    "task": label,
-                    "tool": clean(tool) if titles else "Tool",
+                    "task": labels[key],
+                    "tool": label(tool, "Tool"),
                     "approver": person(approver),
                     "state": state,
                 }
@@ -176,25 +232,25 @@ def statement(db, room, names=True, titles=True):
         checks = [item for item in manifest["checks"] if item["task"] == key]
         tasks.append(
             {
-                "task": label,
-                "title": clean(entry["title"]) if titles else None,
+                "task": labels[key],
+                "title": label(entry["title"]),
                 "done_by": agent(called.get(run[0], run[0])) if run else None,
                 "accepted_by": person(entry["accepted_by"]),
                 "reviews": reviews,
                 "checks": [
                     {
-                        "name": None
-                        if not item["command"]
-                        else clean(item["command"])
-                        if titles
-                        else f"Check {index}",
+                        "name": item["command"]
+                        and label(item["command"], f"Check {index}"),
                         "state": item["state"],
                         "how": item["how"],
                     }
                     for index, item in enumerate(checks, 1)
                 ],
+                "builds_on": sorted(labels[k] for (k,) in needs if k in labels),
                 "sources": sources,
-                "sources_left_out": hidden,
+                "files": files,
+                "code": code,
+                "left_out": hidden + unnamed,
             }
         )
     limitations = [
@@ -209,7 +265,7 @@ def statement(db, room, names=True, titles=True):
     facts = {
         "mission": {
             "revision": accepted["mission"],
-            "objective": clean(accepted["record"]["objective"]) if titles else None,
+            "objective": label(accepted["record"]["objective"]),
         },
         "accepted": {
             "by": person(accepted["by"]),
@@ -306,14 +362,29 @@ def page(token, facts, key, signature, withdrawn):
                     for r in task["reviews"]
                 ],
             )
-            + "<h3>Sources</h3>"
+            + "<h3>Made from</h3>"
+            + table(
+                ("Source", "Version"),
+                [
+                    *((f"The result of {name}", "") for name in task["builds_on"]),
+                    *((s["name"], s["version"]) for s in task["sources"]),
+                ],
+            )
+            + "<h3>Accepted files</h3>"
             + table(
                 ("File", "Version", "SHA-256"),
-                [(s["name"], s["version"], s["sha256"]) for s in task["sources"]],
+                [
+                    *((f["name"], f["version"], f["sha256"]) for f in task["files"]),
+                    *(
+                        [("Code", task["code"]["revision"], task["code"]["digest"])]
+                        if task["code"]
+                        else []
+                    ),
+                ],
             )
         )
-        if task["sources_left_out"]:
-            parts.append(f"<p>Restricted: {task['sources_left_out']} not shown.</p>")
+        if task["left_out"]:
+            parts.append(f"<p>Restricted: {task['left_out']} not shown.</p>")
     parts.append(
         "<h2>Approvals of tool calls</h2>"
         + table(
