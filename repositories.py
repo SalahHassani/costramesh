@@ -22,6 +22,11 @@ create table task_changes(
 
 Sha = Annotated[str, Field(pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")]
 Path = Annotated[str, Field(min_length=1, max_length=4096)]
+PULLS = """
+alter table task_changes add redacted boolean not null default false,
+ add pull_url text, add pull_error text;
+"""
+
 DIFF = 420 * 1024
 FIELDS = (
     "repository",
@@ -60,12 +65,14 @@ class Changes(BaseModel):
 
 def save(db, room, run, body):
     values = body.model_dump()
-    values["diff"] = redaction.redact(values["diff"].replace("\0", ""))
+    plain = values["diff"].replace("\0", "")
+    values["diff"] = redaction.redact(plain)
+    hidden = values["diff"] != plain
     db.execute(
-        f"""insert into task_changes(room,run,{",".join(FIELDS)})
-        values(%s,%s,{",".join(["%s"] * len(FIELDS))})
+        f"""insert into task_changes(room,run,{",".join(FIELDS)},redacted)
+        values(%s,%s,{",".join(["%s"] * len(FIELDS))},%s)
         on conflict(room,run) do update set {",".join(f"{name}=excluded.{name}" for name in FIELDS)},
-        updated=clock_timestamp()""",
+        redacted=excluded.redacted,updated=clock_timestamp()""",
         (
             room,
             run,
@@ -73,16 +80,18 @@ def save(db, room, run, body):
                 Jsonb(values[name]) if isinstance(values[name], list) else values[name]
                 for name in FIELDS
             ),
+            hidden,
         ),
     )
 
 
 def load(db, room, run):
     row = db.execute(
-        f"select {','.join(FIELDS)} from task_changes where room=%s and run=%s",
+        f"select {','.join(FIELDS)},redacted,pull_url,pull_error from task_changes where room=%s and run=%s",
         (room, run),
     ).fetchone()
-    return dict(zip(FIELDS, row)) if row else None
+    names = (*FIELDS, "redacted", "pull_url", "pull_error")
+    return dict(zip(names, row)) if row else None
 
 
 def summary(db, room, run):
@@ -90,4 +99,107 @@ def summary(db, room, run):
     held = load(db, room, run)
     if not held:
         return None
-    return {key: value for key, value in held.items() if key != "diff"}
+    return {key: held[key] for key in FIELDS if key != "diff"}
+
+
+# Only a result that a person of the sandbox accepted, and that no later run replaced.
+ACCEPTED = """from task_changes c
+ join agent_runs r on r.room=c.room and r.id=c.run and r.state='completed'
+ join work_tasks w on w.room=r.room and w.key=r.task and w.status='completed'
+  and w.accepted=r.checkpoint->>'reviewer'
+ join assignments p on p.room=w.room and p.name=w.accepted and p.human
+ where c.room=%s and r.agent=%s and c.pull_url is null and not c.redacted
+  and r.checkpoint->'submission'->'changes'->>'head'=c.head
+  and not exists(select 1 from agent_runs n where n.room=r.room and n.task=r.task
+   and n.created>r.created)"""
+
+
+def waiting(db, room, agent):
+    """Accepted changes that have no pull request yet, with the text for one."""
+    found = db.execute(
+        f"""select c.run,c.head,c.base,c.branch,c.repository,c.truncated,r.task,
+        r.checkpoint,w.body->>'title',w.accepted,a.name {ACCEPTED.replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
+        order by r.created limit 10""",
+        (room, agent),
+    ).fetchall()
+    result = []
+    for run, head, base, branch, repository, cut, task, held, title, by, name in found:
+        result.append(
+            {
+                "run": str(run),
+                "head": head,
+                "base": base,
+                "branch": branch,
+                "repository": repository,
+                "title": redaction.redact(f"{task}: {title}")[:200],
+                "body": redaction.redact(
+                    describe(db, room, run, task, name, by, held, cut)
+                ),
+            }
+        )
+    return result
+
+
+def describe(db, room, run, task, agent, accepted_by, checkpoint, truncated):
+    """The evidence a pull request carries. It says plainly what was not checked."""
+    submission = checkpoint.get("submission", {})
+    reviews = db.execute(
+        """select a.name,v.verdict,v.confidence from agent_reviews v
+        join agents a on a.room=v.room and a.id=v.reviewer
+        where v.room=%s and v.subject_run=%s and v.verdict is not null order by a.name""",
+        (room, run),
+    ).fetchall()
+    tokens, cost, unknown, attempts = db.execute(
+        """select coalesce(sum(input_tokens+cached_input_tokens+output_tokens),0),
+        sum(amount_usd),coalesce(bool_or(basis='unknown'),false),count(*)
+        from usage_records where room=%s and run=%s""",
+        (room, run),
+    ).fetchone()
+    spent = (
+        "unknown" if cost is None else f"${cost:.4f}" + (" or more" if unknown else "")
+    )
+    checks = checkpoint.get("artifact_checks") or []
+    lines = [
+        submission.get("summary", "")[:2000],
+        "",
+        "## Task",
+        f"- Task `{task}`, run `{run}`, by the agent {agent}",
+        "- Task receipt: {receipt}",
+        "",
+        "## Review",
+        f"- Accepted by {accepted_by}",
+        *(
+            f"- Reviewed by the agent {name}: {verdict}, {confidence} confidence"
+            for name, verdict, confidence in reviews
+        ),
+        *([] if reviews else ["- No other agent reviewed it."]),
+        "",
+        "## Tests",
+        *(
+            f"- {item.get('name', item.get('kind', 'check'))}: {item.get('state', 'recorded')}"
+            for item in checks
+        ),
+        *([] if checks else ["- CostraMesh ran no automated checks on this change."]),
+        f"- The agent says it could not check: {submission.get('limitations') or 'nothing named'}"[
+            :2000
+        ],
+        "",
+        "## Cost",
+        f"- {tokens} tokens in {attempts} attempt(s), cost {spent}",
+    ]
+    if truncated:
+        lines += ["", "The diff shown for review was cut because it is long."]
+    return "\n".join(lines)[:20_000]
+
+
+def report(db, room, agent, run, url, error):
+    """Record what the worker did. Only an accepted change takes a report."""
+    if not db.execute(
+        f"select 1 {ACCEPTED} and c.run=%s", (room, agent, run)
+    ).fetchone():
+        return False
+    db.execute(
+        "update task_changes set pull_url=%s,pull_error=%s where room=%s and run=%s",
+        (url or None, redaction.redact(error) or None, room, run),
+    )
+    return True

@@ -4,6 +4,7 @@
     python join.py SERVER NAME          again, after a restart
 
 Add --repo URL_OR_FOLDER to let the agent work on your Git repository. It is remembered.
+With --pull-requests too, an accepted task becomes a draft pull request (needs GH_TOKEN).
 
 The keys are saved in a file that only you can read. While waiting, no model runs: the
 tool starts only when the agent has the turn."""
@@ -338,6 +339,7 @@ def start_worker(data, binary, report):
             str(root),
             *(isolated or ["--binary", binary]),
             *(["--repo", data["repo"]] if data.get("repo") else []),
+            *(["--pull-requests"] if data.get("pulls") else []),
         ],
         cwd=ROOT,
         env={**os.environ, "MESH_WORKER_TOKEN": data["worker_token"]},
@@ -347,6 +349,9 @@ def start_worker(data, binary, report):
 def main(arguments=None):
     arguments = list(sys.argv[1:] if arguments is None else arguments)
     repo = ""
+    pulls = "--pull-requests" in arguments
+    if pulls:
+        arguments.remove("--pull-requests")
     if "--repo" in arguments[:-1]:
         at = arguments.index("--repo")
         repo = arguments[at + 1]
@@ -368,8 +373,9 @@ def main(arguments=None):
         save(path, data)
     else:
         path, data = saved(url, given)
-    if repo:
-        data["repo"] = repo
+    if repo or pulls:
+        data["repo"] = repo or data.get("repo", "")
+        data["pulls"] = pulls or data.get("pulls", False)
         save(path, data)
     runtime = RUNTIMES[NAMES[data["tool"]]]()
     if not runtime.binary:

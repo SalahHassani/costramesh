@@ -26,7 +26,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]
 
 from bridges import isolation, storage
-from bridges.repository import GitError, Repository, branch_of
+from bridges.repository import GitError, Pulls, Repository, branch_of
 from bridges.runtimes import (
     INPUTS,
     RUNTIMES,
@@ -41,6 +41,7 @@ NOTE_SECONDS = 5
 LINE = 8 * 1024 * 1024
 LOG = 5 * 1024 * 1024
 DISK_SECONDS = 10
+PULL_SECONDS = 30
 LOAD_SECONDS = 2
 # The tool gets this as an argument, so it must not look like an option.
 SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}")
@@ -241,6 +242,7 @@ class Worker:
         disk=Disk(),
         load=Load(),
         repository=None,
+        pulls=None,
     ):
         self.gateway, self.runtime, self.options = gateway, runtime, options
         self.container = runtime.container
@@ -249,6 +251,8 @@ class Worker:
         self.disk, self.full = disk, False
         self.load = load
         self.repository = repository
+        self.pulls, self.published = pulls, 0.0
+        self.failed: set[str] = set()  # Tried again after a restart.
         self.process = str(uuid4())
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
@@ -397,6 +401,42 @@ class Worker:
                 if time.monotonic() - job.renewed > self.lease:
                     job.stop("The server could not be reached before the lease ended.")
 
+    def publish(self):
+        """Open pull requests for accepted changes that this computer still holds."""
+        if not self.pulls or "repository.pulls" not in self.accepts:
+            return
+        if time.monotonic() - self.published < PULL_SECONDS:
+            return
+        self.published = time.monotonic()
+        try:
+            reply = self.gateway.send("GET", "pulls")
+            for item in reply.json() if reply.is_success else []:
+                if (
+                    item["run"] in self.failed
+                    or item["repository"] != self.repository.name
+                ):
+                    continue
+                if self.repository.git(
+                    "cat-file", "-e", item["head"] + "^{commit}", check=False
+                )[0]:
+                    continue  # Another computer made it.
+                url, error = "", ""
+                receipt = (
+                    f"{self.gateway.http.base_url}".rstrip("/") + "/#run=" + item["run"]
+                )
+                try:
+                    url = self.pulls.open(item, receipt)
+                    self.say(f"Opened a draft pull request: {url}")
+                except (GitError, httpx.HTTPError, ValueError, KeyError) as problem:
+                    error = short(str(problem), 300)
+                    self.failed.add(item["run"])
+                    self.say(f"Could not open a pull request. {error}")
+                self.gateway.send(
+                    "POST", f"pulls/{item['run']}", json={"url": url, "error": error}
+                )
+        except (httpx.TransportError, ValueError):
+            pass  # The next look tries again.
+
     def run(self, once=False):
         """Claim work until stopped. Waiting for work never starts the tool."""
         self.recover()
@@ -409,6 +449,7 @@ class Worker:
             ready, busy = self.room_for_work(), 0
             while not self.finished.is_set():
                 threads = [thread for thread in threads if thread.is_alive()]
+                self.publish()
                 data = None
                 if not ready or len(threads) != busy:
                     ready, busy = self.room_for_work(), len(threads)
@@ -1035,6 +1076,15 @@ def main(arguments=None):
     parser.add_argument(
         "--base", default="", help="branch that tasks start from (the default branch)"
     )
+    parser.add_argument(
+        "--pull-requests",
+        action="store_true",
+        help="after a person accepts a task, push its branch and open a draft pull request",
+    )
+    parser.add_argument(
+        "--github-repo", default="", help="owner/name, if --repo does not say it"
+    )
+    parser.add_argument("--github-api", default="https://api.github.com")
     parser.add_argument("--agent-url", default="", help="address of an A2A agent")
     parser.add_argument("--a2a-version", choices=["1.0", "0.3"], default="1.0")
     parser.add_argument(
@@ -1103,6 +1153,16 @@ def main(arguments=None):
                     "commit and leave your folder as it is.",
                     file=sys.stderr,
                 )
+        pulls = None
+        if chosen.pull_requests:
+            if not repository:
+                parser.error("--pull-requests needs --repo.")
+            pulls = Pulls(
+                repository,
+                os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", ""),
+                chosen.github_api,
+                chosen.github_repo,
+            )
         worker = Worker(
             Gateway(
                 httpx.Client(base_url=address(chosen.url), timeout=60), token, secrets
@@ -1120,6 +1180,7 @@ def main(arguments=None):
             ),
             load=Load((chosen.memory_mb or 0) * storage.MIB, chosen.processes or 0),
             repository=repository,
+            pulls=pulls,
         )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(error, file=sys.stderr)

@@ -683,7 +683,14 @@
  modal.onclose=()=>{turn++;refresh=null;panel.replaceChildren()}
  window.addEventListener('mesh-mission-events',schedule)
  window.addEventListener('mesh-room-ended',()=>{drafts.clear();issued.clear();expanded.clear();modal.close()})
- window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule()})
+ window.addEventListener('mesh-office-connected',()=>{$('officeConnection').textContent='Connected';schedule();receipt()})
+ // A pull request links to the task that made it.
+ function receipt(){
+  const run=/^#run=([0-9a-f-]{36})$/.exec(location.hash)?.[1]
+  if(!run||modal.open)return
+  history.replaceState(null,'',location.pathname+location.search)
+  modal.showModal();navigate('Tasks',{run}).catch(reportOffice)
+ }
  window.addEventListener('mesh-office-reconnecting',()=>{$('officeConnection').textContent='Reconnecting…'})
  setInterval(()=>{if(modal.open&&authorization&&refresh&&live.includes(tab)&&!document.hidden)refresh().catch(reportOffice)},4000)
  // Nothing is polled for a tab nobody looks at. It catches up when it is seen again.

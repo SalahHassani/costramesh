@@ -1,11 +1,14 @@
 """Tasks in the owner's Git repository: a branch each, and only commits leave (M99)."""
 
+import json
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 import test_external_worker
 
-from bridges.repository import Repository, shown
+from bridges.repository import Pulls, Repository, shown
 
 desk = test_external_worker.desk
 
@@ -104,3 +107,85 @@ def test_a_name_never_carries_a_password():
         ("git@github.com:o/p.git", "github.com/o/p"),
     ):
         assert shown(address) == name
+
+
+@pytest.fixture
+def github():
+    """A stand-in for GitHub. It keeps every pull request that was asked for."""
+    asked = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            asked.append((self.path, self.headers["Authorization"], body))
+            self.send_response(201)
+            self.end_headers()
+            self.wfile.write(b'{"html_url": "https://github.example/o/p/pull/1"}')
+
+        def log_message(self, *arguments):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_port}", asked
+    server.shutdown()
+
+
+def publishing(desk, origin, api):
+    repository = Repository(str(origin), desk.folder / "one")
+    worker = desk.worker(
+        name="one",
+        repository=repository,
+        pulls=Pulls(repository, "owner-token", api, "o/p"),
+    )
+    assert worker.run(once=True) == ""
+    return worker
+
+
+def publish(worker):
+    worker.published = 0
+    worker.publish()
+
+
+def decide(desk, rid, action, **values):
+    run = desk.run(rid)
+    desk.client.post(
+        f"/runtime/runs/{rid}/control",
+        headers=desk.headers,
+        json={"action": action, "version": run["version"], **values},
+    ).raise_for_status()
+
+
+def test_an_accepted_task_becomes_one_draft_pull_request(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    publish(worker)
+    assert not asked and git(origin, "branch", "--format=%(refname:short)") == "main"
+    decide(desk, rid, "accept")
+    publish(worker)
+    publish(worker)
+
+    ((path, key, body),) = asked
+    branch = desk.run(rid)["changes"]["branch"]
+    assert (path, key) == ("/repos/o/p/pulls", "Bearer owner-token")
+    assert (body["draft"], body["head"], body["base"]) == (True, branch, "main")
+    assert rid in body["body"] and f"/#run={rid}" in body["body"]
+    assert "Accepted by " in body["body"] and "## Cost" in body["body"]
+    assert "0.0100" in body["body"] and "No other agent reviewed it." in body["body"]
+    # One commit leaves: the accepted state on the commit the task started from.
+    assert git(origin, "rev-list", "--count", f"main..{branch}") == "1"
+    assert git(origin, "show", f"{branch}:app.py") == "print('changed')"
+    assert desk.run(rid)["changes"]["pull_url"].endswith("/pull/1")
+
+
+def test_a_rejected_task_never_leaves(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    decide(desk, rid, "cancel", message="no")
+    publish(worker)
+    assert not asked and git(origin, "branch", "--format=%(refname:short)") == "main"
+    # Nor can a worker record a pull request for it.
+    reply = worker.gateway.send("POST", f"pulls/{rid}", json={"url": "https://x/1"})
+    assert reply.status_code == 409

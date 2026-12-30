@@ -152,3 +152,11 @@ Not run. Tests use a local repository and a scripted tool.
 1. On your computer: `python -m bridges.worker claude --root ~/agents/a --repo git@github.com:you/test.git`, and a second agent with `--root ~/agents/b`.
 2. Give each one a task that edits the same file. Both results show their own branch and diff.
 3. Check that `git ls-remote` shows no new branch, and that your checkout is unchanged.
+
+## A real draft pull request (M100)
+
+Not run. Tests use a stand-in for GitHub.
+
+1. `export GH_TOKEN=...` for a test repository, then start a worker with `--repo` and `--pull-requests`.
+2. Accept one task and reject another in the office.
+3. Within a minute there is one draft pull request, for the accepted task only. Check its text and its single commit. Merge or close it yourself.

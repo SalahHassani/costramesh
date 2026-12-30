@@ -172,6 +172,11 @@ class Usage(Model):
     requests: int | None = Field(default=None, ge=0, le=1_000_000)
 
 
+class Pulled(Model):
+    url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
+    error: str = Field(default="", max_length=300)
+
+
 class NewFinding(Model):
     title: str = Field(max_length=180, pattern=r"\S")
     content: str = Field(max_length=4000, pattern=r"\S")
@@ -1060,7 +1065,7 @@ def register(caller, body):
         "heartbeat_seconds": HEARTBEAT,
         "lease_seconds": LEASE,
         # What this server takes beyond version 1. A worker sends it only if named here.
-        "accepts": ["usage.requests", "repository.changes"],
+        "accepts": ["usage.requests", "repository.changes", "repository.pulls"],
         "released": released,
     }
 
@@ -1742,6 +1747,20 @@ def routes(access, store, policy):
                     body.usage.model_dump(),
                 )
             }
+
+    @router.get("/worker/pulls")
+    def worker_pulls(authorization: str = Header()):
+        with view(store, authorization) as caller:
+            return repositories.waiting(caller.db, caller.room, caller.agent)
+
+    @router.post("/worker/pulls/{rid}")
+    def worker_pulled(rid: UUID, body: Pulled, authorization: str = Header()):
+        with entry(store, authorization) as caller:
+            if not repositories.report(
+                caller.db, caller.room, caller.agent, rid, body.url, body.error
+            ):
+                raise HTTPException(409, "No accepted change waits for this.")
+            return {"recorded": True}
 
     @router.put("/worker/runs/{rid}/changes")
     def worker_commits(

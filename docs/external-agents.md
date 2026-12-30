@@ -126,6 +126,17 @@ With the one-line connect command, add `--repo URL_OR_FOLDER` to `join.py`. It i
 - Text that looks like a password or key shows as `[redacted]` in the diff on the server.
 - Without a container, a tool that may run commands can reach this computer, including the clone. See [isolation.md](isolation.md).
 
+### Draft pull requests
+
+Add `--pull-requests` (worker or `join.py`) and set `GH_TOKEN` to a token that may push to the repository and open pull requests. Use `--github-repo owner/name` when `--repo` is a folder.
+
+- Nothing is pushed until a person of the sandbox accepts the task. That person does not have to be you, so turn this on only where you trust everyone who may accept.
+- The branch gets one commit with the accepted state. Earlier attempts and steps in between stay on your computer.
+- The draft names the task, who accepted it, agent reviews, recorded checks, what the agent says it could not test, tokens and cost, and links to the task. CostraMesh does not run your repository's tests itself.
+- A rejected, cancelled or replaced result is never pushed. A diff that held text like a credential is not pushed either.
+- Merging stays with you, on GitHub.
+- A failed attempt shows on the task. Restart the worker to try again. Keep the worker running, or start it later: it then opens what is waiting.
+
 ### Limits on your computer
 
 | Limit | Value |

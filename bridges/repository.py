@@ -13,6 +13,8 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import httpx
+
 from bridges import storage
 from bridges.runtimes import INPUTS
 
@@ -277,6 +279,75 @@ class Repository:
             "diff": diff.decode(errors="replace"),
             "truncated": truncated,
         }
+
+
+class Pulls:
+    """Draft pull requests on GitHub, made with the owner's token. Merging stays by hand."""
+
+    def __init__(self, repository, token, api="https://api.github.com", name=""):
+        self.name = name or repository.name.removeprefix("github.com/")
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", self.name):
+            raise ValueError(
+                "Name the GitHub repository with --github-repo owner/name."
+            )
+        if not token:
+            raise ValueError("Pull requests need GH_TOKEN or GITHUB_TOKEN.")
+        self.repository, self.token = repository, token
+        self.api = api.rstrip("/")
+
+    def open(self, item, receipt):
+        """Push the accepted state as one commit, then open the draft. Answer its address.
+
+        Earlier attempts and steps in between were never accepted, so they stay here.
+        """
+        repository, branch = self.repository, item["branch"]
+        with repository.locked():
+            commit = repository.text(
+                "-c",
+                "user.name=CostraMesh agent",
+                "-c",
+                "user.email=agent@costramesh.invalid",
+                "commit-tree",
+                f"{item['head']}^{{tree}}",
+                "-p",
+                item["base"],
+                "-m",
+                f"{item['title']}\n\nCostraMesh run {item['run']}, accepted state of {item['head']}",
+            )
+            repository.git(
+                "push",
+                "--quiet",
+                "--force-with-lease",
+                "origin",
+                f"{commit}:refs/heads/{branch}",
+            )
+        repository.fetch()
+        headers = {
+            "Authorization": "Bearer " + self.token,
+            "Accept": "application/vnd.github+json",
+        }
+        url = f"{self.api}/repos/{self.name}/pulls"
+        with httpx.Client(timeout=60, headers=headers) as http:
+            reply = http.post(
+                url,
+                json={
+                    "title": item["title"],
+                    "head": branch,
+                    "base": repository.base_name(),
+                    "body": item["body"].replace("{receipt}", receipt),
+                    "draft": True,
+                },
+            )
+            if reply.status_code == 422:
+                # An earlier try may have opened it before its answer arrived.
+                found = http.get(
+                    url, params={"head": f"{self.name.split('/')[0]}:{branch}"}
+                )
+                if found.is_success and found.json():
+                    return found.json()[0]["html_url"]
+        if not reply.is_success:
+            raise GitError(f"GitHub refused the pull request ({reply.status_code}).")
+        return reply.json()["html_url"]
 
 
 def branch_of(task, run):
