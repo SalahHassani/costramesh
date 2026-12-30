@@ -334,6 +334,7 @@
    node.append(line)
   }
   if(profile.owner!==nameTag||!profile.shared)return node
+  if(link.members.length||link.trusted.length)node.append(exceptions(profile,link))
   const tool=field(node,'Tool on your computer',{type:'select',options:Object.entries(localTools),value:chosen.get(profile.id)?.tool||(localTools[profile.runtime]?profile.runtime:'claude')})
   const share=field(node,'What it may see',{type:'select',options:[['full','The task and the shared work of the mission'],['task','Only its task and what the task builds on']],value:chosen.get(profile.id)?.share||(profile.runtime==='a2a'?'task':'full')})
   const steps=typed('div','','officeCard')
@@ -353,6 +354,25 @@
   node.append(action('Create worker key',async()=>{
    issued.set(profile.id,(await request(path,'POST',{label:localTools[tool.value],share:share.value})).token);show();await refresh?.()
   },true),steps)
+  return node
+ }
+ // Another member's tasks need a container, unless the owner names that person here.
+ function exceptions(profile,link){
+  const node=typed('div','','officeCard'),path=member=>'/gateway/agents/'+profile.id+'/trust/'+encodeURIComponent(member)
+  node.append(typed('p','Tasks from other members run only in a container. If you allow someone, their tasks also run without one: as you, with your files and network.'))
+  for(const member of link.trusted){
+   const line=row()
+   line.append(typed('span',member+' may do without a container'),action('Withdraw for '+member,async()=>{await request(path(member),'DELETE');await refresh?.()}))
+   node.append(line)
+  }
+  const others=link.members.filter(member=>!link.trusted.includes(member))
+  if(others.length){
+   const member=field(node,'Allow one person',{type:'select',options:others.map(name=>[name,name])})
+   node.append(action('Allow without a container',async()=>{
+    if(!confirm('Tasks from '+member.value+' will run on your computer as you. Allow this?'))return
+    await request(path(member.value),'PUT');await refresh?.()
+   }))
+  }
   return node
  }
  async function agentMessages(view,keys){

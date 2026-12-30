@@ -14,16 +14,13 @@ create table worker_trust(
  foreign key(room,member) references assignments(room,name) on delete cascade);
 """
 
-# How far a task is followed back through delegations and reviews.
-DEPTH = 8
 
-
-def people(db, room, run, task, actor):
+def people(db, room, run, task, actor, agent):
     """Every member whose words are in this run, also through the agents they own."""
     seen: set[object] = set()
-    names, waiting = set(), [(run, task, actor)]
-    while waiting and len(seen) < DEPTH:
-        run, task, actor = waiting.pop()
+    names, waiting = set(), [(run, task, actor, agent)]
+    while waiting:
+        run, task, actor, agent = waiting.pop()
         if run in seen:
             continue
         seen.add(run)
@@ -31,24 +28,34 @@ def people(db, room, run, task, actor):
         names.update(
             row[0]
             for row in db.execute(
-                """select actor from work_events where room=%s
-                and ((task=%s and kind in ('task.created','task.edited'))
-                  or (kind='agent.run.decision' and payload->>'run'=%s
-                    and payload->>'action' in ('answer','revise','retry')))
+                """select actor from work_events where room=%s and task=%s
+                and (kind in ('task.created','task.edited','task.answered',
+                    'workspace.request_changes','workspace.rebase','workspace.merge')
+                  or (kind='agent.run.decision'
+                    and payload->>'action' in ('answer','revise','retry','resume')))
+                union (select actor from work_events where room=%s
+                  and kind='agent.role_changed' and payload->>'agent'=%s
+                  order by cursor desc limit 1)
+                union select i->'from'->>'name' from agent_runs r,
+                  jsonb_array_elements(coalesce(r.checkpoint->'inbox','[]')) i
+                  where r.room=%s and r.id=%s and i->'from'->>'type'='coordinator'
                 union select v.actor from primary_missions m
                   join primary_mission_versions v using(room,revision) where m.room=%s""",
-                (room, task, str(run), room),
+                (room, task, room, str(agent), room, run, room),
             ).fetchall()
         )
         waiting += db.execute(
-            """select p.id,p.task,p.actor from delegated_tasks t
+            """select p.id,p.task,p.actor,p.agent from delegated_tasks t
               join agent_delegations d on d.room=t.room and d.id=t.delegation
               join agent_runs p on p.room=d.room and p.id=d.run
               where t.room=%s and t.task=%s
-            union select p.id,p.task,p.actor from agent_reviews v
+            union select p.id,p.task,p.actor,p.agent from agent_reviews v
               join agent_runs p on p.room=v.room and p.id=v.subject_run
-              where v.room=%s and v.task=%s""",
-            (room, task, room, task),
+              where v.room=%s and v.task=%s
+            union select p.id,p.task,p.actor,p.agent from agent_questions q
+              join agent_runs p on p.room=q.room and p.id=q.run
+              where q.room=%s and q.task=%s""",
+            (room, task, room, task, room, task),
         ).fetchall()
     return [
         row[0]
@@ -65,13 +72,13 @@ def people(db, room, run, task, actor):
 def origins(db, room, run):
     """The members other than the agent's owner who this run comes from."""
     row = db.execute(
-        """select r.task,r.actor,a.owner from agent_runs r
+        """select r.task,r.actor,r.agent,a.owner from agent_runs r
         join agents a on a.room=r.room and a.id=r.agent where r.room=%s and r.id=%s""",
         (room, run),
     ).fetchone()
     if not row:
         return []
-    return [name for name in people(db, room, run, row[0], row[1]) if name != row[2]]
+    return [name for name in people(db, room, run, *row[:3]) if name != row[3]]
 
 
 def blocked(db, room, run):
@@ -90,6 +97,20 @@ def blocked(db, room, run):
         ).fetchall()
     }
     return [name for name in found if name not in allowed]
+
+
+def strangers(db, room, agent):
+    """Members whose messages wait while this agent works without a container."""
+    return [
+        row[0]
+        for row in db.execute(
+            """select p.name from assignments p join agents a on a.room=p.room and a.id=%s
+            where p.room=%s and p.name<>a.owner and not exists(select 1 from worker_trust t
+              where t.room=p.room and t.agent=a.id and t.member=p.name
+                and t.granted_by=a.owner)""",
+            (agent, room),
+        ).fetchall()
+    ]
 
 
 def allowed(db, room, agent):

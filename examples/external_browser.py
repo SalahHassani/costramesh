@@ -30,6 +30,14 @@ TASK = """async () => {
 }"""
 
 
+MEMBER = """async () => {
+  await api('/keys', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-Owner': owner},
+    body: JSON.stringify({name: 'Friend', human: true, role: 'coordinator'})
+  })
+}"""
+
+
 def look(page, name):
     """Nothing may be wider than the phone. Optionally keep a screenshot."""
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -134,7 +142,15 @@ def main():
         office.get_by_role("button", name="Add figure").click()
         expect(office.get_by_text("confirmed $0.02")).to_be_visible()
         look(page, "usage")
+        # The owner allows one person to do without a container, sees it and withdraws it.
+        page.evaluate(MEMBER)
         go(page, "Agents")
+        office.get_by_label("Allow one person").select_option("Friend")
+        office.get_by_role("button", name="Allow without a container").click()
+        expect(office.get_by_text("Friend may do without a container")).to_be_visible()
+        look(page, "exception")
+        office.get_by_role("button", name="Withdraw for Friend").click()
+        expect(office.get_by_text("Friend may do without a container")).to_have_count(0)
         for left in (1, 0):
             office.get_by_role("button", name="Revoke access").first.click()
             expect(office.get_by_role("button", name="Revoke access")).to_have_count(

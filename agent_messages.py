@@ -269,8 +269,10 @@ def coordinates(db, room, name):
     ).fetchone()
 
 
-def deliver(db, room, agent, run=None, *, acknowledged=True):
-    """Read pending messages. The runtime marks them delivered in the same transaction."""
+def deliver(db, room, agent, run=None, *, acknowledged=True, held=()):
+    """Read pending messages. The runtime marks them delivered in the same transaction.
+
+    Messages that the people in `held` wrote stay pending."""
     rows = db.execute(
         """select m.cursor,m.conversation,m.author,m.kind,m.text,e.sender,e.task,e.reply_to,
             e.evidence,g.name,e.correlation
@@ -279,8 +281,9 @@ def deliver(db, room, agent, run=None, *, acknowledged=True):
         join conversation_messages m using(room,conversation,cursor)
         left join agents g on g.room=e.room and g.id=e.sender
         where r.room=%s and r.agent=%s and r.state='pending'
+          and (e.sender is not null or m.author<>all(%s::text[]))
         order by r.cursor limit %s""",
-        (room, agent, DELIVERY_LIMIT),
+        (room, agent, list(held), DELIVERY_LIMIT),
     ).fetchall()
     received = []
     for (

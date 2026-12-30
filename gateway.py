@@ -369,8 +369,16 @@ def release(db, room, run, reason, retry=True):
 
 def exposed(db, room, run):
     """Whether another member's work runs on the owner's computer without their say."""
-    held = run["checkpoint"].get("trace", {}).get("isolation")
-    return held != "container" and bool(trust.blocked(db, room, run["id"]))
+    held = run["checkpoint"].get("held") or {}
+    if held.get("isolation") == "container":
+        return False
+    # Whose words this attempt got. What somebody writes later reaches only the next one.
+    people = held.get("people")
+    if people is None:
+        people = trust.origins(db, room, run["id"])
+    return bool(people) and not {*people}.isdisjoint(
+        trust.strangers(db, room, run["agent"])
+    )
 
 
 def authorized(caller, run, policy):
@@ -572,7 +580,9 @@ def shared(caller, payload, evidence):
 
 def start(caller, instance, worker, run, item, config, want):
     db, room = caller.db, caller.room
-    agent_runtime.receive_messages(db, room, run, config)
+    apart = worker[3] == "container"
+    held = [] if apart else trust.strangers(db, room, run["agent"])
+    agent_runtime.receive_messages(db, room, run, config, held)
     payload, evidence, role, _ = agent_runtime.work_packet(db, room, run, item, config)
     payload, evidence = shared(caller, payload, evidence)
     previous = run["checkpoint"]
@@ -595,6 +605,10 @@ def start(caller, instance, worker, run, item, config, want):
         reason="",
         progress=None,
         waits_for=None,
+        held={
+            "isolation": worker[3],
+            "people": trust.origins(db, room, run["id"]),
+        },
         trace={
             "attempt": number,
             "runtime": worker[1],
@@ -1691,7 +1705,9 @@ def routes(access, store, policy):
             own(db, room, agent, actor, authorization)
             if not trust.allow(db, room, agent, member, actor):
                 raise HTTPException(404, "Name another person of this sandbox.")
-            worker_event(db, room, agent, "agent.trust.granted", member=member)
+            worker_event(
+                db, room, agent, "agent.trust.granted", member=member, by=actor
+            )
             return {"trusted": trust.allowed(db, room, agent)}
 
     @router.delete("/agents/{agent}/trust/{member}")
@@ -1699,7 +1715,9 @@ def routes(access, store, policy):
         with access(authorization, "mission.manage") as (db, room, actor):
             own(db, room, agent, actor, authorization)
             if trust.withdraw(db, room, agent, member):
-                worker_event(db, room, agent, "agent.trust.withdrawn", member=member)
+                worker_event(
+                    db, room, agent, "agent.trust.withdrawn", member=member, by=actor
+                )
             return {"trusted": trust.allowed(db, room, agent)}
 
     @router.put("/agents/{agent}/pause")

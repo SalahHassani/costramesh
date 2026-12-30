@@ -319,10 +319,10 @@ def tool_step(db, room, run, principal, policy):
     runs.transition(db, room, run, "ready", pending_tool=None)
 
 
-def receive_messages(db, room, run, config):
+def receive_messages(db, room, run, config, held=()):
     if "agent.message" not in config["permissions"]:
         return
-    received = agent_messages.deliver(db, room, run["agent"], run["id"])
+    received = agent_messages.deliver(db, room, run["agent"], run["id"], held=held)
     if not received:
         return
     inbox = [*run["checkpoint"].get("inbox", []), *received]
