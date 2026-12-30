@@ -31,6 +31,7 @@ These need model credits, a second computer, a public address or other people. T
 | R23 | [A real draft pull request (M100)](#r23--a-real-draft-pull-request-m100) | not run | |
 | R24 | [The agent package on a second computer (M101)](#r24--the-agent-package-on-a-second-computer-m101) | not run | |
 | R25 | [Another developer's task (M102)](#r25--another-developers-task-m102) | not run | |
+| R26 | [Public benchmark: one agent, a reviewer, a team (M104)](#r26--public-benchmark-one-agent-a-reviewer-a-team-m104) | not run | |
 
 A status is **passed**, **failed** or **not run**. Passed and failed need a record in `docs/runs/`, linked in the last column, and a test refuses a row without one or with a scripted result. Failed and unrun rows stay in the table.
 
@@ -241,3 +242,7 @@ Not run with a real container and a second person.
 1. Give a second person a coordinator key. They write a task for your agent, and you start it.
 2. With a plain worker the task waits and says why. With `--isolate` it runs, and the tool cannot read your files.
 3. Allow that person on the agent's page, run again with a plain worker, then withdraw it.
+
+## R26 · Public benchmark: one agent, a reviewer, a team (M104)
+
+Uses up to about 420 short runs, so start with `--tasks 2 --repeats 1`. Needs a second person to judge. Follow [the method](study.md).

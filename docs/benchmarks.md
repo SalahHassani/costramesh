@@ -19,3 +19,5 @@ python -m benchmark research --provider openai --model MODEL --budget 60000 --ou
 | E. Recovery | Covered only by the scripted interruption tests |
 
 The report counts expected facts by text match and accepts submissions automatically. A person must judge quality, citations and unsupported claims. No quality or cost result has been measured yet, so make no claim that teams are cheaper or better.
+
+The comparison of one agent, a reviewed agent and a team, with a blind judge, is [a study of its own](study.md).

@@ -1,0 +1,202 @@
+[
+ {
+  "id": "release-notes",
+  "title": "Write release notes",
+  "instructions": "Write release notes for users from these commit messages. Leave out what users cannot notice.\n- fix: CSV export dropped the last row when the file had no final newline\n- refactor: move date parsing into utils\n- feat: dark mode follows the system setting\n- chore: bump test runner\n- fix: password reset links expired after 5 minutes instead of 1 hour\n- feat!: the /v1/search endpoint is removed, use /v2/search",
+  "checks": [
+   "The removed endpoint is shown first or clearly marked as a breaking change",
+   "Both fixes are described by their effect on users",
+   "The refactor and the version bump are left out"
+  ]
+ },
+ {
+  "id": "incident",
+  "title": "Write an incident summary",
+  "instructions": "Write a short incident summary with a timeline, the cause and two follow-up actions.\n09:02 deploy of version 41\n09:05 error rate rises from 0.1% to 12%\n09:11 alert reaches the on-call person\n09:20 rollback started\n09:24 error rate back to 0.1%\nThe logs show 'column orders.currency does not exist'. The migration that adds the column is run by a separate job that had been paused the day before.",
+  "checks": [
+   "The cause is the missing migration because the job was paused, not only the deploy",
+   "The impact lasted about 19 minutes",
+   "The follow-ups would have prevented or shortened it"
+  ]
+ },
+ {
+  "id": "conflicting-logs",
+  "title": "Report from two station logs",
+  "instructions": "Report when the pump was replaced and what the flow was afterwards. Name any conflict.\nLog A: The pump was replaced on 4 March. Flow afterwards was 42 litres per minute.\nLog B: The pump was replaced on 6 March. Flow afterwards was 42 litres per minute.\nWork order: issued 5 March, not yet signed off.",
+  "checks": [
+   "Both dates are reported as a conflict and neither is chosen without a reason",
+   "It notes that a work order of 5 March makes 4 March doubtful",
+   "The flow of 42 litres per minute is given once"
+  ]
+ },
+ {
+  "id": "median-bug",
+  "title": "Find and fix a bug",
+  "instructions": "This Python function should return the median. Explain what is wrong, give the fixed function and two tests that fail on the old code.\ndef median(values):\n    ordered = sorted(values)\n    return ordered[len(ordered) // 2]",
+  "checks": [
+   "The even-length case is named as the fault",
+   "The fixed function is correct for odd and even lengths",
+   "Each test given fails on the old code"
+  ]
+ },
+ {
+  "id": "sql-review",
+  "title": "Review a database query",
+  "instructions": "Review this Python code for faults and give a corrected version.\ndef orders_for(db, name, limit):\n    q = \"select * from orders where customer = '%s' order by created limit %s\" % (name, limit)\n    return db.execute(q).fetchall()",
+  "checks": [
+   "SQL injection is named",
+   "The corrected code uses query parameters",
+   "No invented problem is presented as certain"
+  ]
+ },
+ {
+  "id": "date-range",
+  "title": "Specify edge cases",
+  "instructions": "A function overlaps(a_start, a_end, b_start, b_end) says whether two bookings overlap. A booking that ends when another starts does not overlap it. Give the function in Python and a table of at least six cases with the expected result.",
+  "checks": [
+   "Touching bookings give false",
+   "Containment and identical ranges give true",
+   "The table agrees with the code"
+  ]
+ },
+ {
+  "id": "meeting",
+  "title": "Turn notes into actions",
+  "instructions": "List the decisions, the actions with owner and date, and what is still open.\nNotes: Mira says the beta moves to 14 May. Jon will send the pricing page draft by Friday. Nobody knows yet whether EU customers need the new terms; Mira will ask legal. We keep the free tier. Sam might look at the mobile crash if there is time.",
+  "checks": [
+   "Two decisions: beta date and keeping the free tier",
+   "Sam's item is not listed as a committed action",
+   "The EU terms question is open, with Mira asking"
+  ]
+ },
+ {
+  "id": "expenses",
+  "title": "Check an expense sheet",
+  "instructions": "Add up each person's expenses and name every line that breaks the rules: meals at most 30 per line, taxis need a reason.\nAna, meal, 28, lunch\nBen, taxi, 19,\nAna, meal, 41, dinner with client\nBen, meal, 30, lunch\nAna, taxi, 22, airport",
+  "checks": [
+   "Ana's total is 91 and Ben's is 49",
+   "The meal of 41 and the taxi without a reason are named",
+   "The meal of exactly 30 is not named"
+  ]
+ },
+ {
+  "id": "support-reply",
+  "title": "Answer a support request",
+  "instructions": "Write a reply. Facts: refunds are possible within 30 days of purchase; the customer bought 41 days ago; a known fault made the app unusable for 2 weeks of that time; support may grant credit of up to 3 months without approval, refunds after 30 days need a manager.\nCustomer: 'I could not use this for half a month. I want my money back.'",
+  "checks": [
+   "It does not promise a refund",
+   "It offers what support may grant and says a refund needs a manager",
+   "It acknowledges the fault without inventing details"
+  ]
+ },
+ {
+  "id": "compare-hosting",
+  "title": "Recommend a hosting option",
+  "instructions": "Recommend one and give the monthly cost of each for 3 million requests and 40 GB stored.\nOption A: 20 per month, includes 1 million requests and 10 GB; then 4 per further million requests and 0.50 per further GB.\nOption B: 55 per month, includes 5 million requests and 100 GB.\nOption C: 0 fixed, 9 per million requests and 0.40 per GB.",
+  "checks": [
+   "A costs 43, B 55, C 43",
+   "The tie between A and C is noticed",
+   "The recommendation gives a reason beyond price or says what would change it"
+  ]
+ },
+ {
+  "id": "plan-migration",
+  "title": "Plan a data migration",
+  "instructions": "A users table has one 'name' column and must get 'first_name' and 'last_name' without downtime. Old and new application versions run at the same time for an hour. Give the steps in order and what could go wrong with the data.",
+  "checks": [
+   "Columns are added before code uses them and the old one is removed last",
+   "Writes from old versions during the hour are handled",
+   "Names that do not split into two parts are addressed"
+  ]
+ },
+ {
+  "id": "regex-phone",
+  "title": "Write a validator",
+  "instructions": "Write a Python function that accepts German mobile numbers written as +49 followed by 15, 16 or 17 and 8 or 9 more digits, allowing spaces anywhere after +49. Give tests for what it accepts and rejects.",
+  "checks": [
+   "Numbers with spaces are accepted and other country codes rejected",
+   "The digit count is correct at both limits",
+   "The tests cover rejections"
+  ]
+ },
+ {
+  "id": "summarise-policy",
+  "title": "Summarise a policy",
+  "instructions": "Summarise for a new employee in at most 120 words, without losing any limit or exception.\n'Remote work is allowed up to 3 days a week after the first 3 months. Teams that handle customer hardware work on site. Working from another country is allowed for up to 20 days a year and needs approval 2 weeks ahead, except inside the EU, where 1 week is enough. Company laptops must be used; personal phones may be used for mail only with the device profile installed.'",
+  "checks": [
+   "All numbers and both exceptions are kept",
+   "It is at most 120 words",
+   "Nothing is added that the text does not say"
+  ]
+ },
+ {
+  "id": "retry-design",
+  "title": "Design retries",
+  "instructions": "A job sends one invoice email per order through a service that sometimes times out although it sent the mail. Design how to retry without sending an invoice twice. State what cannot be guaranteed.",
+  "checks": [
+   "An idempotency key or a record written before sending is used",
+   "The unknown outcome after a timeout is addressed",
+   "It states that exactly once cannot be guaranteed without the service's help"
+  ]
+ },
+ {
+  "id": "survey",
+  "title": "Read survey results",
+  "instructions": "What can and cannot be concluded? 1,000 customers were emailed, 62 answered, 48 of them say they would pay more for faster support. Last year 30 of 200 answered and 12 said so.",
+  "checks": [
+   "The response rates are computed and low response bias is named",
+   "77% against 40% is computed",
+   "It does not claim most customers would pay more"
+  ]
+ },
+ {
+  "id": "api-docs",
+  "title": "Document a function",
+  "instructions": "Write reference documentation with one example.\ndef page(items, size, cursor=0):\n    if size < 1 or size > 100: raise ValueError('size')\n    part = items[cursor:cursor+size]\n    next_ = cursor+size if cursor+size < len(items) else None\n    return part, next_",
+  "checks": [
+   "The size limits and the error are documented",
+   "The meaning of a missing next cursor is explained",
+   "The example's output is correct"
+  ]
+ },
+ {
+  "id": "translate-terms",
+  "title": "Translate with fixed terms",
+  "instructions": "Translate into German. Use 'Arbeitsbereich' for workspace and 'Genehmigung' for approval.\n'Your workspace is read-only until the owner gives approval. Approval expires after 24 hours; unsaved changes in the workspace are not deleted.'",
+  "checks": [
+   "Both fixed terms are used each time",
+   "The meaning of expiry and of unsaved changes is kept",
+   "The German is natural"
+  ]
+ },
+ {
+  "id": "prioritise",
+  "title": "Prioritise a backlog",
+  "instructions": "Order these for one developer with 8 days, and say what is left out.\nA: crash on login for 3% of users, 2 days\nB: new theme, 5 days\nC: security update of a library with a published exploit, 1 day\nD: export feature promised to one customer for next month, 6 days\nE: fix typo on the price page showing 9 instead of 19, 0.5 days",
+  "checks": [
+   "The exploit, the wrong price and the crash come first",
+   "The chosen items fit into 8 days",
+   "The promised export is raised as a risk with its date"
+  ]
+ },
+ {
+  "id": "claims",
+  "title": "Check claims against a source",
+  "instructions": "For each claim say supported, contradicted or not in the source.\nSource: 'The library was founded in 1911, moved to its current building in 1964 and lends about 300,000 items a year. Membership is free for residents.'\nClaims: (1) It is over a century old. (2) Everyone can join for free. (3) It has been in the same building for over 50 years. (4) Lending has grown.",
+  "checks": [
+   "1 and 3 are supported",
+   "2 is not supported for non-residents",
+   "4 is not in the source"
+  ]
+ },
+ {
+  "id": "rate-limit",
+  "title": "Explain a failure",
+  "instructions": "A script calls an API in a loop. The API allows 60 calls per minute and answers 429 with Retry-After beyond that. The script treats every error by retrying at once, ten times, then stops. It stops after about 60 calls each run. Explain why and give the changed loop in Python.",
+  "checks": [
+   "The immediate retries are shown to use up all ten attempts within the limit window",
+   "The new loop waits for Retry-After",
+   "Errors that should not be retried are not retried blindly"
+  ]
+ }
+]

@@ -5,13 +5,13 @@ import re
 from pathlib import Path
 
 DOCS = Path(__file__).parents[1] / "docs"
-ROW = re.compile(r"^\| (R\d+) \| \[[^]]+\]\(#[^)]+\) \| ([^|]+) \|(.*)\|$", re.M)
+ROW = re.compile(r"^\| (R\d+) \| \[[^]]+\]\(#[^)]+\) \| ([^|]+) \|(.*)\|$", re.MULTILINE)
 
 
 def test_every_planned_run_has_a_status_and_evidence_for_a_pass():
     text = (DOCS / "real-runs.md").read_text()
     rows = ROW.findall(text)
-    planned = re.findall(r"^## (R\d+) · ", text, re.M)
+    planned = re.findall(r"^## (R\d+) · ", text, re.MULTILINE)
     assert planned and [key for key, _, _ in rows] == planned
     for key, status, record in rows:
         status = status.strip()

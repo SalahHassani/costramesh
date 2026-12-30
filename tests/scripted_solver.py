@@ -6,6 +6,7 @@ Ollama server on this computer.
 """
 
 import json
+import os
 import re
 import sys
 import time
@@ -31,7 +32,8 @@ def solve(context):
     title, text = context["task"], context["instructions"]
     if context["review"]:
         claim = context["review"]["claim"]
-        right = totals(claim) == stated(claim)
+        # A test of the revision after a dispute sets this.
+        right = totals(claim) == stated(claim) and not os.getenv("SCRIPTED_DISPUTE")
         verdict = "supports" if right else "disputes"
         rest = [] if right else ["The totals do not match the table."]
         checks = [
