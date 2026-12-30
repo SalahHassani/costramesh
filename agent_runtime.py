@@ -952,8 +952,13 @@ def finish(store, policy, step, state, output, receipt):
                 step.room,
                 run,
                 "failed",
-                "The model's answer was cut off at its output limit. Raise the agent's"
-                " maximum output tokens and start again.",
+                "The answer is incomplete and was not used. "
+                + model_adapters.cut_reason(receipt["stop"])
+                + (
+                    " Raise the agent's maximum output tokens and start again."
+                    if receipt["stop"] in ("length", "max_tokens")
+                    else ""
+                ),
             )
         elif state != "completed":
             block_task(

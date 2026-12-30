@@ -194,9 +194,8 @@ def finish(store, policy, job, state, text, receipt):
         if not access and state != "indeterminate":
             state = "cancelled"
         if state == "incomplete":
-            receipt["reason"] = (
-                "The model reached its output limit. The answer is incomplete."
-            )
+            why = model_adapters.cut_reason(receipt["stop"])
+            receipt["reason"] = why + " The answer is incomplete."
         # A cut plan is never published. A cut reply is shown, and says that it is cut.
         if access and (
             state == "completed"
@@ -207,7 +206,7 @@ def finish(store, policy, job, state, text, receipt):
             )
         ):
             if state == "incomplete":
-                text += "\n\n[Incomplete: the model reached its output limit.]"
+                text += f"\n\n[Incomplete. {why}]"
             if job.context.get("intent") == "mission_plan":
                 try:
                     with db.transaction():

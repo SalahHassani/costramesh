@@ -1,9 +1,11 @@
 """M92: answers arrive whole or say that they are not, and a slow model keeps its lease."""
 
 import json
+import re
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import httpx
 import pytest
@@ -87,6 +89,31 @@ def test_an_answer_cut_by_the_model_is_incomplete(monkeypatch, provider, reply):
     state, text, receipt = generation.run_model(route, "k", "s", ASK, 64)
     assert (state, text) == ("incomplete", "Half")
     assert receipt["stop"] in ("length", "max_tokens")
+
+
+def test_a_refusal_is_incomplete_and_not_called_an_output_limit(monkeypatch):
+    reply = {
+        "content": [{"type": "text", "text": "Half"}],
+        "stop_reason": "refusal",
+        "usage": {"input_tokens": 1, "output_tokens": 1},
+    }
+    answering(monkeypatch, reply)
+    state, _, receipt = generation.run_model(
+        {**ROUTE, "provider": "anthropic"}, "k", "s", ASK, 64
+    )
+    assert state == "incomplete"
+    assert model_adapters.cut_reason(receipt["stop"]) == (
+        "The model service ended the answer early (refusal)."
+    )
+
+
+def test_every_compose_service_that_calls_models_gets_the_settings():
+    root = Path(__file__).parent.parent
+    services = re.split(r"\n  (?=\w+:\n)", (root / "compose.yaml").read_text())
+    calling = [text for text in services if text.startswith(("app:", "worker:"))]
+    assert len(calling) == 2
+    for text in calling:
+        assert "MESH_MODEL_TIMEOUT:" in text and "MESH_OLLAMA_CONTEXT:" in text
 
 
 def test_a_call_longer_than_thirty_seconds_succeeds():

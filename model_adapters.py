@@ -13,6 +13,7 @@ CUT = frozenset(
         "model_context_window_exceeded",
         "pause_turn",
         "content_filter",
+        "refusal",
     )
 )
 
@@ -26,6 +27,13 @@ def lease_seconds() -> int:
     """How long a worker holds a step for one request: more than the request can take,
     with the connection and the wait each allowed the full timeout."""
     return max(150, int(2 * timeout()) + 30)
+
+
+def cut_reason(stop) -> str:
+    """Why an answer is incomplete, in words for a person."""
+    if stop in ("length", "max_tokens"):
+        return "The model reached its output limit."
+    return f"The model service ended the answer early ({stop})."
 
 
 class Rejected(Exception):

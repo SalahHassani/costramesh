@@ -207,16 +207,17 @@
    const run=await workspaceRequest('/conversations/'+picker.value+'/reply','POST',{
     key:crypto.randomUUID(),agent:agent.id,allow_external:agent.provider!=='deterministic',output_language:language.value.trim()||null
    })
-   let state=run.state
+   let state=run.state,why=''
    for(let check=0;check<90&&['queued','running'].includes(state)&&ticket===generation;check++){
     await new Promise(resolve=>setTimeout(resolve,750))
     if(ticket!==generation)return
     const runs=await workspaceRequest('/conversations/'+picker.value+'/runs')
-    state=runs.find(item=>item.id===run.id)?.state||state
+    const found=runs.find(item=>item.id===run.id)
+    state=found?.state||state;why=found?.receipt?.reason||''
    }
    if(state!=='completed'&&state!=='incomplete')throw Error('Reply '+state+'. Use Read messages to check again.')
    await load()
-   if(state==='incomplete')throw Error('The reply reached the model\'s output limit and is incomplete.')
+   if(state==='incomplete')throw Error(why||'The reply is incomplete.')
   }),element('h3','Open conversation'),title,visibility,peers,action('Create conversation',async()=>{
    await workspaceRequest('/conversations','POST',{title:title.value,visibility:visibility.value,agents:[...peers.selectedOptions].map(option=>option.value)})
    if(ticket===generation)await conversations()
