@@ -1,6 +1,6 @@
 # Threat model and security review
 
-State: M96, 30 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#6-independent-review-m50-m54-m64) says what another person should do.
+State: M96, 30 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#r9--independent-review-m50-m54-m64) says what another person should do.
 
 ## What we protect, and from whom
 

@@ -64,7 +64,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Tests | 6 new tests of the reports: every field, lost, failed, refused and cancelled runs, help by a person, comparison of kinds of agents, other sandboxes and workers' keys, and amounts that are never added. All 9 missions with scripted Claude Code, Codex and a local model, 31 results: 29 right, 2 not checked because the test container was not set up in that run. Full suite: 382 passed, 7 skipped, 2 failed: a missing line in `.dockerignore`, and a test that listed the exact events. Both were corrected, and both files passed when run again |
 | Security | Reports are for coordinators only. The `adversary` mission found no way to use a worker's key outside its own run |
 | Limits | No real model was used, so nothing here says how good a model is. The version of a model is what the provider answers with, and Codex does not name one. Confirmed and invoiced amounts exist per period, not per run |
-| Docs | [Validation](../validation.md), [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Docs | [Validation](../validation.md), [real runs](../real-runs.md#r7--all-missions-with-real-agents-m53-m61) |
 | Remaining | Section 4 of the real runs |
 
 ## M62 · Agent interoperability
@@ -110,7 +110,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Security | See [the findings](../threat-model.md#findings). No finding was critical. S3 was the most serious |
 | Limits | The author of the code did the review. Backups are not encrypted yet, and there is no limit for requests from one address. Both come with M65 |
 | Docs | [Threat model](../threat-model.md), [attack surface](../attack-surface.md), [security](../security.md), [isolation](../isolation.md#check-it-on-your-computer) |
-| Remaining | [Independent review](../real-runs.md#6-independent-review-m50-m54-m64) |
+| Remaining | [Independent review](../real-runs.md#r9--independent-review-m50-m54-m64) |
 
 ## M65 · Several hosts and recovery
 
@@ -156,7 +156,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Security | A record cannot be changed through the server. Common credentials are refused. What only people may see is not given to agents, and events name only the number |
 | Limits | An agent's unverified claim reaches others before a person has looked, unless you choose otherwise. Search compares words. No real model has used it |
 | Docs | [Shared memory](../shared-memory.md), [agent memory](../memory.md) |
-| Remaining | A run with real models: section 4 of the [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Remaining | A run with real models: section 4 of the [real runs](../real-runs.md#r7--all-missions-with-real-agents-m53-m61) |
 
 ## M68 · Audit trail
 
@@ -187,7 +187,7 @@ The full suite at `e9c3c96`: 378 passed, 7 skipped and none failed, run in four 
 | Security | An agent cannot accept its own work on any way. A worker that sees only its task gets no team memory through a handover |
 | Limits | Whether a reviewer really looked cannot be proven, only that it says how. A worker of an older version sends no checks, and its reviews do not count as required ones |
 | Docs | [Agents working together](../collaboration.md) |
-| Remaining | Whether real models review more carefully this way: section 4 of the [real runs](../real-runs.md#4-all-missions-with-real-agents-m53-m61) |
+| Remaining | Whether real models review more carefully this way: section 4 of the [real runs](../real-runs.md#r7--all-missions-with-real-agents-m53-m61) |
 
 ## M70 · The office as a control centre
 
