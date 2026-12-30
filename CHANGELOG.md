@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
+- **M105, shareable mission receipt** (schema 54): a coordinator previews and publishes a signed, read-only page about an accepted mission, with a link that expires and can be revoked. It is built from a list of allowed facts, and `verify_receipt.py` checks it without CostraMesh. Removal of private text from titles can miss things, so the preview matters.
 - **Independent check of M99 to M102**, faults found and fixed:
   - M99: a tool in a container could plant a Git repository in its folder, and Git then ran a program of its choice on the owner's computer. Such a result is now refused. File names with accents arrive as written, and a password with `@` in it is removed from error messages.
   - M100: with `--repo FOLDER`, the branch went to the owner's folder and never to GitHub. It now goes to the folder's own remote, without commits the owner has not pushed. A second try could replace commits a person had added; nothing on the remote is replaced now. A diff too long to show whole is not published. Each published change is in the event trail.

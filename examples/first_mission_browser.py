@@ -55,6 +55,21 @@ def main():
         expect(
             content.get_by_role("button", name="Download package", exact=True)
         ).to_be_visible()
+        # A receipt is previewed, published and then readable without signing in.
+        press("Share a receipt")
+        press("Show what will be public")
+        preview = page.frame_locator("iframe.officePreview")
+        expect(preview.get_by_role("heading", name="Signature")).to_be_visible()
+        press("Publish this receipt")
+        link = content.locator(".officeReceipt a")
+        expect(link).to_be_visible()
+        outsider = browser.new_context().new_page()
+        outsider.goto(link.inner_text())
+        expect(outsider.get_by_role("heading", name="Cost")).to_be_visible()
+        press("Revoke")
+        expect(content.locator(".officeReceipt")).to_contain_text("revoked")
+        gone = outsider.reload()
+        assert gone and gone.status == 404
         press("Open mission")
         content.get_by_role("tab", name="Files", exact=True).press("Enter")
         expect(content.get_by_role("button", name="Download example-")).to_have_count(3)

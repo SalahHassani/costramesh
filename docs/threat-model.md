@@ -25,6 +25,8 @@ State: M96, 30 December 2026. The review was done by the same author as the code
 
 The operator of the server and of the database is trusted. So is the owner of a computer for what runs there.
 
+A **public receipt** is the one thing an outsider can read. It holds only listed facts, sits behind a random link that expires, and is signed; a title or name can still carry private text that the publisher did not notice ([receipts](receipts.md)).
+
 ## Boundaries
 
 | Area | Boundary | Checked by |

@@ -211,6 +211,13 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/reader/jobs` | session | `mission.inbox` |
 | POST | `/reader/jobs/{mid}` | session | `mission.work` |
 | GET | `/ready` | **nothing** |  |
+| GET | `/receipt/verify.py` | **nothing** |  |
+| GET | `/receipt/{token}` | **nothing** |  |
+| GET | `/receipt/{token}.json` | **nothing** |  |
+| GET | `/receipts` | session | `mission.observe` |
+| POST | `/receipts` | session | `mission.manage` |
+| GET | `/receipts/preview` | session | `mission.observe` |
+| POST | `/receipts/{rid}/revoke` | session | `mission.manage` |
 | GET | `/release` | **nothing** |  |
 | GET | `/release.js` | **nothing** |  |
 | GET | `/room.js` | **nothing** |  |

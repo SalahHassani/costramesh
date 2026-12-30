@@ -94,6 +94,49 @@ const officeMissions=ui=>{
   },true))
   return node
  }
+ // A public, signed page about the accepted mission. Nothing goes out before its preview.
+ async function receiptForm(anchor,view){
+  if(anchor.parentElement.querySelector('.officeReceipt'))return
+  const form=typed('section','','officeCard officeReceipt')
+  anchor.after(form)
+  const names=field(form,'Show the names of people and agents',{type:'checkbox',value:true})
+  const titles=field(form,'Show the objective, task titles and file names',{type:'checkbox',value:true})
+  const days=field(form,'Days that the link works',{type:'number',value:30})
+  const said=typed('p','','officeMuted'),shown=typed('div'),links=typed('div','','officeColumn')
+  said.setAttribute('role','status')
+  let seen=''
+  const choices=()=>({names:names.checked,titles:titles.checked})
+  const list=async()=>{
+   const made=await request('/receipts')
+   if(!current(view))return
+   links.replaceChildren(...made.map(item=>{
+    const line=row()
+    line.append(typed('span','Made by '+item.by+' '+time(item.created)+' · '+(item.state==='open'?'works until '+time(item.expires):item.state)))
+    if(item.state==='open')line.append(action('Revoke',async()=>{await request('/receipts/'+item.id+'/revoke','POST');await list()}))
+    return line
+   }))
+  }
+  const publish=action('Publish this receipt',async()=>{
+   const made=await request('/receipts','POST',{seen,days:Number(days.value),...choices()})
+   const link=location.origin+made.path,open=typed('a',link)
+   open.href=made.path;open.target='_blank';open.rel='noreferrer'
+   shown.replaceChildren(typed('p','Copy the link now. It is not shown again.'),open,
+    action('Copy link',()=>navigator.clipboard.writeText(link)),
+    typed('p','Give people this key by another way, so they can check the receipt: '+made.key))
+   publish.hidden=true;await list()
+  },true)
+  publish.hidden=true
+  const hide=()=>{publish.hidden=true;shown.replaceChildren()}
+  names.onchange=titles.onchange=hide
+  form.append(action('Show what will be public',async()=>{
+   const found=await request('/receipts/preview?'+new URLSearchParams(choices()))
+   const frame=typed('iframe','','officePreview')
+   frame.title='Preview of the public receipt';frame.sandbox='';frame.srcdoc=found.page
+   seen=found.digest;shown.replaceChildren(typed('p','Anyone with the link can read this. Check it for private text.'),frame)
+   publish.hidden=false
+  }),shown,publish,said,links)
+  await list()
+ }
  async function plannerForm(anchor,view){
   if(anchor.nextElementSibling?.classList.contains('officePlanner'))return
   const agents=(await request('/agents')).filter(agent=>agent.owner===nameTag&&agent.shared&&agent.permissions.includes('task.plan')&&agent.provider!=='external')
@@ -131,7 +174,7 @@ const officeMissions=ui=>{
   if(selection?.revision)return one(view,selection)
   const controls=row(),now=typed('section','','officeColumn'),past=typed('section','','officeColumn')
   controls.append(action('Objective and task editor',()=>ui.legacy('openMissionWorkspace')),action('Mission templates',()=>navigate('Missions','templates')))
-  if(manageMission)controls.append(action('Plan with an agent',()=>plannerForm(controls,view)))
+  if(manageMission)controls.append(action('Plan with an agent',()=>plannerForm(controls,view)),action('Share a receipt',()=>receiptForm(controls,view)))
   panel.append(controls,now,past)
   let older=[],oldest=0
   const more=async()=>{

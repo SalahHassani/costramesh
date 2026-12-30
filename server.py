@@ -74,6 +74,7 @@ import outbound
 import passkeys
 import planning
 import plugins
+import receipts
 import recovery
 import resources
 import rights
@@ -438,7 +439,9 @@ async def protect_responses(request: Request, call_next):
         await counted(address, "refused", REFUSED_PER_MINUTE)
     response.headers["X-Content-Type-Options"] = "nosniff"
     if response.headers.get("content-type", "").startswith("text/html"):
-        response.headers.update(security.PAGE_HEADERS)
+        for name, value in security.PAGE_HEADERS.items():
+            # A receipt page allows less than other pages, and keeps that.
+            response.headers.setdefault(name, value)
     if "authorization" in request.headers:
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -623,6 +626,7 @@ app.include_router(knowledge_index.routes(access))
 app.include_router(planning.routes(access))
 app.include_router(example.routes(access))
 app.include_router(deliverable.routes(access))
+app.include_router(receipts.routes(access, store))
 app.include_router(isolated_tools.routes(access))
 app.include_router(coordination.routes(access))
 app.include_router(templates.routes(access))

@@ -285,3 +285,4 @@ details.officeCard > :not(summary) { max-width: 760px; }
  .officeTable td::before { content: attr(data-name); color: var(--soft); }
 }
 @media (prefers-reduced-motion: reduce) { #virtualOffice * { transition: none !important; } }
+.officePreview{width:100%;height:28rem;border:1px solid #8886;border-radius:8px;background:#fff}
