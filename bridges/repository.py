@@ -47,7 +47,17 @@ def shown(address):
 
 
 def clean(text):
-    return re.sub(r"(\w+://)[^/@\s]+@", r"\1", text)
+    return re.sub(r"(\w+://)[^/\s]+@", r"\1", text)
+
+
+def nested(work):
+    """A repository inside the worktree. Git would run programs that its settings name."""
+    for folder, folders, files in os.walk(work):
+        if Path(folder) != work and any(
+            name.lower() == ".git" for name in (*folders, *files)
+        ):
+            return str(Path(folder).relative_to(work))
+    return ""
 
 
 class Repository:
@@ -202,10 +212,19 @@ class Repository:
             where = {"folder": state, "work": work}
             if self.text("symbolic-ref", "HEAD", **where) != f"refs/heads/{branch}":
                 raise GitError("The agent left the branch of its task.")
+            if inner := nested(work):
+                raise GitError(f"The folder {inner} holds another Git repository.")
             self.git("add", "--all", "--", ".", f":(exclude){INPUTS}", **where)
             if not self.git("diff", "--cached", "--quiet", check=False, **where)[0]:
                 return
-            added = self.git("diff", "--cached", "--text", **where)[1]
+            added = self.git(
+                "diff",
+                "--cached",
+                "--text",
+                "--no-ext-diff",
+                "--no-textconv",
+                **where,
+            )[1]
             if any(secret.encode() in added for secret in secrets):
                 self.git("reset", "--quiet", **where)
                 raise GitError("A change holds a worker key. Nothing was committed.")
@@ -235,7 +254,7 @@ class Repository:
         )
         commits = [
             dict(zip(("sha", "author", "date", "title"), line.split("\0")))
-            for line in log.splitlines()
+            for line in log.split("\n")
         ]
         _, diff, truncated = self.git(
             "diff",
@@ -246,19 +265,21 @@ class Repository:
             head,
             limit=DIFF,
         )
-        names = self.text("diff", "--name-only", "--no-renames", fork, head)
+        names = self.text("diff", "--name-only", "--no-renames", "-z", fork, head)
+        files = [name for name in names.split("\0") if name]
         code, output, _ = self.git(
             "merge-tree",
             "--write-tree",
             "--name-only",
             "--no-messages",
+            "-z",
             self.base(),
             head,
             check=False,
         )
         conflicts = []
         if code == 1:
-            conflicts = output.decode(errors="replace").strip().splitlines()[1:]
+            conflicts = output.decode(errors="replace").strip("\0").split("\0")[1:]
         elif code:
             raise GitError("git merge-tree failed.")
         return {
@@ -274,10 +295,10 @@ class Repository:
                 }
                 for item in commits
             ],
-            "files": names.splitlines()[:500],
+            "files": files[:500],
             "conflicts": conflicts[:100],
             "diff": diff.decode(errors="replace"),
-            "truncated": truncated,
+            "truncated": truncated or len(files) > 500,
         }
 
 

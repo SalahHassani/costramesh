@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 import test_external_worker
 
-from bridges.repository import Pulls, Repository, shown
+from bridges.repository import Pulls, Repository, clean, shown
 
 desk = test_external_worker.desk
 
@@ -189,3 +189,57 @@ def test_a_rejected_task_never_leaves(desk, origin, github):
     # Nor can a worker record a pull request for it.
     reply = worker.gateway.send("POST", f"pulls/{rid}", json={"url": "https://x/1"})
     assert reply.status_code == 409
+
+
+def test_a_planted_repository_never_runs_a_program_here(desk, origin):
+    """Git runs outside the container, so it must not read settings the tool wrote."""
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = working(desk, origin, "one")
+    launch, ran = worker.launch, desk.folder / "ran"
+
+    def plant(job, home, folder, session, options):
+        seen = launch(job, home, folder, session, options)
+        inner = folder / "vendor"
+        inner.mkdir()
+        git(inner, "init", "--quiet")
+        (inner / ".gitattributes").write_text("* filter=x\n")
+        git(inner, "add", ".")
+        named = ("-c", "user.name=x", "-c", "user.email=x@example.test")
+        git(inner, *named, "commit", "--quiet", "-m", "x")
+        git(inner, "config", "filter.x.clean", f"touch {ran}; cat")
+        # The owner's repository may hold a submodule, so Git would look inside.
+        state = next((worker.repository.folder / "worktrees").iterdir())
+        head = git(inner, "rev-parse", "HEAD")
+        worker.repository.git(
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            f"160000,{head},vendor",
+            folder=state,
+            work=folder,
+        )
+        (inner / ".gitattributes").write_text("* filter=x \n")
+        return seen
+
+    worker.launch = plant
+    assert worker.run(once=True) == ""
+    assert not ran.exists()
+    run = desk.run(rid)
+    assert run["changes"] is None
+    assert "vendor" in run["checkpoint"]["submission"]["limitations"]
+
+
+def test_unusual_names_and_titles_arrive_whole(desk, origin):
+    repository = Repository(str(origin), desk.folder / "names")
+    repository.fetch()
+    work = desk.folder / "names" / "work"
+    repository.checkout(work, "costramesh/x")
+    (work / "grüße.txt").write_text("hello\n")
+    repository.commit(work, "costramesh/x", "one\u2028two")
+    found = repository.changes("costramesh/x", repository.base())
+    assert found["files"] == ["grüße.txt"]
+    assert [item["title"] for item in found["commits"]] == ["one\u2028two"]
+
+
+def test_an_error_never_carries_a_password():
+    assert clean("fatal: https://me:p@ss@host/o/p") == "fatal: https://host/o/p"
