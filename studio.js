@@ -210,8 +210,9 @@
     const runs=await workspaceRequest('/conversations/'+picker.value+'/runs')
     state=runs.find(item=>item.id===run.id)?.state||state
    }
-   if(state!=='completed')throw Error('Reply '+state+'. Use Read messages to check again.')
+   if(state!=='completed'&&state!=='incomplete')throw Error('Reply '+state+'. Use Read messages to check again.')
    await load()
+   if(state==='incomplete')throw Error('The reply reached the model\'s output limit and is incomplete.')
   }),element('h3','Open conversation'),title,visibility,peers,action('Create conversation',async()=>{
    await workspaceRequest('/conversations','POST',{title:title.value,visibility:visibility.value,agents:[...peers.selectedOptions].map(option=>option.value)})
    if(ticket===generation)await conversations()

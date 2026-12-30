@@ -90,6 +90,8 @@ def run_model(route, secret, system, messages, limit, gate=None):
             text = result.text.replace(secret, "[redacted]") if secret else result.text
             text = text.replace("\x00", "")
             state = "completed" if text.strip() else "empty"
+            if result.incomplete:
+                state = "incomplete"
             receipt = asdict(result)
             del receipt["text"]
             receipt.update(
@@ -98,7 +100,7 @@ def run_model(route, secret, system, messages, limit, gate=None):
                 attempts=[*attempts, {"model": model, "state": state}],
             )
             after(ordinal, state, receipt)
-            return state, text[:8000], receipt
+            return state, text, receipt
         except model_adapters.Rejected:
             attempts.append({"model": model, "state": "rejected"})
             after(ordinal, "rejected", {})

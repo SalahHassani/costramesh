@@ -1,8 +1,31 @@
 """Text-only model adapters and normalized usage receipts."""
 
+import os
 from dataclasses import dataclass
 
 import httpx
+
+# What a provider says when its answer stops before the model has finished.
+CUT = frozenset(
+    (
+        "length",
+        "max_tokens",
+        "model_context_window_exceeded",
+        "pause_turn",
+        "content_filter",
+    )
+)
+
+
+def timeout() -> float:
+    """Seconds a provider may stay silent. MESH_MODEL_TIMEOUT sets it."""
+    return float(os.getenv("MESH_MODEL_TIMEOUT") or 120)
+
+
+def lease_seconds() -> int:
+    """How long a worker holds a step for one request: more than the request can take,
+    with the connection and the wait each allowed the full timeout."""
+    return max(150, int(2 * timeout()) + 30)
 
 
 class Rejected(Exception):
@@ -19,6 +42,11 @@ class Completion:
     input_tokens: int
     output_tokens: int
     cached_tokens: int = 0
+    stop: str = ""  # The provider's own reason for the end of the answer.
+
+    @property
+    def incomplete(self) -> bool:
+        return self.stop in CUT
 
 
 def complete(provider, model, key, system, messages, limit):
@@ -50,7 +78,11 @@ def complete(provider, model, key, system, messages, limit):
         payload = {
             "model": model,
             "stream": False,
-            "options": {"num_predict": limit},
+            # Without num_ctx Ollama uses a small window and drops the start of a prompt.
+            "options": {
+                "num_predict": limit,
+                "num_ctx": int(os.getenv("MESH_OLLAMA_CONTEXT") or 8192),
+            },
             "messages": [{"role": "system", "content": system}, *messages],
         }
     else:
@@ -58,7 +90,7 @@ def complete(provider, model, key, system, messages, limit):
     try:
         # Fixed destinations only. Ignore proxy environment and never follow redirects.
         with httpx.Client(
-            timeout=30, trust_env=False, follow_redirects=False
+            timeout=timeout(), trust_env=False, follow_redirects=False
         ) as client:
             response = client.post(url, headers=headers, json=payload)
     except httpx.RequestError as exc:
@@ -71,11 +103,15 @@ def complete(provider, model, key, system, messages, limit):
         data = response.json()
         if provider == "openai":
             usage = data["usage"]
+            choice = data["choices"][0]
+            stop = choice.get("finish_reason") or ""
+            content = choice["message"]["content"]
             completion = Completion(
-                data["choices"][0]["message"]["content"],
+                content if content is not None or stop not in CUT else "",
                 usage["prompt_tokens"],
                 usage["completion_tokens"],
                 usage.get("prompt_tokens_details", {}).get("cached_tokens", 0),
+                stop,
             )
         elif provider == "anthropic":
             usage = data["usage"]
@@ -89,12 +125,14 @@ def complete(provider, model, key, system, messages, limit):
                 + cached,
                 usage["output_tokens"],
                 cached,
+                data.get("stop_reason") or "",
             )
         else:
             completion = Completion(
                 data["message"]["content"],
                 data["prompt_eval_count"],
                 data["eval_count"],
+                stop=data.get("done_reason") or "",
             )
         if not isinstance(completion.text, str) or not all(
             type(tokens) is int and tokens >= 0

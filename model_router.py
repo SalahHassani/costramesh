@@ -38,11 +38,11 @@ def recent(db, room, agent):
     rows = db.execute(
         """select state,route,receipt from (
             select state,route,receipt,created as stamp from generation_runs
-            where room=%s and agent=%s and state in ('completed','empty','failed','indeterminate')
+            where room=%s and agent=%s and state in ('completed','empty','incomplete','failed','indeterminate')
             union all
             select s.state,s.route,s.receipt,s.started as stamp
             from agent_run_steps s join agent_runs r on r.room=s.room and r.id=s.run
-            where r.room=%s and r.agent=%s and s.state in ('completed','empty','failed','indeterminate')
+            where r.room=%s and r.agent=%s and s.state in ('completed','empty','incomplete','failed','indeterminate')
         ) observations order by stamp desc limit 30""",
         (room, agent, room, agent),
     )

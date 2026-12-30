@@ -20,6 +20,7 @@ import handover
 import knowledge
 import knowledge_index
 import ledger
+import model_adapters
 import model_router
 import planning
 import shared_memory
@@ -211,15 +212,20 @@ def block_task(db, room, run, state, reason, **changes):
     runs.transition(db, room, run, state, reason=reason, **changes)
 
 
+def work_seconds():
+    """The task stays held a little longer than the model step inside it."""
+    return model_adapters.lease_seconds() + 30
+
+
 def own_task(db, room, run, item):
     if item["revision"] != run["task_revision"]:
         runs.cancel_for_revision(db, room, run["task"], "Task revision advanced.")
         return False
     if run["work_token"]:
         renewed = db.execute(
-            """update work_leases set expires=clock_timestamp()+interval '180 seconds'
+            """update work_leases set expires=clock_timestamp()+make_interval(secs=>%s)
             where room=%s and task=%s and token=%s returning token""",
-            (room, run["task"], run["work_token"]),
+            (work_seconds(), room, run["task"], run["work_token"]),
         ).fetchone()
         if not renewed:
             block_task(db, room, run, "failed", "Task lease unavailable.")
@@ -230,9 +236,9 @@ def own_task(db, room, run, item):
         (lease["lease"], lease["revision"], room, run["id"]),
     )
     db.execute(
-        """update work_leases set expires=clock_timestamp()+interval '180 seconds'
+        """update work_leases set expires=clock_timestamp()+make_interval(secs=>%s)
         where room=%s and task=%s and token=%s""",
-        (room, run["task"], lease["lease"]),
+        (work_seconds(), room, run["task"], lease["lease"]),
     )
     run.update(work_token=lease["lease"], task_revision=lease["revision"])
     return True
@@ -467,9 +473,9 @@ def prepare_step(db, room, run, item, config):
     agent_memory.used(db, room, run, context.memory)
     shared_memory.used(db, room, run, context.shared_memory)
     db.execute(
-        """update agent_runs set fence=%s,deadline=clock_timestamp()+interval '150 seconds',
+        """update agent_runs set fence=%s,deadline=clock_timestamp()+make_interval(secs=>%s),
         step_count=%s where room=%s and id=%s""",
-        (fence, number, room, run["id"]),
+        (fence, model_adapters.lease_seconds(), number, room, run["id"]),
     )
     db.execute(
         """insert into agent_run_steps(room,run,step,state,route,reservation)
@@ -936,6 +942,15 @@ def finish(store, policy, step, state, output, receipt):
             block_task(
                 db, step.room, run, "paused", "Paused before applying model output."
             )
+        elif state == "incomplete":
+            block_task(
+                db,
+                step.room,
+                run,
+                "failed",
+                "The model's answer was cut off at its output limit. Raise the agent's"
+                " maximum output tokens and start again.",
+            )
         elif state != "completed":
             block_task(
                 db,
@@ -980,7 +995,18 @@ def gate(store, policy, step):
             (step.room, step.run, step.fence),
         ).fetchone():
             return False
+        # Each request, also one to a fallback model, gets the whole time.
+        db.execute(
+            """update agent_runs set deadline=clock_timestamp()+make_interval(secs=>%s)
+              where room=%s and id=%s""",
+            (model_adapters.lease_seconds(), step.room, step.run),
+        )
         run = runs.load(db, step.room, step.run)
+        db.execute(
+            """update work_leases set expires=clock_timestamp()+make_interval(secs=>%s)
+              where room=%s and token=%s and expires>clock_timestamp()""",
+            (work_seconds(), step.room, run["work_token"]),
+        )
         approved[:] = [
             run["settings"].get("allow_unknown_cost")
             or run["checkpoint"].get("cost_approved")

@@ -18,6 +18,7 @@ import generation
 import isolated_tools
 import knowledge_index
 import ledger
+import model_adapters
 import orchestration
 import planning
 import tool_runtime
@@ -164,8 +165,9 @@ def claim(store, policy):
             lease = uuid4()
             db.execute(
                 """update generation_jobs set lease=%s,attempts=attempts+1,
-                   expires=clock_timestamp()+interval '150 seconds' where room=%s and run=%s""",
-                (lease, room, rid),
+                   expires=clock_timestamp()+make_interval(secs=>%s)
+                   where room=%s and run=%s""",
+                (lease, model_adapters.lease_seconds(), room, rid),
             )
             db.execute(
                 "update generation_runs set state='running' where room=%s and id=%s",
@@ -191,7 +193,21 @@ def finish(store, policy, job, state, text, receipt):
         access = authorized(db, room, rid, policy)
         if not access and state != "indeterminate":
             state = "cancelled"
-        if access and state == "completed":
+        if state == "incomplete":
+            receipt["reason"] = (
+                "The model reached its output limit. The answer is incomplete."
+            )
+        # A cut plan is never published. A cut reply is shown, and says that it is cut.
+        if access and (
+            state == "completed"
+            or (
+                state == "incomplete"
+                and text.strip()
+                and job.context.get("intent") != "mission_plan"
+            )
+        ):
+            if state == "incomplete":
+                text += "\n\n[Incomplete: the model reached its output limit.]"
             if job.context.get("intent") == "mission_plan":
                 try:
                     with db.transaction():
@@ -225,10 +241,13 @@ def reap_task_leases(store):
 
 def gate(store, policy, job):
     def check(db):
+        # Each request, also one to a fallback model, gets the whole lease.
         return db.execute(
-            """select 1 from generation_jobs where room=%s and run=%s and lease=%s
-              and expires>clock_timestamp()""",
-            (job.room, job.run, job.lease),
+            """update generation_jobs
+              set expires=clock_timestamp()+make_interval(secs=>%s)
+              where room=%s and run=%s and lease=%s and expires>clock_timestamp()
+              returning 1""",
+            (model_adapters.lease_seconds(), job.room, job.run, job.lease),
         ).fetchone() and authorized(db, job.room, job.run, policy)
 
     reserved = 0
