@@ -50,9 +50,8 @@ def main():
                 const answer = await plain(url, options)
                 if (!options?.method || options.method === 'GET') {
                   n = (n * 48271) % 2147483647
-                  const hold = window.hold || n % 700
-                  window.hold = 0
-                  await new Promise(done => setTimeout(done, hold))
+                  const hold = (window.until || 0) - performance.now()
+                  await new Promise(done => setTimeout(done, Math.max(hold, n % 700)))
                 }
                 return answer } }"""
         )
@@ -121,18 +120,23 @@ def main():
                     0, timeout=15000
                 )
                 assert sent.count(text) == 1, (text, sent)
-            # The first load of a decision ends long after a newer one has drawn it. It must
-            # not take the focus from the person who already types.
+            # The decision is drawn again in the middle of an answer. The text, the cursor
+            # and the focus stay, so nothing typed after that is lost.
             ask(ROUNDS)
-            page.evaluate("window.hold = 5000")
             content.get_by_role("button", name=f"Question {ROUNDS // 5}").click()
-            worker.on(busy, "progress", json={"note": "Newer"}).raise_for_status()
             box = decision.get_by_label("Answer")
-            box.click(timeout=4000)
+            expect(box).to_be_visible()
+            page.wait_for_timeout(1500)
+            page.evaluate("window.until = performance.now() + 2500")
+            old = box.element_handle()
+            content.get_by_role("button", name=f"Question {ROUNDS // 5}").click()
+            box.click()
             page.keyboard.type("Too ")
-            page.wait_for_timeout(5500)
+            page.wait_for_function("box => !box.isConnected", arg=old)
+            page.wait_for_timeout(300)
             page.keyboard.type("late")
             expect(box).to_have_value("Too late")
+            expect(office.locator("#officeError")).to_be_empty()
             # Somebody else answers the last one while a draft is open here.
             control(client, {}, runs[-1], "answer", message="First").raise_for_status()
             expect(decision.get_by_label("Answer")).to_have_count(0, timeout=15000)

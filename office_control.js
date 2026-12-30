@@ -1,6 +1,6 @@
 // The control centre: what is going on, what waits for a person, and what the machines do.
 const officeControl=ui=>{
- const {download,typed,row,empty,action,field,facts,badge,table,swap,numbers,request,source,navigate,time,panel,state,number,current,report,refresh,runtimeName}=ui
+ const {download,typed,row,empty,action,field,facts,badge,table,swap,numbers,request,source,navigate,time,panel,state,number,current,report,refresh,drafts,runtimeName}=ui
  const ago=value=>{
   if(!value)return 'never'
   const seconds=Math.max(0,(Date.now()-Date.parse(value))/1000)

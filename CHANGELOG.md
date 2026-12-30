@@ -15,7 +15,7 @@
   - An answer that the model service ends by a refusal or a filter counts as incomplete, and the message names the reason instead of the output limit.
   - A wrong second file no longer throws away an imported text that is being edited.
   - The guides say when Anthropic can cache a prompt, and how to test it.
-  - Typing an answer in **Approvals** no longer loses its last letters when an older load of the page ends late.
+  - Typing an answer in **Approvals** no longer loses its last letters when the page draws the decision again. The code that puts the cursor back never ran.
 - **Independent check of M81 to M90, fixed:**
   - Codex in the chat runs without its shell and cannot read files. A version that cannot switch its shell off is refused.
   - A chat agent reads the end of a long conversation and not its oldest messages, and it answers again after a restart.
