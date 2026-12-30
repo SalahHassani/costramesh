@@ -32,7 +32,7 @@ class Site:
             "MESH_PEER_PORT": str(peer_port),
             "MESH_PEER_SECRET": secret,
         }
-        for name in ("DATABASE_URL", "MESH_VAULT_KEY"):
+        for name in ("DATABASE_URL", "MESH_VAULT_KEY", "MESH_EMBEDDED_WORKER"):
             self.env.pop(name, None)
         self.process: subprocess.Popen | None = None
         self.room: dict = {}
