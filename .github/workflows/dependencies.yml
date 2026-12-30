@@ -20,5 +20,5 @@ jobs:
           node-version: "24"
       - run: |
           pip install pip-audit==2.9.0
-          pip-audit --no-deps -r requirements.txt
+          pip-audit --no-deps -r requirements-dev.txt
           npm audit --prefix sdk/typescript --package-lock-only --audit-level=high

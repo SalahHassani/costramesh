@@ -1,6 +1,6 @@
 # Contributing
 
-Use the [local setup and verification commands](README.md#verify) with synthetic data. Keep Python dependencies pinned in `requirements.txt`. Add server runtime files to both `Dockerfile` and the `.dockerignore` allowlist. Include tests for changed behavior and document API, permissions or migration changes alongside the implementation.
+Use the [local setup and verification commands](README.md#verify) with synthetic data. Keep Python dependencies pinned: what the server runs with in `requirements.txt`, test tools in `requirements-dev.txt`. Add server runtime files to both `Dockerfile` and the `.dockerignore` allowlist. Include tests for changed behavior and document API, permissions or migration changes alongside the implementation.
 
 [The architecture audit](docs/design/m13.md) describes the module boundaries. [Protocol specifications](README.md#documentation) document the wire contracts.
 

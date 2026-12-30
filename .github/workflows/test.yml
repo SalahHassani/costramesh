@@ -22,7 +22,7 @@ jobs:
           cp sdk/typescript/package*.json .venv/typescript/
           npm ci --prefix .venv/typescript --cache .venv/npm-cache --ignore-scripts
           .venv/typescript/node_modules/.bin/tsc -p sdk/typescript
-          .venv/bin/pip install -r requirements.txt
+          .venv/bin/pip install -r requirements-dev.txt
           .venv/bin/ruff check .
           .venv/bin/mypy --check-untyped-defs .
           .venv/bin/python -m pytest -q
@@ -56,6 +56,11 @@ jobs:
           .venv/bin/python -m efficiency
           node examples/conformance.mjs
           .venv/bin/playwright install --with-deps chromium
+          .venv/bin/python -m examples.browser
+          .venv/bin/python -m examples.first_mission_browser
+          .venv/bin/python -m examples.approvals_browser
+          .venv/bin/python -m examples.coding_browser
+          .venv/bin/python -m examples.peer_browser
           .venv/bin/python -m examples.office_browser
           .venv/bin/python -m examples.membership_browser
           .venv/bin/python -m examples.refresh_browser

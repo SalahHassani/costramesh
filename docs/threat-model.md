@@ -78,7 +78,7 @@ python -m pytest tests/test_security.py tests/test_adversary.py
 python -m examples.attack_surface && git diff docs/attack-surface.md
 python -m examples.isolation_check --image "$(docker image inspect --format '{{.Id}}' costramesh-agent)"
 ruff check --select S --ignore S101,S311 --exclude tests,examples .
-pip-audit -r requirements.txt --disable-pip --no-deps
+pip-audit -r requirements-dev.txt --disable-pip --no-deps
 ```
 
 The second last command lists places to read, not errors.

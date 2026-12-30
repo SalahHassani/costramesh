@@ -315,6 +315,7 @@ Use a second terminal in the repository root. The full checks require Git histor
 
 ```sh
 source .venv/bin/activate
+pip install -r requirements-dev.txt  # test tools, which the server does not need
 ruff check .
 mypy --check-untyped-defs .
 python -m pytest -q
