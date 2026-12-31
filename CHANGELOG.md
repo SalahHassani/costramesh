@@ -3,6 +3,13 @@
 ## Unreleased
 
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
+- **Security review for M108 and check of M106 and M107**, made by a second AI model of this project, not by an outside person. Faults found and fixed ([list and open risks](docs/threat-model.md#findings)):
+  - Replacing a member key that still works also ends the passkeys, sessions and worker keys that were made with it.
+  - A new agent, enabling a connected tool and giving it to an agent ask for the passkey, as the guide said.
+  - The connector accepts only checked values from a server, so a hostile one cannot choose where it writes.
+  - Recovery codes are longer. Get a new member key and add a passkey again to replace old ones.
+  - Unused connection codes end with their maker or with a new address of the sandbox.
+  - M106: at most one phone notice in five minutes.
 - **M108, review scope and other computers:** `./costra stop` and `status` found no process without Linux's `/proc`, and the install needed `sha256sum`; both fixed for macOS. Steps for [macOS](docs/macos.md) and [Windows through WSL](docs/windows.md) are written and **not run**. The [scope of the security review](docs/review-scope.md) is written and the review is **not made**.
 - **M107, clean code structure:** no module imports its way back to itself any more (29 did in one group). The code is in `core`, `security`, `knowledge`, `agents`, `missions` and `web`, and the browser's files in `web/static`. Commands, addresses, settings and the database are unchanged, and an upgrade needs no step. A test keeps it so. See [how the code is arranged](docs/architecture.md).
 - **M106, simple screens:** a sandbox opens in one of three places, **Chat**, **Work** and **Review**, with arrow keys between them and a count of what waits for you. The office, mission tools, code workspace, team tools, access, room settings, plugins and activity are under **Advanced**. An agent has the same colour on its name tag, messages and card. An operator can have a notice [sent to a phone](docs/phone.md); it carries nothing private and nothing can be approved from it. The [trial with five new users](docs/trial.md) is **not run**.

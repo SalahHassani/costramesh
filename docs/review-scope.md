@@ -1,23 +1,25 @@
 # Security review: scope (M108)
 
-State: **the review has not been made.** This says what it has to cover.
+State: **read once on 2026-12-31 by a second AI model that did not write the code.** That is a check inside this project and **not an independent or outside review**, and nothing here may call it one. An outside review has not been made. [R9](real-runs.md) says what an outside person should do.
 
-It should be done by someone who did not write the code. A second model working for this project can find real faults, but it is **not an independent or outside review**, and nothing here may call it one. [R9](real-runs.md) says what an outside person should do.
+Read was the commit "stop and status work without /proc" (M108). The fixes are in the commits after it. S and A numbers are in [the threat model](threat-model.md#findings).
 
-Read [the threat model](threat-model.md) and [the attack surface](attack-surface.md) first. Review one commit and write its hash here.
+To repeat it, read [the threat model](threat-model.md) and [the attack surface](attack-surface.md) first, take one commit and write it here.
 
 | Area | Code | Questions | Status |
 | --- | --- | --- | --- |
-| Server and routes | `server.py`, the routes in each folder | Does any route act or answer without the right? Are sandboxes kept apart? Limits on size and rate? | not reviewed |
-| Chat | `agents/chat_turns.py`, `join.py` | Can text of others steer an agent to use rights, leak keys or run forever? | not reviewed |
-| Sign-in and passkeys | `security/access_control.py`, `security/passkeys.py` | Sessions, replay, origin checks, removal of a device | not reviewed |
-| Member-key recovery | `server.py`, owner actions | Can anyone but the owner get a key? Are old keys dead? | not reviewed |
-| Connection codes | `agents/connect.py`, `join.py` | Guessing, reuse, expiry, what the printed command trusts | not reviewed |
-| Agent isolation | `bridges/`, `core/work_records.py`, trust rules | Escape from the container or the folder; work of another member on an uncontained worker | not reviewed |
-| Database | `core/app_role.py`, `schema.py`, `db_roles.py` | What the app account can change; queries without the sandbox | not reviewed |
-| Public receipts | `missions/receipts.py`, `verify_receipt.py` | Private text or secrets published; forged, expired or revoked receipts accepted | not reviewed |
-| Phone notices (new) | `web/notify.py` | Anything private in a notice; where the server can be made to send | not reviewed |
-| Upward calls (new) | `core/hooks.py` | Can a check be skipped because nothing, or the wrong thing, provides it? | not reviewed |
+| Server and routes | `server.py`, the routes in each folder | Does any route act or answer without the right? Are sandboxes kept apart? Limits on size and rate? | read; S8 fixed; A2, A3, A15 open |
+| Chat | `agents/chat_turns.py`, `join.py` | Can text of others steer an agent to use rights, leak keys or run forever? | read; S8 fixed; A8, A13 open |
+| Sign-in and passkeys | `security/access_control.py`, `security/passkeys.py` | Sessions, replay, origin checks, removal of a device | read; S9, S10, S12 fixed; A12, A14 open. Signatures were tested with a simulated device only |
+| Member-key recovery | `server.py`, owner actions | Can anyone but the owner get a key? Are old keys dead? | read; S9 fixed |
+| Connection codes | `agents/connect.py`, `join.py` | Guessing, reuse, expiry, what the printed command trusts | read; S11, S13 fixed |
+| Agent isolation | `bridges/`, `core/work_records.py`, trust rules | Escape from the container or the folder; work of another member on an uncontained worker | read, and the container tests run; no finding; A7, A8 open. No attempt to break the container itself |
+| Database | `core/app_role.py`, `schema.py`, `db_roles.py` | What the app account can change; queries without the sandbox | read; every query of a sandbox names it; no finding; A5 open |
+| Public receipts | `missions/receipts.py`, `verify_receipt.py` | Private text or secrets published; forged, expired or revoked receipts accepted | read in the check of M105; S8 fixed here. Removal of private text can miss things |
+| Phone notices (new) | `web/notify.py` | Anything private in a notice; where the server can be made to send | read; S14 fixed |
+| Upward calls (new) | `core/hooks.py` | Can a check be skipped because nothing, or the wrong thing, provides it? | read, and the code before and after the move compared; no finding |
+
+Only the routes, their rights and their queries were read of `missions/` (planning, teamwork, workspaces, checks), `knowledge/`, `agents/agent_runs.py`, `agents/agent_runtime.py` and `agents/tool_runtime.py`. Not looked at: `bridges/remote.py`, the TypeScript client, the example scripts, and the dependencies beyond the automatic check.
 
 ## For each finding
 

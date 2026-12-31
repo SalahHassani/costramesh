@@ -288,7 +288,7 @@ CostraMesh is a **local preview** and is not ready for production. Milestones M0
 | Passkeys | A simulated device in tests | A real passkey device |
 | Isolation in containers | Container tests on Linux | macOS and Windows |
 | Public deployment with TLS, recovery on a second machine | Setup files and scripts | Not run on a real host |
-| Security | The author's own review ([threat model](docs/threat-model.md)) | No independent review |
+| Security | The author's own review and one by a second AI model of the project ([threat model](docs/threat-model.md)) | No independent review |
 
 Use synthetic data and keep the server on your own machine for now. [Runs left to do](docs/real-runs.md) · [Preview: tested and not tested](docs/release-preview.md) · [Open production gates](docs/deployment.md#open-production-gates)
 

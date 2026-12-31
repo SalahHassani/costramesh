@@ -1,6 +1,6 @@
 # Threat model and security review
 
-State: M96, 30 December 2026. The review was done by the same author as the code. **It is not independent.** [Independent review](real-runs.md#r9--independent-review-m50-m54-m64) says what another person should do.
+State: M108, 31 December 2026. The reviews were done by the author of the code and by a second AI model of the same project. **They are not independent.** [Independent review](real-runs.md#r9--independent-review-m50-m54-m64) says what another person should do.
 
 ## What we protect, and from whom
 
@@ -63,6 +63,20 @@ Each finding was reproduced first. "Test" names the regression test in `tests/te
 | S6 | Medium | Refused attempts and changes of keys left no record, and records could be edited by any part of the program | Append-only records, written by the database | `s6` |
 | S7 | Low | A changed `.github`, `.claude` or `.vscode` file looked like any other change in a review, although other programs run what it says | Such files are marked in the review. Agents that CostraMesh starts ignore the settings of a project | `s7` |
 
+### Found by the review for M108
+
+A second AI model that did not write this code read it with the questions of [the review scope](review-scope.md). It works for this project, so this is **not an independent or outside review**. S8 to S13 were in released or published code. The test files are named.
+
+| | Severity | What was possible | Change | Test |
+| --- | --- | --- | --- | --- |
+| S8 | High | Whoever may write in a sandbox could send a long text on which the check for passwords and keys took minutes. The whole server waited | The time grows with the length only, and the check finds the same things. Texts of public receipts are shortened first | `test_leaks`, `test_receipts` |
+| S9 | Medium | Whoever held a stolen member key could add a passkey or connect a worker, and kept that way in after the key was replaced | Replacing a key that still works ends the passkeys, sessions and worker keys of that member, unless the member confirmed it with a passkey | `test_leaks` |
+| S10 | Medium | A stolen key of a member with a passkey could make a new agent with rights, and give agents connected tools, without the passkey | Both ask for the passkey | `test_passkeys` |
+| S11 | Medium, needs a hostile server | The server that `join.py` connects to could choose where it writes its settings file, and add a repository or options | Only known fields with checked values are accepted | `test_connect` |
+| S12 | Medium, needs a leaked backup | Recovery codes had 40 random bits, so their stored digests gave them away | 80 bits. Older codes stay valid until the member gets a new key ([how](passkeys.md)) | `test_passkeys` |
+| S13 | Low | An unused connection code outlived the removal of its maker and a new address of the sandbox, for a few minutes | Both delete unused codes | `test_connect` |
+| S14 | Low | Anyone with a sandbox could make the operator's phone ring every 15 seconds. Never released | At most one notice in five minutes | `test_notify` |
+
 Also looked at, without a finding: string building in SQL (only names from the program), all started processes (argument lists, no shell with foreign text), 64 pinned Python packages and the TypeScript client (no known vulnerability on the day of the review), requests to other hosts (fixed lists, no redirects, no proxy from the environment), downloads (always as an attachment).
 
 ## Accepted or open
@@ -79,10 +93,15 @@ Also looked at, without a finding: string building in SQL (only names from the p
 | A10 | Somebody with the database, the signing key and every copy can write a new history | Keep copies where the server can add files but not change them |
 | A9 | An unverified claim of one agent reaches others in shared memory before a person looks | It is marked with its author and never counts as an order. Each sandbox can make new records wait ([Shared memory](shared-memory.md#limits)) |
 | A8 | A model can be misled within its permissions | Small permissions and reviews. No filter prevents this reliably |
+| A11 | A web page read by an agent's tool can keep that tool busy with badly made HTML | Low. Only hosts that the operator allows, at most 512 KB for a page |
+| A12 | Who knows the sandbox ID and a member's name can disturb a passkey sign-in in progress, and a refused passkey answer can be tried again for five minutes | Low. No access is gained. Protected sandbox IDs are random and not shown to strangers. Try again, or use the member key |
+| A13 | A chat message with several lines can look like the line of another speaker to an agent | Low. Chat agents have no tools. Results that matter need a person's decision |
+| A14 | **Replace this key** does not end a browser session that was pasted into the chat | Low. End it in **My devices**. It ends by itself after 12 hours without use |
+| A15 | The server does not check the `Host` header, so a page of another site can reach a server on the visitor's own computer by changing its DNS entry | Low. It can create sandboxes there but reaches no key and no protected sandbox. Set `MESH_CREATION_CODE` |
 
 ## Assessment
 
-After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests and reading by the author. For real data on a public address, seal the backups and get the independent review first.
+After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests, reading by the author and one review by a second AI model of the project. For real data on a public address, seal the backups and get the independent review first.
 
 ## Repeat the review
 
