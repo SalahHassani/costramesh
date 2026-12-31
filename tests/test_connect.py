@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 import join
 import server
 
@@ -140,3 +142,20 @@ def test_the_connector_runs_the_tool_only_for_a_turn(tmp_path, monkeypatch):
     chat.turn(peer, 6)
     assert "--resume" in calls[2] and "--resume" not in calls[3]
     assert sent[-1] == ("Hello.", 6, 202)
+
+
+@pytest.mark.parametrize("ended", ["revoked", "rotated"])
+def test_a_waiting_code_ends_with_its_maker_or_the_address(client, ended):
+    made, headers = room(client)
+    boss = {"name": "eve", "human": True, "role": "coordinator"}
+    client.post("/keys", json=boss, headers=headers)
+    wanted = {"name": "codex", "tool": "codex"}
+    code = code_of(client.post("/connect", headers=headers, json=wanted))
+    if ended == "revoked":
+        with server.store.connect() as db:
+            db.execute("update connect_codes set issuer='eve'")
+        client.post("/keys/revoke", json={"name": "eve"}, headers=headers)
+    else:
+        body = {"sandbox_id": made["sandbox_id"], "owner": made["owner"]}
+        assert client.post("/admin", json={**body, "action": "rotate"}).is_success
+    assert client.post("/connect/redeem", json={"code": code}).status_code == 404

@@ -964,6 +964,9 @@ def admin(cmd: Admin, authorization: str = Header(default="")):
             return {**result, "sandbox_id": cmd.sandbox_id}
         if cmd.action == "rotate":
             db.execute("delete from invitations where room=%s", (room,))
+            db.execute(
+                "delete from connect_codes where room=%s and used is null", (room,)
+            )
             membership.reset_invitation(db, room)
         invite = token() if cmd.action == "rotate" else cmd.sandbox_id
         expiry = db.execute(

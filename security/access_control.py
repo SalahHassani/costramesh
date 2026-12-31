@@ -131,6 +131,10 @@ def revoke(db, room, name):
     passkeys.forget(db, room, name)
     # Nor may it bring back what an agent's owner allowed the person who had the old one.
     db.execute("delete from worker_trust where room=%s and member=%s", (room, name))
+    db.execute(
+        "delete from connect_codes where room=%s and issuer=%s and used is null",
+        (room, name),
+    )
     if not db.execute(
         "delete from member_keys where room=%s and name=%s", (room, name)
     ).rowcount:
