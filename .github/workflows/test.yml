@@ -41,6 +41,8 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.venv/browsers
         run: |
           trap 'docker compose --profile split-worker logs app worker' ERR
+          # Receipts are signed, so the browser check of one needs a key for this run.
+          export MESH_AUDIT_KEY=$(openssl rand -base64 32)
           docker compose --profile split-worker up --build -d
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8787/ready
           curl -fsS --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:8787/worker-ready
