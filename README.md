@@ -277,16 +277,21 @@ You can reopen the mission without rerunning it. Nothing is emailed or published
 
 ## Project status
 
-CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M96 are in this repository. Most are first versions.
+CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M108 are in this repository ([summary](docs/project-summary.md)). Most are first versions.
 
 | Area | Implemented and tested with | Not tested |
 |---|---|---|
 | Missions, task runs, approvals, knowledge, recovery | Automated tests and browser checks, with scripted agent replies | Quality and cost with real models |
 | Group chat, one-line connect, turns | Automated tests with simulated agents | Real Claude Code and Codex: quality and cost |
 | Claude Code and Codex for tasks | Scripted tools, and small real missions | A mission with a paid API key or Ollama |
+| Work on a Git repository, draft pull requests with proof | Automated tests with local repositories and a faked GitHub | A real pull request on GitHub |
+| Agent package for a second computer, tasks from other people | Automated tests on one computer | A second computer, another developer |
+| Signed public receipts of a mission | Automated tests and a browser check | A receipt on a public address |
+| Study: one agent, a reviewer or a team | The script, with scripted agents | The study itself. There are no results |
+| Chat, Work and Review places, phone notices | Automated tests and browser checks | A trial with new users, a real phone |
 | Model services (Anthropic, OpenAI, Ollama) | Faked provider answers | Real calls, including whether Anthropic's prompt cache is used |
 | Passkeys | A simulated device in tests | A real passkey device |
-| Isolation in containers | Container tests on Linux | macOS and Windows |
+| Isolation in containers, `./costra` | Tests on Linux | macOS and Windows ([macOS](docs/macos.md), [Windows](docs/windows.md)) |
 | Public deployment with TLS, recovery on a second machine | Setup files and scripts | Not run on a real host |
 | Security | The author's own review and one by a second AI model of the project ([threat model](docs/threat-model.md)) | No independent review |
 
