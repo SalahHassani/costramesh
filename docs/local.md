@@ -9,4 +9,4 @@
 - **An installation from before `./costra`:** stop the old server first (Ctrl+C in its terminal), then `./costra start`. It uses the same `.data` folder.
 - **Problems:** `./costra doctor`. Every error names a next step.
 
-`./costra` is for Linux and the local database. Use [deployment](deployment.md) for a PostgreSQL server of your own.
+`./costra` is for Linux and the local database, and should work on [macOS](macos.md) and in [WSL](windows.md), where it has not been tried. Use [deployment](deployment.md) for a PostgreSQL server of your own.

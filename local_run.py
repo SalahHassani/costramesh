@@ -16,6 +16,8 @@ import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 
+import psutil  # type: ignore[import-untyped]
+
 from core.local_db import local
 
 # A plain SSH session has no runtime folder, and the database library says so each time.
@@ -61,10 +63,12 @@ def running(name):
     """The process number, only if that process is still the one we started."""
     try:
         pid = int((HOME / f"{name}.pid").read_text())
-        words = Path(f"/proc/{pid}/cmdline").read_bytes().decode().split("\0")
-    except (OSError, ValueError):
+        words = psutil.Process(pid).cmdline()
+    except (OSError, ValueError, psutil.Error):
         return None
-    return pid if words[: len(command(name))] == command(name) else None
+    # The program itself is not compared: macOS may name the Python behind .venv.
+    wanted = command(name)[1:]
+    return pid if words[1 : len(wanted) + 1] == wanted else None
 
 
 def launch(name):

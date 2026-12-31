@@ -29,7 +29,8 @@ if [ ! -x .venv/bin/python ]; then
     }
 fi
 
-wanted=$(sha256sum requirements.txt | cut -d' ' -f1)
+# Python computes it, because macOS does not always have the Linux checksum tool.
+wanted=$(.venv/bin/python -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' requirements.txt)
 if [ "$(cat .venv/.requirements 2>/dev/null)" != "$wanted" ]; then
     echo "Installing what CostraMesh needs."
     .venv/bin/python -m pip install -q -r requirements.txt ||

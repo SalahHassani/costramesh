@@ -1,6 +1,9 @@
 """M89: one command, errors with a next step, and a backup age people can see."""
 
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 from test_connect import room
 
@@ -33,3 +36,30 @@ def test_members_see_how_old_the_newest_backup_is(client, monkeypatch, tmp_path)
     }
     (tmp_path / "backups" / "20200101T000000Z").mkdir(parents=True)
     assert client.get("/backup-age", headers=headers).json()["hours"] > 24
+
+
+def test_a_started_process_is_known_where_there_is_no_proc(monkeypatch, tmp_path):
+    """macOS has no /proc, and there `stop` found nothing to stop."""
+    words = [sys.executable, "-c", "import time; time.sleep(60)"]
+    monkeypatch.setattr(local_run, "HOME", tmp_path)
+    monkeypatch.setattr(local_run, "command", lambda name: words)
+    read = Path.read_bytes
+
+    def without_proc(path):
+        if str(path).startswith("/proc/"):
+            raise FileNotFoundError(path)
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_bytes", without_proc)
+    process = subprocess.Popen(words)
+    try:
+        (tmp_path / "server.pid").write_text(str(process.pid))
+        assert local_run.running("server") == process.pid
+    finally:
+        process.kill()
+        process.wait()
+
+
+def test_the_start_script_needs_no_tool_that_macos_lacks():
+    script = (Path(__file__).resolve().parents[1] / "costra").read_text()
+    assert "sha256sum" not in script
