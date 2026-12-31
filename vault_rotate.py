@@ -90,7 +90,7 @@ def main():
             f"{changed} saved keys sealed anew. Now make the new value MESH_VAULT_KEY."
         )
         return
-    import pgserver
+    from core.local_db import open_server
 
     data = Path(chosen.data).resolve()
     if not (data / "PG_VERSION").is_file():
@@ -99,7 +99,7 @@ def main():
     if not (data.parent / "vault.key").exists():
         print("No provider key was ever saved. There is nothing to replace.")
         return
-    server = pgserver.get_server(data, cleanup_mode="stop")
+    server = open_server(data)
     try:
         changed = rotate_file(server.get_uri(), data.parent)
     finally:

@@ -1,13 +1,16 @@
 """M89: one command, errors with a next step, and a backup age people can see."""
 
+import json
 import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from test_connect import room
 
 import local_run
+from core.local_db import local
 
 
 def test_errors_say_what_to_do_next(monkeypatch, capsys, tmp_path):
@@ -63,3 +66,32 @@ def test_a_started_process_is_known_where_there_is_no_proc(monkeypatch, tmp_path
 def test_the_start_script_needs_no_tool_that_macos_lacks():
     script = (Path(__file__).resolve().parents[1] / "costra").read_text()
     assert "sha256sum" not in script
+
+
+@pytest.mark.parametrize(
+    "words,blocks",
+    [
+        (None, False),  # A server that was killed, or the power went off.
+        (["sleep", "60"], False),  # Its number belongs to another program now.
+        ([sys.executable, "-c", "import time; time.sleep(60)"], True),
+    ],
+)
+def test_only_a_running_program_keeps_the_database_open(tmp_path, words, blocks):
+    """`./costra update` refuses while the database runs, and dead programs kept it so."""
+    data = tmp_path / "postgres"
+    with local(data, fresh=True):
+        pass
+    process = subprocess.Popen(words or ["true"])
+    if not words:
+        process.wait()
+    try:
+        (data / ".handle_pids.json").write_text(json.dumps([process.pid]))
+        with local(data):
+            pass
+        assert (data / "postmaster.pid").exists() == blocks
+    finally:
+        process.kill()
+        process.wait()
+        (data / ".handle_pids.json").write_text("[]")
+        with local(data):
+            pass

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`./costra update` after a crash:** programs that were killed stayed on the list of those that use the database. It then never stopped, and the update refused with "Another program still uses the database". Only programs that still run count now.
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
 - **Security review for M108 and check of M106 and M107**, made by a second AI model of this project, not by an outside person. Faults found and fixed ([list and open risks](docs/threat-model.md#findings)):
   - Replacing a member key that still works also ends the passkeys, sessions and worker keys that were made with it.

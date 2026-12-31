@@ -330,11 +330,11 @@ async def lifespan(app):
     drain = int(os.getenv("MESH_DRAIN_SECONDS") or 0)
     websocket_access.configured_origins(os.getenv("MESH_BROWSER_ORIGINS", ""))
     if not url:
-        import pgserver
+        from core.local_db import open_server
 
         data = Path(os.getenv("PG_LOCAL_DIR", ".data/postgres")).resolve()
         data.parent.mkdir(parents=True, exist_ok=True)
-        local = pgserver.get_server(data)
+        local = open_server(data)
         url = local.get_uri()
     try:
         store.setup(url)
