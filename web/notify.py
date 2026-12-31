@@ -8,6 +8,7 @@ decision is made in CostraMesh, after signing in as usual.
 import asyncio
 import logging
 import os
+import time
 from urllib.parse import urlsplit
 
 import httpx
@@ -21,7 +22,7 @@ union all select 'outbound:'||id from outbound_requests where state='pending' an
 union all select 'member:'||id from membership_requests where state='requested' and expires>now()
 """
 TEXT = "Something is waiting for your decision."
-EVERY = 15  # seconds
+EVERY, PAUSE = 15, 300  # seconds
 
 
 def address(name, secure_only=True):
@@ -62,6 +63,22 @@ def check(store, send, seen):
     seen.update(waiting)
 
 
+class Bell:
+    """Rings at most once in a while. Anyone with a sandbox can make something wait."""
+
+    def __init__(self, send):
+        self.send, self.seen = send, set[str]()
+        self.quiet_until = float("-inf")
+
+    def look(self, store, now):
+        def ring(text):
+            self.send(text)
+            self.quiet_until = now + PAUSE
+
+        if now >= self.quiet_until:
+            check(store, ring, self.seen)
+
+
 def post(url, link, text):
     headers = {"Title": "CostraMesh", **({"Click": link} if link else {})}
     with httpx.Client(timeout=5, trust_env=False, follow_redirects=False) as client:
@@ -73,12 +90,10 @@ async def run(store):
     if not settings:
         return
     url, link = settings
-    seen: set[str] = set()
+    bell = Bell(lambda text: post(url, link, text))
     while True:
         try:
-            await asyncio.to_thread(
-                check, store, lambda text: post(url, link, text), seen
-            )
+            await asyncio.to_thread(bell.look, store, time.monotonic())
         except (httpx.HTTPError, psycopg.Error) as error:
             # The address holds the secret topic, so only the kind of failure is logged.
             logging.getLogger(__name__).warning(

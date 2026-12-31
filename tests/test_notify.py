@@ -76,3 +76,17 @@ def test_only_an_encrypted_or_local_address_is_accepted(monkeypatch):
     monkeypatch.setenv("MESH_PUBLIC_URL", "https://mesh.example/?key=cm_abc")
     with pytest.raises(ValueError):
         notify.configuration()
+
+
+def test_many_new_items_ring_once_in_a_while(client):
+    """Anyone with a sandbox can make items wait, and the phone belongs to the operator."""
+    sent: list[str] = []
+    bell = notify.Bell(sent.append)
+    waiting(client, "one")
+    bell.look(server.store, now=0)
+    waiting(client, "two")
+    bell.look(server.store, now=notify.EVERY)
+    assert len(sent) == 1
+    # What came meanwhile is told once the pause is over.
+    bell.look(server.store, now=notify.PAUSE)
+    assert len(sent) == 2

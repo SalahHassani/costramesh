@@ -22,5 +22,5 @@ Any service that accepts a plain POST over HTTPS works. `http` is accepted only 
 - Whoever knows the topic name can read the notices, so keep it secret. With the public ntfy.sh service, its operator sees when something waits, and nothing else. You can run ntfy yourself.
 - The setting belongs to the server, not to one sandbox. The operator is told about every sandbox of that server.
 - A phone cannot reach a server that listens only on `127.0.0.1`. Use a [deployment](deployment.md) with HTTPS or a private network.
-- The server looks every 15 seconds. After a restart, or with several server processes, one waiting item can be told again.
+- The server looks every 15 seconds and sends at most one notice in five minutes, because anyone with a sandbox can make something wait. After a restart, or with several server processes, one waiting item can be told again.
 - A failed delivery is tried again. The log names the kind of failure, never the address.
