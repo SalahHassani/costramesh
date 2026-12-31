@@ -5,6 +5,7 @@ import json
 import logging
 import subprocess
 import sys
+import time
 import uuid
 
 import office_team as team
@@ -331,6 +332,15 @@ def test_private_forms_are_removed(text, private):
 )
 def test_plain_text_stays(text):
     assert receipts.clean(text) == text
+
+
+def test_a_long_text_is_shortened_before_it_is_cleaned():
+    started = time.perf_counter()
+    assert len(receipts.clean("a-" * 4000)) == receipts.SHORT
+    assert time.perf_counter() - started < 0.5
+    # A cut through a private word must not leave a part of it that nobody recognises.
+    text = f"{'/home/carol/x' * 75} {'mail ' * 3}carol.longname@example.com"
+    assert "carol" not in receipts.clean(text)
 
 
 def test_publishing_and_revoking_are_in_the_audit_trail(client, monkeypatch):

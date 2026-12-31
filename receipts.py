@@ -63,7 +63,7 @@ PLACES = re.compile(
     re.IGNORECASE,
 )
 SOURCE = "https://github.com/SalahHassani/costramesh/blob/main/verify_receipt.py"
-SHORT = 300
+SHORT, READ = 300, 1000
 PUBLIC_HEADERS = {
     "Cache-Control": "no-store",
     # The link is the permission to read, so no other site may learn it.
@@ -75,7 +75,11 @@ LINK = re.compile(r"(/receipt/)[A-Za-z0-9_-]{43}")
 
 def clean(text):
     """One line of text that may be public: no keys, addresses or folders."""
-    text = PLACES.sub(redaction.MARK, redaction.redact(str(text or "")))
+    text = str(text or "")
+    if len(text) > READ:
+        # Only the start is shown. A word that the cut goes through is left out.
+        text = (text[:READ].rsplit(None, 1) or [""])[0]
+    text = PLACES.sub(redaction.MARK, redaction.redact(text))
     return " ".join(text.split())[:SHORT]
 
 
