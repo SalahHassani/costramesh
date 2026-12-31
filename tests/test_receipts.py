@@ -13,9 +13,9 @@ import pytest
 from test_agent_runtime import wait_state
 from test_membership import create, key_join
 
-import audit_chain
-import receipts
 import server
+from missions import receipts
+from security import audit_chain
 
 # Each of these is private or secret, and none may reach the public receipt.
 RESULT = "PRIVATE-RESULT"

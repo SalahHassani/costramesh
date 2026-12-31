@@ -6,12 +6,12 @@ The M25–M31 preview extends the existing modular monolith. FastAPI and the pro
 
 | Area | Implementation |
 |---|---|
-| Agent runtime | [Agent runs](../agent_runs.py) validate human controls. [Agent runtime](../agent_runtime.py) advances bounded actions using existing work leases, provider adapters and usage accounting. |
-| Orchestration | [Planner and team dispatch](../orchestration.py) use the existing generation queue, proposal inbox and task graph. |
-| Knowledge and routing | [Knowledge review and search](../knowledge_index.py) extend file evidence and versioned retrieval. [Model routing](../model_router.py) and the [tool catalog](../tool_catalog.py) use the configured agent profile and room policy. |
-| Artifact verification | [Artifact checks](../artifact_checks.py) run immutable, explicitly authorized inputs through [fixed profiles](../execution_profiles.py). Human acceptance rechecks the latest cited knowledge and required artifact receipts. |
-| Frontend | The [office](../office.js) uses existing authenticated APIs and resumable mission events. Detailed editing remains available through the existing mission, membership and team tools. |
-| Operations | [Worker service](../worker_service.py) uses the [same dispatcher](../worker_runtime.py) as the API's embedded worker. [Heartbeats](../worker_status.py) and the [WebSocket admission gate](../websocket_access.py) provide operational visibility and browser-origin checks. |
+| Agent runtime | [Agent runs](../agents/agent_runs.py) validate human controls. [Agent runtime](../agents/agent_runtime.py) advances bounded actions using existing work leases, provider adapters and usage accounting. |
+| Orchestration | [Planner and team dispatch](../missions/orchestration.py) use the existing generation queue, proposal inbox and task graph. |
+| Knowledge and routing | [Knowledge review and search](../knowledge/knowledge_index.py) extend file evidence and versioned retrieval. [Model routing](../agents/model_router.py) and the [tool catalog](../agents/tool_catalog.py) use the configured agent profile and room policy. |
+| Artifact verification | [Artifact checks](../missions/artifact_checks.py) run immutable, explicitly authorized inputs through [fixed profiles](../agents/execution_profiles.py). Human acceptance rechecks the latest cited knowledge and required artifact receipts. |
+| Frontend | The [office](../web/static/office.js) uses existing authenticated APIs and resumable mission events. Detailed editing remains available through the existing mission, membership and team tools. |
+| Operations | [Worker service](../worker_service.py) uses the [same dispatcher](../agents/worker_runtime.py) as the API's embedded worker. [Heartbeats](../agents/worker_status.py) and the [WebSocket admission gate](../security/websocket_access.py) provide operational visibility and browser-origin checks. |
 
 Schema revisions 11–15 add agent runs and per-step usage, planning requests, knowledge assessments and vectors, artifact checks, and worker heartbeats. Changes are additive. [Runtime APIs](runtime.md) · [Deployment and recovery](deployment.md)
 

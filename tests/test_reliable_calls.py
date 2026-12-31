@@ -12,8 +12,7 @@ import pytest
 from test_agent_runtime import register_task, wait_state
 from test_membership import create, key_join
 
-import generation
-import model_adapters
+from agents import generation, model_adapters
 
 ROUTE = {"provider": "ollama", "model": "m", "fallbacks": [], "reason": "test"}
 ASK = [{"role": "user", "content": "go"}]

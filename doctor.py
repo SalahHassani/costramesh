@@ -23,11 +23,10 @@ from psycopg import conninfo
 
 import recovery
 import schema
-import secret_files
-import vault
-import websocket_access
-import worker_status
-from local_db import local
+from agents import worker_status
+from core import secret_files
+from core.local_db import local
+from security import vault, websocket_access
 
 LOCAL = ("127.0.0.1", "::1", "localhost")
 KNOWN_PASSWORDS = ("local-demo", "postgres", "password")

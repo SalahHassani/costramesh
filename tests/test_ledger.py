@@ -11,9 +11,9 @@ from old_schema import upgrade
 from test_external_worker import desk as local_desk
 from test_membership import create
 
-import ledger
 import schema
 import server
+from agents import ledger
 from bridges.runtimes import Options
 
 __all__ = ["local_desk"]
@@ -207,7 +207,7 @@ def test_mission_limit_covers_native_agents(client, monkeypatch):
     from office_team import agent
     from test_agent_runtime import wait_state
 
-    import model_adapters
+    from agents import model_adapters
 
     room = create(client)
     with client.websocket_connect("/stream") as ws:

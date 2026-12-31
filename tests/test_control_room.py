@@ -11,9 +11,8 @@ from test_gateway import expire
 from test_membership import apply, create, key_join
 from test_workspaces import FILES, IMAGE
 
-import control_room
 import server
-import workspaces
+from missions import control_room, workspaces
 
 
 @pytest.fixture

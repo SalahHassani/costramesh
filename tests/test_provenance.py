@@ -10,8 +10,8 @@ from test_instructions import profile
 from test_membership import create, key_join
 from test_reliable_calls import start_task
 
-import model_adapters
 import server
+from agents import model_adapters
 
 
 def asking(monkeypatch, seen):

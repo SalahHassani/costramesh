@@ -1,7 +1,7 @@
 import subprocess
 
 from bridges.review import prepare
-from git_fixture import FILES, build
+from missions.git_fixture import FILES, build
 
 
 def test_local_review(tmp_path):

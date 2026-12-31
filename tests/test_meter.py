@@ -3,8 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi import HTTPException
 
-import mission_log as log
 import server
+from missions import mission_log as log
 
 
 def test_replay_and_race(client):

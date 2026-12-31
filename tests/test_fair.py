@@ -2,7 +2,7 @@
 
 from test_chat_turns import discuss, team
 
-import ledger
+from agents import ledger
 
 
 class Waiting:

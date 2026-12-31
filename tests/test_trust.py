@@ -6,8 +6,8 @@ from gateway_worker import connect
 from office_team import control, mission, start, task
 from test_membership import create, key_join
 
-import access_control
 import server
+from security import access_control
 
 
 def team(client, ws, second):

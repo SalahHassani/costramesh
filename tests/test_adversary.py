@@ -21,9 +21,9 @@ from test_external_worker import CLI
 from test_membership import create, key_join
 
 import server
-import workspaces
 from bridges.runtimes import RUNTIMES, Connected, Options, prompt
 from bridges.worker import SESSION
+from missions import workspaces
 
 PUBLIC = {
     ("GET", path)

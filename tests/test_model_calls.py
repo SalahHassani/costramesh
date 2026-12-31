@@ -16,9 +16,9 @@ from test_agent_runtime import wait_state
 from test_budgets import attempts, desk, queue
 from test_membership import create, key_join
 
-import example
-import model_adapters
 import server
+from agents import model_adapters
+from missions import example
 from schema import VERSION
 
 __all__ = ["desk"]  # A fixture of the budget tests.
@@ -353,7 +353,7 @@ def test_an_event_keeps_its_name_when_the_sandbox_id_changes(desk):
     with server.store.owner() as db:
         db.execute("update rooms set invite='rotated'||invite")
         room = db.execute("select id from rooms").fetchone()[0]
-        import events
+        from core import events
 
         [after] = events.after(db, room, 0, most=1)
     assert after["event_id"] == before["event_id"] and after["id"] != before["id"]

@@ -6,8 +6,8 @@ import pytest
 from test_connect import room
 
 import server
-import vault
 import vault_rotate
+from security import vault
 
 
 def test_the_app_account_cannot_rewrite_the_records(client):

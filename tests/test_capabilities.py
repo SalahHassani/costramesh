@@ -5,8 +5,8 @@ from gateway_worker import WORK, Worker, connect, credential
 from office_team import agent, control, events, mission, owner, start, task
 from test_membership import apply, create
 
-import capabilities
 import server
+from agents import capabilities
 
 
 @pytest.fixture

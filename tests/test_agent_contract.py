@@ -17,8 +17,7 @@ from test_membership import create
 from test_tool_runtime import call, grant, receipts, submit, wait_state
 from test_tool_runtime import desk as tooldesk  # noqa: F401
 
-import agent_contract
-import tool_runtime
+from agents import agent_contract, tool_runtime
 
 LEVELS = {"declared", "verified", "granted", "available", "said_by_itself"}
 

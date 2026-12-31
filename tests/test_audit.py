@@ -12,8 +12,8 @@ from office_team import events, mission, owner, task
 from old_schema import upgrade
 from test_membership import create, key_join
 
-import audit_chain
 import server
+from security import audit_chain
 
 
 @pytest.fixture

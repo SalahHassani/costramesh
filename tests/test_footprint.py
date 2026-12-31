@@ -20,9 +20,9 @@ from test_gateway import expire
 from test_membership import create
 from test_tool_runtime import call, grant
 
-import footprint
-import gateway
 import server
+from agents import gateway
+from missions import footprint
 
 
 @pytest.fixture

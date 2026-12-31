@@ -8,8 +8,8 @@ from test_budgets import desk, queue
 from test_membership import create, key_join
 from test_model_calls import accept, answer, finish_all, limit, wait_for
 
-import model_adapters
 import server
+from agents import model_adapters
 
 __all__ = ["desk"]
 

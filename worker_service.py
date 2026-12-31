@@ -9,10 +9,10 @@ from dataclasses import dataclass
 
 import psycopg
 
-import access_control
 import schema
-import secret_files
-import worker_runtime
+from agents import worker_runtime
+from core import secret_files
+from security import access_control
 
 LOG = logging.getLogger(__name__)
 

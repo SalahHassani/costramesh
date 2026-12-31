@@ -3,9 +3,9 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
-import generation
-import languages
-import planning
+from agents import generation
+from core import languages
+from missions import planning
 
 
 def test_language_tags_and_model_selection():

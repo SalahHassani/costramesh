@@ -8,9 +8,9 @@ from office_team import agent, control, mission, owner, script, start, submit, t
 from test_agent_runtime import wait_state
 from test_membership import apply, create, key_join
 
-import agent_memory
 import lifecycle
 import server
+from knowledge import agent_memory
 
 MEMORY = [*WORK, "memory.recall", "memory.keep"]
 

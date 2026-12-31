@@ -11,11 +11,11 @@ from office_team import mission
 from old_schema import back_to
 from test_membership import create, key_join
 
-import access_control as acl
 import doctor
-import security
 import server
 from examples import attack_surface
+from security import access_control as acl
+from security import events as security
 
 HOME = Path(server.__file__).parent
 
@@ -177,7 +177,7 @@ def test_s6_records_cannot_be_changed_but_leave_with_their_sandbox(client, table
 
 
 def test_s7_files_that_other_programs_run_are_marked():
-    import workspaces
+    from missions import workspaces
 
     for path in (
         ".claude/settings.json",

@@ -7,9 +7,7 @@ from test_agent_runtime import register_task, wait_state
 from test_artifact_checks import check_state
 from test_membership import create, key_join
 
-import agent_actions
-import isolated_tools
-import model_adapters
+from agents import agent_actions, isolated_tools, model_adapters
 
 
 def mission(client, headers, **values):

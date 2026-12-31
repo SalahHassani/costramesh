@@ -15,7 +15,7 @@ from test_mixed_team import Team
 
 import recovery
 import server
-from local_db import local
+from core.local_db import local
 
 
 @pytest.fixture

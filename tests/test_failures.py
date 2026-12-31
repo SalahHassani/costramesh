@@ -23,11 +23,11 @@ from test_gateway import expire, run_of, wait
 from test_membership import create
 from websockets.sync.client import connect as connect_socket
 
-import gateway
 import recovery
 import server
+from agents import gateway
 from bridges import worker as supervisor
-from local_db import local
+from core.local_db import local
 
 
 class Network:

@@ -19,9 +19,9 @@ from pathlib import Path
 
 import psycopg
 
-import secret_files
-from local_db import local
-from work_records import ACTIVE as UNFINISHED
+from core import secret_files
+from core.local_db import local
+from core.work_records import ACTIVE as UNFINISHED
 
 SCHEMA = """
 create table storage_samples(

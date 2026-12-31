@@ -1,4 +1,5 @@
-"""The shape of the code: no module may import its way back to itself."""
+"""The shape of the code: no module may import its way back to itself, and each package
+keeps to what it may import."""
 
 import ast
 import subprocess
@@ -7,6 +8,20 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTSIDE = {"tests", "examples", "sdk", "node_modules"}
+# core stands alone and security on core. The three parts of the domain use each other, but
+# module by module without a cycle. Nothing below imports web.
+DOMAIN = {"core", "security", "knowledge", "agents", "missions"}
+MAY_IMPORT = {
+    "core": {"core"},
+    "security": {"core", "security"},
+    "knowledge": DOMAIN,
+    "agents": DOMAIN,
+    "missions": DOMAIN,
+    "web": DOMAIN | {"web"},
+}
+# The commands and the server at the top put the application together, so no package may
+# import them. These two hold a format and a calculation that a command shares.
+SHARED_ROOT = {"verify_receipt", "efficiency"}
 
 
 def modules():
@@ -57,9 +72,23 @@ def test_no_import_cycle():
     assert not found, " -> ".join(found)
 
 
+def test_packages_keep_their_boundaries():
+    found = modules()
+    crossed = []
+    for name, path in found.items():
+        package = name.split(".")[0]
+        if package not in MAY_IMPORT:
+            continue
+        for target in imports(path, found):
+            top = target.split(".")[0]
+            if top not in MAY_IMPORT[package] and top not in SHARED_ROOT:
+                crossed.append(f"{name} -> {target}")
+    assert not crossed, ", ".join(sorted(crossed))
+
+
 def test_every_hook_is_provided():
     """What a lower module calls upwards must have been handed down when the server loads."""
-    code = "import server, sys, hooks; sys.exit(', '.join(hooks.missing()) or 0)"
+    code = "import server, sys; from core import hooks; sys.exit(', '.join(hooks.missing()) or 0)"
     subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True)
 
 

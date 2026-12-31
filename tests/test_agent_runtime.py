@@ -9,9 +9,8 @@ from fastapi.testclient import TestClient
 from test_membership import apply, create, key_join
 from test_planning import spec
 
-import model_adapters
 import server
-import worker_runtime
+from agents import model_adapters, worker_runtime
 
 
 def register_task(client, auth, *, provider="deterministic", key="notes"):
@@ -158,7 +157,7 @@ def test_agent_tool_clarification_and_review(client, monkeypatch):
 
 
 def test_run_rejects_cross_room_and_noncoordinator(client, monkeypatch):
-    monkeypatch.setattr("agent_runtime.dispatch", lambda store, policy: False)
+    monkeypatch.setattr("agents.agent_runtime.dispatch", lambda store, policy: False)
     room, other = create(client), create(client, "Other")
     application = apply(client, room, "Member")
     with (
@@ -289,7 +288,7 @@ def test_interrupted_hosted_step_is_fenced(tmp_path, monkeypatch):
             .raise_for_status()
             .json()["id"]
         )
-        from agent_runtime import ModelStep, claim, finish
+        from agents.agent_runtime import ModelStep, claim, finish
 
         step = claim(server.store, server.policy)
         assert isinstance(step, ModelStep)

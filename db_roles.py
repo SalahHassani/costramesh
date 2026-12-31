@@ -13,12 +13,12 @@ import os
 import psycopg
 from psycopg import sql
 
-from app_role import APP
+from core.app_role import APP
 
 
 def main():
-    import secret_files
     import server
+    from core import secret_files
 
     secret_files.load()
     url = os.getenv("DATABASE_URL")

@@ -5,8 +5,7 @@ from test_agent_runtime import wait_state
 from test_membership import create, key_join
 from test_planning import spec
 
-import generation
-import model_adapters
+from agents import generation, model_adapters
 
 
 def test_route_excludes_incompatible_models_and_uses_measured_outcomes():

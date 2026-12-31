@@ -13,7 +13,7 @@ from office_team import submit
 from test_agent_runtime import wait_state
 from test_membership import create
 
-import workspaces
+from missions import workspaces
 
 FILES = {
     "calc.py": "def add(a, b):\n    return a - b\n",

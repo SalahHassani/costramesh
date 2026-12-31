@@ -6,7 +6,7 @@ from pathlib import Path
 
 from test_chat_turns import discuss, team
 
-import collaboration
+from missions import collaboration
 
 CASES = json.loads(Path(__file__).with_name("chat_questions.json").read_text())
 

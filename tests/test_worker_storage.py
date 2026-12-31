@@ -12,10 +12,10 @@ from gateway_worker import archive
 from office_team import start, task
 from test_external_worker import desk  # noqa: F401
 
-import workspaces
 from bridges import storage
 from bridges import worker as supervisor
 from bridges.storage import MIB, Limits, collect
+from missions import workspaces
 
 
 def write(folder, **files):

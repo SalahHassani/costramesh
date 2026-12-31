@@ -2,7 +2,7 @@
 
 from test_connect import room
 
-import roster
+from agents import roster
 
 QUIET = {
     "mode": "quiet",

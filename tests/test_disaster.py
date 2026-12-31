@@ -6,9 +6,9 @@ from office_team import mission, start, task
 from test_membership import create, key_join
 
 import recovery
-import sealing
 import server
-from local_db import local
+from core import sealing
+from core.local_db import local
 
 
 def test_only_the_private_key_opens_a_sealed_backup(client, tmp_path, capsys):

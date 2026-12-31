@@ -14,7 +14,7 @@ import lifecycle
 import recovery
 import schema
 import server
-from local_db import local
+from core.local_db import local
 
 
 def rows(query, *values):

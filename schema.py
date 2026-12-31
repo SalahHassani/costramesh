@@ -1,45 +1,43 @@
 """Transactional migrations. Revision 1 is the unversioned M3 baseline."""
 
-import agent_memory
-import agent_messages
-import agent_registry
-import agent_runs
-import api_state
-import artifact_checks
-import audit_chain
-import capabilities
-import chat_turns
-import connect
-import conversations
-import coordination
-import events
-import gateway
-import generation
-import isolated_tools
-import knowledge
-import knowledge_index
-import ledger
 import lifecycle
-import membership
-import operations
-import orchestration
-import passkeys
-import planning
-import receipts
-import repositories
-import rights
-import roster
-import security
-import shared_memory
-import teamwork
-import templates
-import tool_runtime
-import trust
-import usage
-import worker_runtime
-import worker_status
-import workspaces
-from app_role import SCHEMA
+from agents import (
+    agent_messages,
+    agent_registry,
+    agent_runs,
+    capabilities,
+    chat_turns,
+    connect,
+    conversations,
+    gateway,
+    generation,
+    isolated_tools,
+    ledger,
+    rights,
+    roster,
+    tool_runtime,
+    usage,
+    worker_runtime,
+    worker_status,
+)
+from core import api_state, events
+from core.app_role import SCHEMA
+from knowledge import agent_memory, knowledge_index, shared_memory
+from knowledge import entries as knowledge
+from missions import (
+    artifact_checks,
+    coordination,
+    operations,
+    orchestration,
+    planning,
+    receipts,
+    repositories,
+    teamwork,
+    templates,
+    workspaces,
+)
+from security import audit_chain, membership, passkeys, trust
+from security import events as security
 
 VERSION = 54
 

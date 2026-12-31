@@ -16,8 +16,8 @@ import pytest
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
-import api_state
 import server
+from core import api_state
 
 
 class Api:

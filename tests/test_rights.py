@@ -3,8 +3,8 @@
 from test_connect import room
 
 import join
-import rights
 import server
+from agents import rights
 
 
 def setup(client):

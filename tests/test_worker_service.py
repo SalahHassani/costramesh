@@ -10,7 +10,7 @@ from test_membership import create, key_join
 from test_planning import spec
 
 import server
-from local_db import local
+from core.local_db import local
 
 
 def wait_for(predicate, timeout=12):

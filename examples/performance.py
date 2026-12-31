@@ -29,7 +29,7 @@ import httpx
 import psutil  # type: ignore[import-untyped]
 import psycopg
 
-from local_db import local
+from core.local_db import local
 
 SECONDS = float(os.getenv("MESH_LOAD_SECONDS", "6"))
 # A slow shared computer passes these. A lost index, a new global lock or a read of whole

@@ -12,10 +12,9 @@ from old_schema import upgrade
 from test_agent_runtime import wait_state
 from test_membership import apply, create, key_join
 
-import agent_messages
 import schema
 import server
-import worker_runtime
+from agents import agent_messages, worker_runtime
 
 
 @pytest.fixture
@@ -353,7 +352,7 @@ def test_delivered_message_survives_worker_interruption(tmp_path, monkeypatch):
         await stop.wait()
 
     monkeypatch.setattr(worker_runtime, "run", paused)
-    from agent_runtime import ModelStep, claim
+    from agents.agent_runtime import ModelStep, claim
 
     with TestClient(server.app) as client, client.websocket_connect("/stream") as ws:
         room = create(client)

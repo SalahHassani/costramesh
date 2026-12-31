@@ -4,7 +4,7 @@ import time
 import httpx
 from test_membership import create, key_join
 
-import model_adapters
+from agents import model_adapters
 
 
 def wait_for_run(client, path, headers, rid):

@@ -10,8 +10,8 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from test_connect import room
 
-import passkeys
 import server
+from security import passkeys
 
 ORIGIN = "http://testserver"
 PAGE = {"origin": ORIGIN}

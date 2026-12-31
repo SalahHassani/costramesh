@@ -5,8 +5,8 @@ import pytest
 from fastapi import HTTPException
 from test_room import key_join
 
-import missions
 import server
+from missions import notice as missions
 
 
 def human(ws, room):

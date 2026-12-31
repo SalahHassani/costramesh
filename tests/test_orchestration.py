@@ -8,7 +8,7 @@ from test_agent_runtime import wait_state
 from test_membership import create, key_join
 from test_planning import spec
 
-import model_adapters
+from agents import model_adapters
 
 
 def plan_result(client, auth, key):

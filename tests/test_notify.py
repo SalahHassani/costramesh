@@ -3,8 +3,8 @@ import json
 import pytest
 from psycopg.types.json import Jsonb
 
-import notify
 import server
+from web import notify
 
 
 def waiting(client, title):

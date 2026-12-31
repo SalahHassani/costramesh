@@ -1,7 +1,7 @@
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
-from websocket_access import Admission, normalize_origin
+from security.websocket_access import Admission, normalize_origin
 
 
 def test_browser_origins_and_native_clients(client, monkeypatch):

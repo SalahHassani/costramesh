@@ -32,9 +32,9 @@ from test_workspaces import (  # noqa: F401
     run_agent,
 )
 
-import contracts
 import server
-from review_records import supporters
+from missions import contracts
+from missions.review_records import supporters
 
 
 def checked(**results):
@@ -133,7 +133,7 @@ def test_a_handover_has_all_that_the_next_agent_needs(team):
 
 
 def test_a_handover_does_not_open_the_memory_to_a_worker_that_sees_only_its_task(team):
-    from gateway import shared
+    from agents.gateway import shared
 
     class Caller:
         share = "task"

@@ -9,7 +9,7 @@ from office_team import WORK, control, mission, owner, script, start, submit, ta
 from test_gateway import expire, wait
 from test_membership import create, key_join
 
-import evaluation
+from missions import evaluation
 
 
 @pytest.fixture

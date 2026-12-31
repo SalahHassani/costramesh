@@ -7,7 +7,7 @@ from office_team import mission, start, task
 from test_agent_runtime import wait_state
 from test_membership import create, key_join
 
-import model_adapters
+from agents import model_adapters
 from bridges import runtimes
 
 WRITTEN = "Always cite the source.\n@include /etc/passwd\n<b>literal</b>"

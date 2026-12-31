@@ -12,8 +12,8 @@ from test_membership import create, key_join
 from test_mixed_team import Team
 from test_workspaces import call, desk, open_workspace, run_agent  # noqa: F401
 
-import templates
-from template_library import LIBRARY
+from missions import templates
+from missions.template_library import LIBRARY
 
 SMALL: dict = {
     "title": "Greeting",

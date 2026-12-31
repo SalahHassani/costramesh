@@ -8,8 +8,7 @@ from test_agent_runtime import register_task, wait_state
 from test_membership import create, key_join
 from test_planning import spec
 
-import execution_profiles
-import model_adapters
+from agents import execution_profiles, model_adapters
 
 
 def check_state(client, headers, check, expected):

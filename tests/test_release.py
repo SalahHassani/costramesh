@@ -5,7 +5,7 @@ import pytest
 
 import schema
 import server
-from local_db import local
+from core.local_db import local
 
 
 def test_upgrade_rollback_and_forward_guard(client):

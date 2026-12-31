@@ -16,8 +16,8 @@ import psycopg
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-import secret_files
-import vault
+from core import secret_files
+from security import vault
 
 
 def reseal(db, old: bytes, new: bytes) -> int:

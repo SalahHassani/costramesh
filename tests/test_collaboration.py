@@ -20,7 +20,7 @@ from test_workspaces import (  # noqa: F401
 )
 
 import server
-import workspaces
+from missions import workspaces
 
 VERDICT = {
     "verdict": "supports",

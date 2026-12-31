@@ -553,8 +553,8 @@ def test_a_limited_credential_sees_only_its_task(desk):
 
 
 def test_the_contract_describes_every_worker_route(desk):
-    import gateway
     import server
+    from agents import gateway
 
     link = connect(desk.client, desk.headers, "Other")[1]
     found = link.send("GET", "contract").raise_for_status().json()

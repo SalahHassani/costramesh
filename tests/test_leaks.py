@@ -5,9 +5,9 @@ import time
 import pytest
 from test_chat_turns import Peer
 
-import leaks
-import redaction
 import server
+from core import redaction
+from security import leaks
 
 # Made up here and not real. Split, so that no scanner takes them for real keys.
 OURS = ["cm_" + "a1" * 22, "cmw_" + "b2" * 22, "cmi_" + "c3" * 22, "cmc_" + "d4" * 12]

@@ -5,7 +5,7 @@ import json
 from test_membership import key_join
 from test_planning import spec
 
-import model_adapters
+from agents import model_adapters
 
 WORK = ["task.execute", "agent.message", "knowledge.read", "knowledge.publish"]
 

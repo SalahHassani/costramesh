@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-import model_adapters
+from agents import model_adapters
 
 
 def test_explicit_live_provider_contract():

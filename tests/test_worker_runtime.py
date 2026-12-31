@@ -8,10 +8,9 @@ from test_generation import wait_for_run
 from test_membership import create, key_join
 from test_planning import spec
 
-import model_adapters
-import plugins
 import server
-import worker_runtime
+from agents import model_adapters, worker_runtime
+from security import plugins
 
 
 def test_background_recovery_fences_hosted_calls(tmp_path, monkeypatch):

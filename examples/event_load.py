@@ -26,8 +26,8 @@ import psutil  # type: ignore[import-untyped]
 import psycopg
 from websockets.asyncio.client import connect
 
+from core.work_records import event as work_event
 from examples.performance import UNLIMITED
-from work_records import event as work_event
 
 PROCESSES = int(os.getenv("MESH_LOAD_PROCESSES", "2"))
 SECONDS = float(os.getenv("MESH_LOAD_SECONDS", "8"))

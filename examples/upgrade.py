@@ -10,7 +10,7 @@ import psycopg
 
 import recovery
 import schema
-from local_db import local
+from core.local_db import local
 from server import StorageBackend
 
 BASELINE = "9ab8ea50695afde8f7be62a124d684f3fb690a86"

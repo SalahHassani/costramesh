@@ -11,9 +11,8 @@ from test_agent_runtime import wait_state
 from test_ledger import USED, events, limit, spending
 from test_membership import create
 
-import ledger
-import model_adapters
 import server
+from agents import ledger, model_adapters
 
 
 @pytest.fixture

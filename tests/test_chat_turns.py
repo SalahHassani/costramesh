@@ -1,7 +1,7 @@
 """M81: agents discuss without @names, one at a time, within the limits of the people."""
 
-import chat_turns
 import server
+from agents import chat_turns
 
 
 class Peer:

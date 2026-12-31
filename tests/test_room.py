@@ -293,7 +293,7 @@ def test_plugins(client, monkeypatch):
 
     import wasmtime
 
-    import plugins
+    from security import plugins
 
     r = client.post("/sandboxes").json()
     t = client.post("/sandboxes").json()
@@ -696,8 +696,7 @@ def test_signed_messages(client):
 def test_outbound_approval(client, monkeypatch):
     from unittest.mock import Mock
 
-    import outbound
-    import plugins
+    from security import outbound, plugins
 
     monkeypatch.delenv("MESH_VAULT_KEY", raising=False)
     provider = Mock(return_value={"text": "done"})

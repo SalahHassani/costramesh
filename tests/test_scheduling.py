@@ -8,8 +8,8 @@ from psycopg.types.json import Jsonb
 from test_membership import create
 from test_planning import spec
 
-import scheduling
 import server
+from agents import scheduling
 
 
 @pytest.fixture

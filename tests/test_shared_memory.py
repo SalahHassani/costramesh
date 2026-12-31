@@ -20,9 +20,9 @@ from old_schema import back_to
 from test_agent_runtime import wait_state
 from test_membership import create, key_join
 
-import redaction
 import server
-import shared_memory
+from core import redaction
+from knowledge import shared_memory
 
 RIGHTS = [*WORK, "memory.recall", "memory.keep", "memory.verify"]
 WHY = "I read the module and ran its tests."

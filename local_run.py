@@ -16,7 +16,7 @@ import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 
-from local_db import local
+from core.local_db import local
 
 # A plain SSH session has no runtime folder, and the database library says so each time.
 warnings.filterwarnings("ignore", module="platformdirs")

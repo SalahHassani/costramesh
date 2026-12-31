@@ -11,9 +11,9 @@ from old_schema import upgrade
 from test_membership import create, key_join
 from test_processes import pair, sandbox  # noqa: F401 - a fixture
 
-import events
 import server
-from work_records import event
+from core import events
+from core.work_records import event
 
 SOON = 1.5  # The regular look of a page takes two seconds, so this proves a notice.
 

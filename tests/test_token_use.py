@@ -7,8 +7,7 @@ from test_chat_turns import discuss, team
 from test_membership import create
 from test_reliable_calls import answering, start_task
 
-import generation
-import model_adapters
+from agents import generation, model_adapters
 
 ANTHROPIC = {
     "provider": "anthropic",

@@ -7,7 +7,7 @@ from test_agent_runtime import wait_state
 from test_membership import create
 
 import server
-import tool_runtime
+from agents import tool_runtime
 
 
 @pytest.fixture

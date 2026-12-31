@@ -22,15 +22,13 @@ import pgserver
 import psycopg
 from psycopg import conninfo, sql
 
-import access_control as acl
-import agent_runs
-import mission_log
-import planning
 import schema
-import sealing
-import secret_files
-from local_db import local
-from work_records import ACTIVE
+from agents import agent_runs
+from core import sealing, secret_files
+from core.local_db import local
+from core.work_records import ACTIVE
+from missions import mission_log, planning
+from security import access_control as acl
 
 BIN = Path(pgserver.__file__).parent / "pginstall" / "bin"
 DATED = "%Y%m%dT%H%M%SZ"

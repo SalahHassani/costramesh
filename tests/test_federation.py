@@ -6,8 +6,8 @@ import pytest
 from fastapi import HTTPException
 from test_room import key_join
 
-import federation as fed
 import server
+from missions import federation as fed
 
 
 def test_reject_gap_and_conflicting_replay():

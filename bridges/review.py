@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from git_fixture import FILES, analyze
+from missions.git_fixture import FILES, analyze
 
 
 def prepare(source: Path, patch: bytes, dest: Path):

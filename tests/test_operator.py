@@ -11,14 +11,13 @@ import psycopg
 import pytest
 from old_schema import make_old
 
-import audit_chain
 import doctor
 import recovery
 import schema
-import secret_files
 import server
-import vault
-from local_db import local
+from core import secret_files
+from core.local_db import local
+from security import audit_chain, vault
 
 
 def codes(findings, level="problem"):
@@ -200,25 +199,33 @@ def test_alerts_come_once_after_two_checks_and_say_when_it_is_over():
 
 
 def test_every_module_of_the_programs_is_in_the_image():
-    """The image copies modules by name, so a new one is easily forgotten."""
+    """The image copies packages whole and the files at the top by name, so a new one is
+    easily forgotten."""
     root = Path(__file__).resolve().parents[1]
-    copied = set((root / "Dockerfile").read_text().split())
+    dockerfile = (root / "Dockerfile").read_text()
+    copied = set(dockerfile.split())
     allowed = set((root / ".dockerignore").read_text().split())
     waiting = ["server", "worker_service", "recovery", "doctor", "lifecycle"]
     seen = set()
     while waiting:
         name = waiting.pop()
-        module = root / f"{name}.py"
+        module = root / f"{name.replace('.', '/')}.py"
         if name in seen or not module.is_file():
             continue
         seen.add(name)
-        assert module.name in copied and "!" + module.name in allowed, module.name
+        if package := name.rpartition(".")[0]:
+            assert f"COPY {package} {package}" in dockerfile, package
+            assert f"!{package}/**" in allowed, package
+        else:
+            assert module.name in copied and "!" + module.name in allowed, module.name
         for node in ast.walk(ast.parse(module.read_text())):
             if isinstance(node, ast.Import):
                 waiting += [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                waiting.append(node.module)
-    assert len(seen) > 40
+            elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                waiting += [node.module]
+                waiting += [f"{node.module}.{alias.name}" for alias in node.names]
+    # The walk really went through the packages.
+    assert {"server", "core.hooks", "agents.agent_runs", "missions.planning"} <= seen
 
 
 def test_certificate_must_have_time_left(monkeypatch):

@@ -30,6 +30,6 @@ Refresh the browser plugin panel to invoke the same function. The TypeScript equ
 
 ## Author a built-in
 
-The reviewed manifest catalog lives in plugins.py. Add an identifier, title and full list of permissions. Update the Plugin type, validate request fields and enforce installation and actor checks in the handler. Keep outbound destinations fixed and perform external I/O after releasing database locks. Add owner, stale manifest, denied policy, uninstall and cross-room tests. Update the UI and both SDKs when adding shared operations.
+The reviewed manifest catalog lives in security/plugins.py. Add an identifier, title and full list of permissions. Update the Plugin type, validate request fields and enforce installation and actor checks in the handler. Keep outbound destinations fixed and perform external I/O after releasing database locks. Add owner, stale manifest, denied policy, uninstall and cross-room tests. Update the UI and both SDKs when adding shared operations.
 
 GET /plugins shows the current catalog. PUT /plugins/{id} requires the live Authorization header, X-Owner, enabled, version and the exact permission list. The server rejects stale manifests. All current manifests use version 1. Future permission changes require an explicit version migration and owner reapproval. No remote Python package installation is supported.

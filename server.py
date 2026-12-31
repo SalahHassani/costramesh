@@ -28,78 +28,76 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
 
-import access_control as acl
-import agent_contract
-import agent_memory
-import agent_messages
-import agent_registry
-import agent_runs
-import analytics
-import api_state
-import artifact_checks
-import audit_chain
-import capabilities
-import chat_turns
-import circles
-import coding
-import collaboration
-import connect
-import control_room
-import conversations
-import coordination
-import deliverable
-import evaluation
-import events
-import example
-import federation
-import footprint
-import gateway
-import generation
-import grants
-import invitations
-import isolated_tools
-import knowledge
-import knowledge_index
-import leaks
-import ledger
 import lifecycle
-import membership
-import metrics
-import mission_log
-import missions
-import notify
-import operations
-import orchestration
-import outbound
-import passkeys
-import planning
-import plugins
-import receipts
 import recovery
-import resources
-import rights
-import roster
 import schema
-import secret_files
-import security
-import shared_memory
 import signing
-import studio
-import task_stream
-import tasks
-import teamwork
-import templates
-import tool_runtime
-import usage
-import vault
-import wake
-import websocket_access
-import worker_runtime
-import worker_status
-import workspaces
-from app_role import app_url, grant, may_own
+from agents import (
+    agent_contract,
+    agent_messages,
+    agent_registry,
+    agent_runs,
+    capabilities,
+    chat_turns,
+    connect,
+    conversations,
+    gateway,
+    generation,
+    isolated_tools,
+    ledger,
+    rights,
+    roster,
+    tool_runtime,
+    usage,
+    wake,
+    worker_runtime,
+    worker_status,
+)
+from core import api_state, events, metrics, secret_files, task_stream
+from core.app_role import app_url, grant, may_own
+from knowledge import agent_memory, knowledge_index, resources, shared_memory
+from knowledge import entries as knowledge
+from missions import (
+    analytics,
+    artifact_checks,
+    coding,
+    collaboration,
+    control_room,
+    coordination,
+    deliverable,
+    evaluation,
+    example,
+    federation,
+    footprint,
+    mission_log,
+    operations,
+    orchestration,
+    planning,
+    receipts,
+    tasks,
+    teamwork,
+    templates,
+    workspaces,
+)
+from missions import notice as missions
+from security import access_control as acl
+from security import (
+    audit_chain,
+    grants,
+    invitations,
+    leaks,
+    membership,
+    outbound,
+    passkeys,
+    plugins,
+    vault,
+    websocket_access,
+)
+from security import events as security
+from web import circles, notify, studio
 
 LOG = logging.getLogger(__name__)
+STATIC = Path(__file__).with_name("web") / "static"
 may_create = security.may_create
 POWERS = [
     "message",
@@ -239,9 +237,7 @@ class StorageBackend:
                 # The app account. The owner's account updates the database.
                 row = db.execute("select revision from mesh_schema").fetchone()
                 if row[0] != schema.VERSION:
-                    raise RuntimeError(
-                        "The database needs an update. Run python -m "
-                    )
+                    raise RuntimeError("The database needs an update. Run python -m ")
                 return
             self.owner_url = url
             previous = schema.begin(db)
@@ -649,102 +645,102 @@ app.include_router(coding.routes(access))
 
 @app.get("/room.js")
 def room_script():
-    return FileResponse("room.js", media_type="text/javascript")
+    return FileResponse(STATIC / "room.js", media_type="text/javascript")
 
 
 @app.get("/places.js")
 def places_script():
-    return FileResponse(Path(__file__).with_name("places.js"))
+    return FileResponse(STATIC / "places.js")
 
 
 @app.get("/chat.js")
 def chat_script():
-    return FileResponse(Path(__file__).with_name("chat.js"))
+    return FileResponse(STATIC / "chat.js")
 
 
 @app.get("/theme.css")
 def theme_styles():
-    return FileResponse(Path(__file__).with_name("theme.css"))
+    return FileResponse(STATIC / "theme.css")
 
 
 @app.get("/passkeys.js")
 def passkey_script():
-    return FileResponse(Path(__file__).with_name("passkeys.js"))
+    return FileResponse(STATIC / "passkeys.js")
 
 
 @app.get("/roster.js")
 def roster_script():
-    return FileResponse(Path(__file__).with_name("roster.js"))
+    return FileResponse(STATIC / "roster.js")
 
 
 @app.get("/connect.js")
 def connect_script():
-    return FileResponse(Path(__file__).with_name("connect.js"))
+    return FileResponse(STATIC / "connect.js")
 
 
 @app.get("/release.js")
 def release_script():
-    return FileResponse("release.js", media_type="text/javascript")
+    return FileResponse(STATIC / "release.js", media_type="text/javascript")
 
 
 @app.get("/office.js")
 def office_script():
-    return FileResponse("office.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office.js", media_type="text/javascript")
 
 
 @app.get("/office_trail.js")
 def office_trail_script():
-    return FileResponse("office_trail.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_trail.js", media_type="text/javascript")
 
 
 @app.get("/office_control.js")
 def office_control_script():
-    return FileResponse("office_control.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_control.js", media_type="text/javascript")
 
 
 @app.get("/office_missions.js")
 def office_missions_script():
-    return FileResponse("office_missions.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_missions.js", media_type="text/javascript")
 
 
 @app.get("/office_tasks.js")
 def office_tasks_script():
-    return FileResponse("office_tasks.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_tasks.js", media_type="text/javascript")
 
 
 @app.get("/office_admin.js")
 def office_admin_script():
-    return FileResponse("office_admin.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_admin.js", media_type="text/javascript")
 
 
 @app.get("/office_memory.js")
 def office_memory_script():
-    return FileResponse("office_memory.js", media_type="text/javascript")
+    return FileResponse(STATIC / "office_memory.js", media_type="text/javascript")
 
 
 @app.get("/charts.js")
 def chart_script():
-    return FileResponse("charts.js", media_type="text/javascript")
+    return FileResponse(STATIC / "charts.js", media_type="text/javascript")
 
 
 @app.get("/office.css")
 def office_styles():
-    return FileResponse("office.css", media_type="text/css")
+    return FileResponse(STATIC / "office.css", media_type="text/css")
 
 
 @app.get("/mission_workspace.js")
 def mission_workspace_script():
-    return FileResponse("mission_workspace.js", media_type="text/javascript")
+    return FileResponse(STATIC / "mission_workspace.js", media_type="text/javascript")
 
 
 @app.get("/membership.js")
 def membership_script():
-    return FileResponse("membership.js")
+    return FileResponse(STATIC / "membership.js")
 
 
 @app.get("/studio.js")
 def studio_script():
-    return FileResponse("studio.js", media_type="text/javascript")
+    return FileResponse(STATIC / "studio.js", media_type="text/javascript")
 
 
 app.include_router(wake.routes(access))
@@ -760,7 +756,7 @@ app.include_router(collaboration.routes(access, policy, audit))
 
 @app.get("/release")
 def release_report():
-    return FileResponse(Path(__file__).with_name("release.html"))
+    return FileResponse(STATIC / "release.html")
 
 
 @app.get("/backup-age")
@@ -806,32 +802,32 @@ def worker_ready():
 
 @app.get("/peers.js")
 def peer_script():
-    return FileResponse(Path(__file__).with_name("peers.js"))
+    return FileResponse(STATIC / "peers.js")
 
 
 @app.get("/missions.js")
 def mission_script():
-    return FileResponse(Path(__file__).with_name("missions.js"))
+    return FileResponse(STATIC / "missions.js")
 
 
 @app.get("/coding.js")
 def coding_script():
-    return FileResponse("coding.js", media_type="text/javascript")
+    return FileResponse(STATIC / "coding.js", media_type="text/javascript")
 
 
 @app.get("/workspace.css")
 def workspace_styles():
-    return FileResponse("workspace.css", media_type="text/css")
+    return FileResponse(STATIC / "workspace.css", media_type="text/css")
 
 
 @app.get("/workspace.js")
 def workspace_script():
-    return FileResponse("workspace.js", media_type="text/javascript")
+    return FileResponse(STATIC / "workspace.js", media_type="text/javascript")
 
 
 @app.get("/")
 def home():
-    return FileResponse("index.html")
+    return FileResponse(STATIC / "index.html")
 
 
 @app.post("/sandboxes")

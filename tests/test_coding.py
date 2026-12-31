@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from git_fixture import FILES, build, overlaps
+from missions.git_fixture import FILES, build, overlaps
 
 
 def test_three_disposable_branches():

@@ -20,7 +20,7 @@ import httpx
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
-import sealing
+from core import sealing
 
 PLACE = Path(__file__).resolve().parents[1] / "deploy" / "production"
 DOMAIN = "mesh.test"

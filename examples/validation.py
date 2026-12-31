@@ -29,10 +29,10 @@ from uuid import uuid4
 
 import httpx
 
-import evaluation
 from examples.external_agents import URL, archive, external
 from examples.feedback_mission import KEYS, TEAM, decide, person
 from examples.performance import running
+from missions import evaluation
 
 ENDED = ("verifying", "completed", "failed", "cancelled", "indeterminate", "paused")
 RIGHTS = [*TEAM, "task.delegate", "knowledge.publish"]
