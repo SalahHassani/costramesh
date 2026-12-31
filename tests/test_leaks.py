@@ -1,8 +1,12 @@
 """M83: a pasted key is refused before it is stored, and old ones can be removed."""
 
+import time
+
+import pytest
 from test_chat_turns import Peer
 
 import leaks
+import redaction
 import server
 
 # Made up here and not real. Split, so that no scanner takes them for real keys.
@@ -112,3 +116,13 @@ def test_a_leaked_key_of_the_sandbox_is_replaced(client):
     assert client.get("/gateway/worker/contract", headers=worker).status_code == 401
     while sockets:
         sockets.pop().__exit__(None, None, None)
+
+
+@pytest.mark.parametrize("piece", ["-", "_a", "-eyJ", "password", "-secret"])
+def test_no_text_keeps_the_check_busy(piece):
+    """The check holds up the whole server, so its time may only grow with the length.
+    It took 8 seconds for 16,000 characters, and a diff may have 420,000."""
+    text = (piece * 420_000)[:420_000]
+    started = time.process_time()
+    redaction.suspicious(text)
+    assert time.process_time() - started < 2
