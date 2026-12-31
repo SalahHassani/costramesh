@@ -278,7 +278,8 @@ def routes(access, session, store, audit):
             audit.write(db, room, name, "passkey.added")
             codes = []
             if first:
-                codes = [secrets.token_hex(5) for _ in range(CODES)]
+                # Long enough that the digest in a leaked backup does not give the code away.
+                codes = [secrets.token_hex(10) for _ in range(CODES)]
                 db.execute(
                     "delete from recovery_codes where room=%s and name=%s", (room, name)
                 )

@@ -207,3 +207,10 @@ def test_a_stolen_key_cannot_make_an_agent_with_rights(client):
     answer = client.post("/agents", json=agent, headers=headers)
     assert answer.status_code == 403
     assert answer.json() == {"detail": passkeys.CONFIRM}
+
+
+def test_a_recovery_code_cannot_be_guessed_from_a_backup(client):
+    """Only a digest is stored, so the code itself needs enough random bits."""
+    _made, headers = room(client)
+    for code in register(client, headers, Authenticator()):
+        assert len(bytes.fromhex(code)) * 8 >= 80
