@@ -881,6 +881,12 @@ def issue_key(
             ).fetchone()
         ):
             raise HTTPException(403)
+        # A key that still works is replaced because somebody else may have it.
+        if db.execute(
+            "select 1 from member_keys where room=%s and name=%s and expires>now()",
+            (room, member.name),
+        ).fetchone():
+            acl.revoke(db, room, member.name)
         result = acl.issue(db, room, member)
         audit.write(db, room, actor, "issued-to " + member.name)
         return result

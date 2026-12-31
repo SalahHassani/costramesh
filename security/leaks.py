@@ -146,6 +146,10 @@ def routes(access):
                 raise HTTPException(
                     403, "Only the owner can replace the key of others."
                 )
+            # Whoever had the key could add a passkey or connect a worker with it. Not so
+            # where the member has just confirmed with a passkey of their own.
+            if name != actor or not passkeys.has_passkey(db, room, name):
+                acl.revoke(db, room, name)
             record(db, room, actor, f"key.replaced {name}")
             return acl.issue(
                 db,

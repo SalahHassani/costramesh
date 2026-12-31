@@ -13,7 +13,7 @@ The owner token controls the room lifecycle. The member key authenticates a part
 1. In Manage access, enter a different name. Choose Human for browser users or Agent for SDKs. Set the role and a lifetime of 1–168 hours.
 2. For a new name, select **Create invitation** and copy the signed invitation before closing. Send the ID, name and invitation privately. Creating another invitation for that name replaces the previous one. **Issue key** remains available for direct provisioning or key replacement.
 3. Human participants select Protected and paste the invitation into the member key field. After joining, use **Copy my member key** to save the resulting key privately. The invitation works once. Its expiry is also the deadline for the member key. A participant cannot change their role by editing the handshake.
-4. To revoke, enter the exact name and select Revoke by name. Reissuing a key for the same name, role and type invalidates the previous key. A revoked name remains in the activity history and participant list.
+4. To revoke, enter the exact name and select Revoke by name. Reissuing a key for the same name, role and type invalidates the previous key and, if that one still worked, the passkeys, sessions and worker keys made with it. A revoked name remains in the activity history and participant list.
 
 Keys expire no later than the room expiry at issuance. Extending a room does not extend issued credentials, including the creator's seven-day key. Changing the room ID disconnects existing sessions and cancels outstanding invitations. Rejoin using the new ID and a still-valid key. Revocation prevents further requests and disconnects the socket on the next room check. It cannot retract data already received.
 

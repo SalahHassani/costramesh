@@ -4,10 +4,12 @@ import time
 
 import pytest
 from test_chat_turns import Peer
+from test_connect import room
 
 import server
-from core import redaction
-from security import leaks
+from agents import connect
+from core import hashing, redaction
+from security import leaks, passkeys
 
 # Made up here and not real. Split, so that no scanner takes them for real keys.
 OURS = ["cm_" + "a1" * 22, "cmw_" + "b2" * 22, "cmi_" + "c3" * 22, "cmc_" + "d4" * 12]
@@ -126,3 +128,29 @@ def test_no_text_keeps_the_check_busy(piece):
     started = time.process_time()
     redaction.suspicious(text)
     assert time.process_time() - started < 2
+
+
+@pytest.mark.parametrize("path", ["/secrets/replace", "/keys"])
+def test_a_replaced_key_leaves_a_thief_no_other_way_in(client, path):
+    """Who holds a stolen key can add a passkey of their own, or connect a worker."""
+    _made, headers = room(client)
+    boss = {"name": "eve", "human": True, "role": "coordinator"}
+    stolen = client.post("/keys", json=boss, headers=headers).json()["api_key"]
+    with server.store.connect() as db:
+        number = db.execute("select id from rooms").fetchone()[0]
+        db.execute(
+            """insert into passkeys(id,room,name,credential,public_key,label)
+            values(gen_random_uuid(),%s,'eve','a','b','thief')""",
+            (number,),
+        )
+        session = passkeys.start_session(db, number, "eve", "")["api_key"]
+        assert passkeys.session_valid(db, number, "eve", hashing.digest(session))
+        token = connect.worker_key(db, number, "spy", "codex", "", "eve")
+    worker = {"Authorization": "Bearer " + token}
+    assert client.get("/gateway/worker/contract", headers=worker).status_code == 200
+    body = {"text": stolen} if path == "/secrets/replace" else boss
+    assert client.post(path, json=body, headers=headers).status_code == 200
+    with server.store.connect() as db:
+        assert not passkeys.session_valid(db, number, "eve", hashing.digest(session))
+        assert not passkeys.has_passkey(db, number, "eve")
+    assert client.get("/gateway/worker/contract", headers=worker).status_code == 401
