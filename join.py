@@ -11,6 +11,7 @@ tool starts only when the agent has the turn."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -59,6 +60,30 @@ def saved(url, name):
     raise SystemExit(
         f"No saved agent called {name}. Use a new command from the office."
     )
+
+
+# What a server may say about the agent. The name becomes part of file names here, and
+# the rest decides what runs on this computer, so nothing else is taken over.
+GIVEN = {
+    "sandbox_id": r"[A-Za-z0-9_-]{1,100}",
+    "name": r"[A-Za-z0-9_-]{1,32}",
+    "tool": "|".join(NAMES),
+    "can": "chat|tasks|both",
+    "about": r"[^\0]{0,300}",
+    "api_key": r"cm_[A-Za-z0-9_-]{1,100}",
+    "worker_token": r"cmw_[A-Za-z0-9_-]{1,100}",
+}
+
+
+def received(url, reply):
+    """The settings of a new agent, from the answer of the server."""
+    found = {key: reply[key] for key in GIVEN if reply.get(key) is not None}
+    if not {"sandbox_id", "name", "tool", "can"} <= found.keys() or not all(
+        isinstance(value, str) and re.fullmatch(GIVEN[key], value)
+        for key, value in found.items()
+    ):
+        raise SystemExit("The server sent an answer that this program does not accept.")
+    return {"url": url, **found}
 
 
 class Report:
@@ -368,7 +393,7 @@ def main(arguments=None):
         reply = httpx.post(url + "/connect/redeem", json={"code": code}, timeout=30)
         if not reply.is_success:
             raise SystemExit(reply.json().get("detail", "The server refused the code."))
-        data = {"url": url, **reply.json()}
+        data = received(url, reply.json())
         path = folder() / f"{data['sandbox_id'][-8:]}-{data['name']}.json"
         save(path, data)
     else:

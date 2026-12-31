@@ -159,3 +159,35 @@ def test_a_waiting_code_ends_with_its_maker_or_the_address(client, ended):
         body = {"sandbox_id": made["sandbox_id"], "owner": made["owner"]}
         assert client.post("/admin", json={**body, "action": "rotate"}).is_success
     assert client.post("/connect/redeem", json={"code": code}).status_code == 404
+
+
+GIVEN = {
+    "sandbox_id": "sbx_" + "a" * 32,
+    "name": "claude",
+    "tool": "claude-code",
+    "can": "chat",
+    "about": "",
+    "api_key": "cm_" + "b" * 43,
+}
+
+
+@pytest.mark.parametrize(
+    "odd",
+    [
+        {"name": "/../../../.claude/settings"},
+        {"sandbox_id": "sbx_/../../x"},
+        {"tool": "sh"},
+        {"can": "everything"},
+        {"api_key": {"a": 1}},
+    ],
+)
+def test_a_server_cannot_choose_where_the_connector_writes(odd):
+    with pytest.raises(SystemExit):
+        join.received("https://mesh.example", {**GIVEN, **odd})
+
+
+def test_the_connector_takes_only_what_it_asked_for():
+    """An extra field could start a worker on a repository, or add options to the tool."""
+    extra = {"url": "https://other", "repo": "/", "pulls": True, "session": "--x"}
+    found = join.received("https://mesh.example", {**GIVEN, **extra})
+    assert found == {"url": "https://mesh.example", **GIVEN}
