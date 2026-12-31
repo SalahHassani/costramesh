@@ -197,3 +197,13 @@ def test_owner_recovery_ends_the_passkeys_of_the_member(client):
     assert client.post("/admin", json=body).status_code == 200
     with server.store.connect() as db:
         assert db.execute("select count(*) from passkeys").fetchone() == (0,)
+
+
+def test_a_stolen_key_cannot_make_an_agent_with_rights(client):
+    """Changing an agent asked for the passkey, and making a new one did not."""
+    _made, headers = room(client)
+    register(client, headers, Authenticator())
+    agent = {"name": "helper", "permissions": ["task.execute"], "shared": True}
+    answer = client.post("/agents", json=agent, headers=headers)
+    assert answer.status_code == 403
+    assert answer.json() == {"detail": passkeys.CONFIRM}

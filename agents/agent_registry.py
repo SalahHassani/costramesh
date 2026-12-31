@@ -250,6 +250,7 @@ def routes(access):
     def create(body: Profile, authorization: str = Header()):
         with access(authorization, "studio.write") as (db, room, actor):
             check_human(db, room, actor)
+            passkeys.require_here(db, room, actor, authorization)
             if (
                 db.execute(
                     "select count(*) from agents where room=%s and owner=%s",
