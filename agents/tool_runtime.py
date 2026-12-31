@@ -35,6 +35,7 @@ from agents import agent_runs
 from core import hooks
 from core.work_records import event, people_only
 from missions import planning
+from security import passkeys
 from security.access_control import protected
 
 SCHEMA = """
@@ -924,6 +925,8 @@ def routes(access):
     def enable(tool: str, body: Enable, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
+            if body.enabled:
+                passkeys.require_here(db, room, actor, authorization)
             if not db.execute(
                 """update registered_tools set enabled=%s,side_effect=%s,reviewer=%s
                 where room=%s and id=%s and version=%s returning id""",
@@ -948,6 +951,8 @@ def routes(access):
     def grant(tool: str, body: Grant, authorization: str = Header()):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
+            # A tool is one more right of an agent, also where it skips the approval.
+            passkeys.require_here(db, room, actor, authorization)
             entry = registry(db, room).get(tool)
             if not entry or not entry["enabled"] or entry["version"] != body.version:
                 raise HTTPException(409, "Enable the current tool version first.")

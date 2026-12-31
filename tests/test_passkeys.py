@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import uuid
 from base64 import urlsafe_b64encode
 
 import cbor2
@@ -207,6 +208,17 @@ def test_a_stolen_key_cannot_make_an_agent_with_rights(client):
     answer = client.post("/agents", json=agent, headers=headers)
     assert answer.status_code == 403
     assert answer.json() == {"detail": passkeys.CONFIRM}
+
+
+def test_a_stolen_key_cannot_give_an_agent_a_tool(client):
+    _made, headers = room(client)
+    register(client, headers, Authenticator())
+    enable = {"enabled": True, "side_effect": False, "version": "1"}
+    grant = {"agent": str(uuid.uuid4()), "version": "1", "skip_approval": True}
+    for path, body in (("", enable), ("/grants", grant)):
+        address = "/tools/registry/mcp.x.y" + path
+        answer = client.put(address, json=body, headers=headers)
+        assert answer.json() == {"detail": passkeys.CONFIRM}
 
 
 def test_a_recovery_code_cannot_be_guessed_from_a_backup(client):
