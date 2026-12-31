@@ -297,6 +297,14 @@ CostraMesh is a **local preview** and is not ready for production. Milestones M0
 
 Use synthetic data and keep the server on your own machine for now. [Runs left to do](docs/real-runs.md) · [Preview: tested and not tested](docs/release-preview.md) · [Open production gates](docs/deployment.md#open-production-gates)
 
+## Release packages
+
+Each [release](https://github.com/SalahHassani/costramesh/releases) package is signed. Check it with this public value ([how](docs/releases/v0.1.0.md#check-a-signed-package)):
+
+```text
+OHlqEm5dz4StB2HBJr2qsuSOW8g+1mI4fS7rphA7V+k=
+```
+
 ## Documentation
 
 | Area | Guides |
