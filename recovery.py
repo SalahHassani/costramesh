@@ -350,6 +350,10 @@ def load(directory, manifest, url, keep_members=False):
         db.execute(
             "update file_requests set state='revoked' where state in ('pending','approved')"
         )
+        # It may have been used or taken back after the snapshot, so a person decides again.
+        db.execute(
+            "update task_changes set publish_state=null where publish_state='approved' and pull_url is null"
+        )
         jobs = db.execute("delete from reader_jobs returning room,mission").fetchall()
         for room, mid in jobs:
             state = mission_log.read(db, room, mid)

@@ -135,13 +135,20 @@ ACCEPTED = """from task_changes c
    and n.created>r.created)"""
 
 
+# An approval lasts as long as the person who gave it may still give it.
+STANDS = """exists(select 1 from member_keys k join assignments q using(room,name)
+ where k.room=c.room and k.name=c.publish_by and q.human and q.role='coordinator'
+ and k.expires>clock_timestamp())"""
+OPEN = f"(c.publish_state is null or c.publish_state='approved' and not {STANDS})"
+
+
 def waiting(db, room, agent):
     """Changes that a person asked to publish, with the text for the pull request."""
     found = db.execute(
         f"""select c.run,c.head,c.base,c.branch,c.repository,r.task,
         r.checkpoint,w.body->>'title',w.accepted,a.name,c.publish_by,c.publish_attempts
         {ACCEPTED.replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
-        and c.publish_state='approved' order by r.created limit 10""",
+        and c.publish_state='approved' and {STANDS} order by r.created limit 10""",
         (room, agent),
     ).fetchall()
     result = []
@@ -189,7 +196,7 @@ def publishable(db, room):
         a.name,c.pull_error,cardinality(array(select 1 from jsonb_array_elements(c.conflicts))),
         c.updated
         {ACCEPTED.replace("c.room=%s and r.agent=%s", "c.room=%s").replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
-        and c.publish_state is null and exists(select 1 from gateway_workers g
+        and {OPEN} and exists(select 1 from gateway_workers g
           where g.room=c.room and g.agent=r.agent
           and g.details->'capabilities' ? 'repository.publish')
         order by r.created limit 50""",
@@ -248,10 +255,17 @@ def describe(db, room, run, task, agent, accepted_by, checkpoint):
 
 
 def report(db, room, agent, run, url, error):
-    """Record what the worker did. Only a change that a person asked to publish takes it."""
+    """Record what the worker did. Only a change that a person asked to publish takes it.
+
+    A pull request that exists is recorded also when the approval or the task changed while
+    it was being opened. Otherwise the sandbox would say that nothing left.
+    """
     found = db.execute(
-        f"select r.task,c.head {ACCEPTED} and c.run=%s and c.publish_state='approved'",
-        (room, agent, run),
+        """select r.task,c.head from task_changes c
+        join agent_runs r on r.room=c.room and r.id=c.run
+        where c.room=%s and r.agent=%s and c.run=%s and c.pull_url is null
+        and (c.publish_state='approved' or %s and c.publish_attempts>0) for update of c""",
+        (room, agent, run, bool(url)),
     ).fetchone()
     if not found:
         return False
@@ -260,7 +274,7 @@ def report(db, room, agent, run, url, error):
         error = redaction.redact(error) or "No address came back."
     db.execute(
         """update task_changes set pull_url=%s,pull_error=%s,
-        publish_state=case when %s then publish_state end where room=%s and run=%s""",
+        publish_state=case when %s then 'approved' end where room=%s and run=%s""",
         (url or None, None if url else error, bool(url), room, run),
     )
     event(
@@ -278,16 +292,18 @@ def report(db, room, agent, run, url, error):
 
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    decision: Literal["publish", "decline"]
+    decision: Literal["publish", "decline", "withdraw"]
     # The commit that was read. A later one needs a new decision.
     head: Sha
 
 
 def decide(db, room, run, actor, body):
     """One person's word on whether one accepted commit leaves this sandbox."""
+    if body.decision == "withdraw":
+        return withdraw(db, room, run, actor, body.head)
     found = db.execute(
         f"""select r.task,c.head {ACCEPTED.replace("c.room=%s and r.agent=%s", "c.room=%s")}
-        and c.run=%s and c.publish_state is null for update of c""",
+        and c.run=%s and {OPEN} for update of c""",
         (room, run),
     ).fetchone()
     if not found or found[1] != body.head:
@@ -310,6 +326,21 @@ def decide(db, room, run, actor, body):
     return {"state": "approved" if publish else "declined"}
 
 
+def withdraw(db, room, run, actor, head):
+    """Take back an approval that no worker has used. The change waits in Review again."""
+    found = db.execute(
+        """update task_changes c set publish_state=null from agent_runs r
+        where r.room=c.room and r.id=c.run and c.room=%s and c.run=%s and c.head=%s
+        and c.publish_state='approved' and c.pull_url is null returning r.task""",
+        (room, run, head),
+    ).fetchone()
+    if not found:
+        raise HTTPException(409, "No approval of this change can be taken back.")
+    kind = "agent.change.publish_withdrawn"
+    event(db, room, found[0], actor, kind, run=str(run), head=head)
+    return {"state": None}
+
+
 def routes(access):
     router = APIRouter(prefix="/repository")
 
@@ -318,8 +349,9 @@ def routes(access):
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
             people_only(db, room, actor)
-            # It writes to a repository in the owner's name.
-            passkeys.require_here(db, room, actor, authorization)
+            # It writes to a repository in the owner's name. Stopping that is never hard.
+            if body.decision == "publish":
+                passkeys.require_here(db, room, actor, authorization)
             return decide(db, room, run, actor, body)
 
     return router

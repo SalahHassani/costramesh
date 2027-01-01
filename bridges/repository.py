@@ -314,6 +314,12 @@ class Repository:
         }
 
 
+UNSURE = (
+    "No clear answer came from GitHub, so the pull request may exist. "
+    "Publishing again looks for it first."
+)
+
+
 class Pulls:
     """Draft pull requests on GitHub, made with the owner's token. Merging stays by hand."""
 
@@ -407,6 +413,8 @@ class Pulls:
             )
             if reply.status_code == 422 and (already := self.existing(http, url, mine)):
                 return already
+        if reply.status_code >= 500:
+            raise GitError(UNSURE)
         if not reply.is_success:
             raise GitError(f"GitHub refused the pull request ({reply.status_code}).")
         return reply.json()["html_url"]
@@ -414,17 +422,19 @@ class Pulls:
     @staticmethod
     def existing(http, url, mine):
         found = http.get(url, params=mine)
-        return found.json()[0]["html_url"] if found.is_success and found.json() else ""
+        if not found.is_success:
+            # Without this answer, opening one could make a second.
+            raise GitError(
+                f"GitHub did not say which pull requests exist ({found.status_code})."
+            )
+        return found.json()[0]["html_url"] if found.json() else ""
 
     @staticmethod
     def send(http, url, body):
         try:
             return http.post(url, json=body)
         except httpx.TransportError as problem:
-            raise GitError(
-                "No answer came from GitHub, so the pull request may exist. "
-                "Publishing again looks for it first."
-            ) from problem
+            raise GitError(UNSURE) from problem
 
 
 def branch_of(task, run):

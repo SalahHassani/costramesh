@@ -4,12 +4,18 @@ import json
 import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, urlsplit
 
+import httpx
+import psycopg
 import pytest
 import test_external_worker
+from old_schema import upgrade
 
+import recovery
 import server
 from bridges.repository import Pulls, Repository, clean, shown
+from core.local_db import local
 
 desk = test_external_worker.desk
 
@@ -113,12 +119,25 @@ def test_a_name_never_carries_a_password():
 @pytest.fixture
 def github():
     """A stand-in for GitHub. It keeps every pull request that was asked for."""
-    asked = []
+    asked: list = []
 
     class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            wanted = parse_qs(urlsplit(self.path).query)["head"][0]
+            held = [
+                {"html_url": "https://github.example/o/p/pull/1"}
+                for _path, _key, body in asked
+                if "o:" + body["head"] == wanted
+            ]
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(held).encode())
+
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             asked.append((self.path, self.headers["Authorization"], body))
+            if body["title"].startswith("lost"):
+                return  # It was opened, and the connection ends without an answer.
             self.send_response(201)
             self.end_headers()
             self.wfile.write(b'{"html_url": "https://github.example/o/p/pull/1"}')
@@ -406,3 +425,107 @@ def test_a_rewritten_base_branch_stops_publication(desk, origin, github):
     publish(worker)
     assert not asked
     assert "rewritten" in desk.run(rid)["changes"]["pull_error"]
+
+
+def test_a_lost_answer_does_not_open_a_second_pull_request(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("lost", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    accept(desk, rid)
+    publish(worker)
+    changes = desk.run(rid)["changes"]
+    assert changes["pull_url"] is None and "may exist" in changes["pull_error"]
+    approve(desk, rid).raise_for_status()
+    publish(worker)
+    assert len(asked) == 1 and desk.run(rid)["changes"]["pull_url"]
+
+
+def test_a_failure_that_was_not_reported_is_told_later(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    accept(desk, rid)
+    worker.pulls.api = "http://127.0.0.1:1"
+    send = worker.gateway.send
+
+    def cut(method, path, *rest, **values):
+        if method == "POST":
+            raise httpx.ConnectError("gone")
+        return send(method, path, *rest, **values)
+
+    worker.gateway.send = cut
+    publish(worker)
+    assert desk.run(rid)["changes"]["publish_state"] == "approved"
+    worker.gateway.send, worker.pulls.api = send, api
+    publish(worker)
+    assert not asked and desk.run(rid)["changes"]["pull_error"]
+    assert len(to_publish(desk)) == 1
+
+
+def test_an_approval_can_be_taken_back_until_it_is_used(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    decide(desk, rid, "accept")
+    assert approve(desk, rid, "withdraw").status_code == 409, "Nothing to take back."
+    approve(desk, rid).raise_for_status()
+    approve(desk, rid, "withdraw").raise_for_status()
+    publish(worker)
+    assert not asked and len(to_publish(desk)) == 1
+    # Taken back while the worker was at it: what left is still recorded.
+    approve(desk, rid).raise_for_status()
+    opened = worker.pulls.open
+
+    def meanwhile(*values):
+        approve(desk, rid, "withdraw").raise_for_status()
+        return opened(*values)
+
+    worker.pulls.open = meanwhile
+    publish(worker)
+    assert len(asked) == 1 and desk.run(rid)["changes"]["pull_url"]
+    assert not to_publish(desk)
+    assert approve(desk, rid, "withdraw").status_code == 409
+
+
+def test_an_approval_ends_with_the_access_of_who_gave_it(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    accept(desk, rid)
+
+    def leaves(name):
+        with server.store.owner() as db:
+            db.execute("update task_changes set publish_by=%s", (name,))
+
+    leaves("Gone")
+    publish(worker)
+    assert not asked
+    [item] = to_publish(desk)
+    assert item["ref"] == rid, "Somebody else can decide it."
+    approve(desk, rid).raise_for_status()
+    publish(worker)
+    assert len(asked) == 1
+
+
+def test_a_change_from_before_the_update_waits_for_a_decision(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    decide(desk, rid, "accept")
+    upgrade(server.store, 54)
+    publish(worker)
+    assert not asked and desk.run(rid)["changes"]["publish_state"] is None
+    assert len(to_publish(desk)) == 1
+
+
+def test_a_restored_backup_publishes_nothing_by_itself(desk, origin, github, tmp_path):
+    rid = desk.ask("edit", "EDIT app.py")
+    publishing(desk, origin, github[0])
+    accept(desk, rid)
+    recovery.backup(server.store.url, tmp_path / "backup")
+    with local(tmp_path / "new", fresh=True) as url:
+        recovery.restore_server(tmp_path / "backup", url)
+        with psycopg.connect(url) as db:
+            assert db.execute("select publish_state from task_changes").fetchall() == [
+                (None,)
+            ]

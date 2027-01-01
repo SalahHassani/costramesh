@@ -252,7 +252,7 @@ class Worker:
         self.load = load
         self.repository = repository
         self.pulls, self.published = pulls, 0.0
-        self.failed: set[str] = set()  # Tried again after a restart.
+        self.failed: dict[str, str] = {}  # Publications that failed, and why.
         self.process = str(uuid4())
         self.jobs: dict[str, Job] = {}
         self.finished = threading.Event()
@@ -412,10 +412,14 @@ class Worker:
         try:
             reply = self.gateway.send("GET", "pulls")
             for item in reply.json() if reply.is_success else []:
-                if (
-                    f"{item['run']}:{item.get('attempt')}" in self.failed
-                    or item["repository"] != self.repository.name
-                ):
+                if item["repository"] != self.repository.name:
+                    continue
+                attempt = f"{item['run']}:{item.get('attempt')}"
+                if error := self.failed.get(attempt):
+                    # The server still lists it, so it never got to know of the failure.
+                    self.gateway.send(
+                        "POST", f"pulls/{item['run']}", json={"url": "", "error": error}
+                    )
                     continue
                 if self.repository.git(
                     "cat-file", "-e", item["head"] + "^{commit}", check=False
@@ -430,7 +434,8 @@ class Worker:
                     self.say(f"Opened a draft pull request: {url}")
                 except (GitError, httpx.HTTPError, ValueError, KeyError) as problem:
                     error = short(str(problem), 300)
-                    self.failed.add(f"{item['run']}:{item.get('attempt')}")
+                    error = error or "The pull request could not be opened."
+                    self.failed[attempt] = error
                     self.say(f"Could not open a pull request. {error}")
                 self.gateway.send(
                     "POST", f"pulls/{item['run']}", json={"url": url, "error": error}

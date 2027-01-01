@@ -1322,6 +1322,7 @@ DECIDED = {
     "file.revoked": "Ended access to a file",
     "agent.change.publish_approved": "Sent a change to GitHub",
     "agent.change.publish_declined": "Kept a change from GitHub",
+    "agent.change.publish_withdrawn": "Took back the approval to publish",
     "agent.tool.checked": "Checked an action with an unknown result",
     "outbound.approved": "Approved an external request",
     "outbound.declined": "Declined an external request",
@@ -1434,7 +1435,7 @@ def routes(access):
     def replayed(
         revision: str,
         authorization: str = Header(),
-        after: int = Query(default=0, ge=0),
+        after: int = Query(default=0, ge=0, lt=2**63),
     ):
         """What happened, read from the records. Nothing is run or changed."""
         with access(authorization, "read") as (db, room, actor):

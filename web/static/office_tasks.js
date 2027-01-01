@@ -77,6 +77,7 @@ const officeTasks=ui=>{
     if(made.pull_url){const link=typed('a','Draft pull request');link.href=made.pull_url;link.target='_blank';link.rel='noreferrer';result.append(link)}
     if(made.pull_error)result.append(typed('p','Pull request not opened: '+made.pull_error+' Publish it again from Approvals.'))
     if(!made.pull_url&&made.publish_state)result.append(typed('p',made.publish_state==='approved'?made.publish_by+' asked to publish this. The worker that holds it opens the draft pull request.':made.publish_by+' kept this change from GitHub.'))
+    if(!made.pull_url&&made.publish_state==='approved'&&manageMission)result.append(action('Take back the approval',()=>request('/repository/changes/'+run.id,'POST',{decision:'withdraw',head:made.head}).then(()=>refresh())))
     if(made.redacted)result.append(typed('p','Text that looks like a credential is hidden here, so no pull request is opened for this change.'))
     if(made.conflicts.length)result.append(typed('p','Conflicts with the main branch: '+made.conflicts.join(', ')))
     const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',made.diff+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));result.append(shown)
