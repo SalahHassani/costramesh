@@ -27,7 +27,7 @@ const officeTasks=ui=>{
   if(!made.pull_url&&made.publish_state==='approved'&&manageMission)parts.push(action('Take back the approval',()=>request('/repository/changes/'+rid,'POST',{decision:'withdraw',head:made.head}).then(()=>changed(rid,box))))
   if(made.redacted)parts.push(typed('p','Text that looks like a credential is hidden here, so no pull request is opened for this change.'))
   if(made.conflicts.length)parts.push(typed('p','Conflicts with the main branch: '+made.conflicts.join(', ')))
-  const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',made.diff+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));parts.push(shown)
+  const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',visible(made.diff)+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));parts.push(shown)
   box.replaceChildren(...parts)
  }
  function reviewCard(item){
@@ -180,7 +180,7 @@ const officeTasks=ui=>{
   }
   if(run.state==='waiting_for_tool'&&checkpoint.pending_tool){
    const tool=typed('details')
-   tool.append(typed('summary',checkpoint.pending_tool.tool),typed('pre',JSON.stringify(checkpoint.pending_tool,null,2)))
+   tool.append(typed('summary',checkpoint.pending_tool.tool),typed('pre',visible(JSON.stringify(checkpoint.pending_tool,null,2))))
    node.append(tool)
    if(checkpoint.tool_review&&!checkpoint.tool_approved)controls.append(
     action('Approve tool request',()=>send('approve_tool'),true),action('Reject tool request',()=>send('reject_tool')),

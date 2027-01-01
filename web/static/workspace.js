@@ -4,6 +4,9 @@ const element=(type,text)=>{
  el.textContent=text
  return el
 }
+// Characters that turn text around, hide it or end a line unseen are written out, so that
+// what a person approves is what they read. Tabs, line ends and CR LF stay.
+const visible=text=>text.replace(/\r(?!\n)|[\x00-\x08\v\f\x0e-\x1f\x7f-\x9f\xad\u061c\u180e\u200b\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff\u{e0000}-\u{e007f}]/gu,c=>'\\u{'+c.codePointAt(0).toString(16)+'}')
 const button=(text,handler)=>{
  const el=element('button',text)
  el.type='button'
@@ -245,12 +248,12 @@ async function outboundPanel(panel){
   const card=element('div','')
   card.className='card'
   const destination=item.plugin==='github'?'GitHub · public metadata':'OpenAI · up to 512 output tokens'
-  card.append(element('strong',item.applicant+' → '+destination),element('div',item.reason),element('div',JSON.stringify(item.params,null,2)),element('small',item.state+(item.outcome?' · '+({succeeded:'it worked',failed:'it failed',unknown:'result unknown, check before sending again'})[item.outcome]:'')+(item.problem?' · '+item.problem:'')+(item.external_id?' · '+item.external_id:'')+' · '+new Date(item.expires).toLocaleString()))
+  card.append(element('strong',item.applicant+' → '+destination),element('div',item.reason),element('div',visible(JSON.stringify(item.params,null,2))),element('small',item.state+(item.outcome?' · '+({succeeded:'it worked',failed:'it failed',unknown:'result unknown, check before sending again'})[item.outcome]:'')+(item.problem?' · '+item.problem:'')+(item.external_id?' · '+item.external_id:'')+' · '+new Date(item.expires).toLocaleString()))
   const path='/outbound/'+item.id
   if(owner&&item.applicant!==nameTag){
    const decisions=item.state==='pending'?['approve','decline']:item.state==='approved'?['cancel']:[]
    for(const decision of decisions)card.append(button(decision,async()=>{
-    if(decision==='approve'&&!confirm('Authorize this exact request once?\n'+destination+'\n'+JSON.stringify(item.params)))return
+    if(decision==='approve'&&!confirm('Authorize this exact request once?\n'+destination+'\n'+visible(JSON.stringify(item.params))))return
     try{
      await api(path+'/review',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({decision})})
      await loadPlugins()

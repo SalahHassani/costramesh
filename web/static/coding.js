@@ -137,7 +137,7 @@ const openCodeTask=(()=>{
    if(change){
     main.append(element('h3',change.path+' · '+change.actor),element('small',change.branch+' · Base '+change.base.slice(0,10)+' · r'+change.head))
     const diff=element('pre','')
-    for(const line of change.diff.split('\n')){
+    for(const line of visible(change.diff).split('\n')){
      const span=element('span',line+'\n')
      span.className=line.startsWith('+')?'add':line.startsWith('-')?'del':''
      diff.append(span)

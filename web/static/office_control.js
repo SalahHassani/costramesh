@@ -118,12 +118,12 @@ const officeControl=ui=>{
    const item=items.find(one=>one.id===chosen),mine=++asked
    if(!item){right.replaceChildren(empty(items.length?'Select a decision to see who asks, why, and what your answer does.':'New requests of agents and people appear here.'));return}
    const head=row(),resources=typed('ul');head.append(typed('h3',item.title),badge(item.label,item.security?'rejected':'proposed'))
-   resources.append(...item.resources.map(text=>typed('li',text)))
+   resources.append(...item.resources.map(text=>typed('li',visible(text))))
    const parts=[head,facts([['Asked by',item.who],['Since',item.created&&time(item.created)],['Task',item.task&&action(item.task,()=>navigate('Tasks',{task:item.task}))],['Mission',item.mission],['Sandbox',id],['Status','Waiting for a decision']]),
     typed('h4','Why it is needed'),typed('p',item.why||'No reason was given.','officeText'),
     ...(item.resources.length?[typed('h4','What it is about'),resources]:[]),
     typed('h4','If you agree'),typed('p',item.yes),typed('h4','If you do not'),typed('p',item.no)]
-   if(item.input!==undefined)parts.push(typed('h4','Exact input'),typed('pre',JSON.stringify(item.input,null,2)))
+   if(item.input!==undefined)parts.push(typed('h4','Exact input'),typed('pre',visible(JSON.stringify(item.input,null,2))))
    parts.push(...(manageMission?await answer(item):[typed('p','A coordinator decides about this.','officeMuted')]))
    if(current(view)&&chosen===item.id&&mine===asked)place(parts)
   }
