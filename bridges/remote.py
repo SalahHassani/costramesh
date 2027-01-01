@@ -113,7 +113,7 @@ class A2A:
             raise httpx.TransportError(f"The remote agent answered {status}.")
         try:
             reply = json.loads(data)
-        except ValueError:
+        except (ValueError, RecursionError):
             reply = None
         if not isinstance(reply, dict):
             raise Failure(f"The remote agent gave no usable answer ({status}).")
@@ -131,7 +131,7 @@ class A2A:
         status, data = self.fetch("GET", address)
         try:
             found = json.loads(data) if status == 200 else {}
-        except ValueError:
+        except (ValueError, RecursionError):
             found = {}
         return shape(found)
 
@@ -391,7 +391,7 @@ class ACP:
         while line := self.process.stdout.readline(MAX_REPLY):
             try:
                 item = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             if not isinstance(item, dict):
                 continue

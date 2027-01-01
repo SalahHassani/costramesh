@@ -1,7 +1,6 @@
 """Validated, bounded actions understood by the task runtime."""
 
 import json
-import re
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -206,14 +205,14 @@ TOOLS: dict[ToolName, str] = {
 }
 
 
-FENCE = re.compile(r"\s*```(?:json)?[ \t]*\n(.*?)\n?[ \t]*```\s*", re.DOTALL)
-
-
 def document(text: str) -> str:
     """Return the JSON a model wrote. Refuse characters PostgreSQL cannot store."""
-    fenced = FENCE.fullmatch(text)
-    if fenced and "```" not in fenced[1]:
-        text = fenced[1]
+    # No pattern here: one that looks for the end again from every space is slow.
+    opened, _, inner = text.strip().partition("\n")
+    if opened.rstrip(" \t") in ("```", "```json") and inner.endswith("```"):
+        inner = inner[:-3].rstrip(" \t").removesuffix("\n")
+        if "```" not in inner:
+            text = inner
     try:
         pending = [json.loads(text)]
     except RecursionError as exc:

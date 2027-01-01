@@ -898,7 +898,7 @@ class Worker:
                     written += log.write(line)
                 try:
                     event = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
                 if isinstance(event, dict):
                     self.runtime.read(event, seen)

@@ -615,7 +615,7 @@ class Codex(Runtime):
             seen.error = ""
             try:
                 seen.report = json.loads(seen.message)
-            except ValueError:
+            except (ValueError, RecursionError):
                 seen.error = "The tool did not return the required report."
         elif kind in ("turn.failed", "error"):
             detail = event.get("error") or event
@@ -635,12 +635,14 @@ Use empty lists and empty text for what does not apply.
 def parse_report(text, job):
     """Find the report in the last message. Plain text becomes the summary of a result."""
     fields = report_schema(job)["properties"]
-    blocks = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    start = text.find("{")
-    for candidate in (text, *reversed(blocks), text[start:] if start >= 0 else ""):
+    # Split and not searched: a pattern starts again at each fence, and the text is long.
+    blocks = [part.removeprefix("json").strip() for part in text.split("```")[1:]]
+    blocks = [part for part in blocks if part[:1] == "{" and part[-1:] == "}"]
+    whole = text[text.find("{") :] if "{" in text else ""
+    for candidate in (text, *reversed(blocks), whole, whole[: whole.rfind("}") + 1]):
         try:
             found = json.loads(candidate)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if (
             isinstance(found, dict)
