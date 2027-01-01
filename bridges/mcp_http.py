@@ -141,6 +141,8 @@ def instructions(name, role, title, objective, others, agreed=()):
             f"The goal, as its coordinator wrote it: {objective or 'none yet'}",
             "Others here: " + (", ".join(others) or "nobody yet"),
             "Start with messages() and tasks(). Use wait_for_message to wait for an answer.",
+            "Read goal files with files() and read_text. If the goal is unclear, use",
+            "ask_about_goal before you plan.",
             "Before working beside others, write down who does what: propose_agreement,",
             "agree. Suggest tasks with suggest_tasks. Hand in with upload_file, then",
             "hand_in on your task, and say what you really checked.",

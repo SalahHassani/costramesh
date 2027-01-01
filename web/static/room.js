@@ -135,7 +135,7 @@ async function sendGoalFiles(){
   const r=await fetch('/sandbox/goal',{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify({files:sent.map(({id,version})=>({id,version}))})})
   if(!r.ok)failed.push(...sent.map(file=>file.name))
  }
- const unread=sent.map(file=>file.name).filter(name=>!/\.(txt|md|csv|json|py|js|ts|html|css|ya?ml|toml|sh|sql|ipynb)$/i.test(name))
+ const unread=sent.map(file=>file.name).filter(name=>!/\.(txt|md|csv|json|py|js|ts|html|css|ya?ml|toml|sh|sql|ipynb|pdf|docx)$/i.test(name))
  $('roomError').textContent=[failed.length?'Not added to the goal: '+visible(failed.join(', '))+'.':'',unread.length?'Agents cannot read these yet: '+visible(unread.join(', '))+'.':''].filter(Boolean).join(' ')
  refresh().catch(report)
 }

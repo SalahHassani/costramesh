@@ -29,7 +29,7 @@ from core.work_records import event
 from knowledge import agent_memory, knowledge_index, shared_memory
 from knowledge import entries as knowledge
 from knowledge.context_builder import Context
-from missions import planning, teamwork, workspaces
+from missions import coordination, planning, teamwork, workspaces
 from security import access_control
 
 
@@ -170,6 +170,11 @@ def work_packet(db, room, run, task, config):
         "shared_edits": workspaces.beside(db, room, run["task"], run["agent"]),
         "model_steps_remaining": run["settings"]["max_steps"] - run["step_count"],
     }
+    # Only when there is something: the files of the goal, and what was settled about it.
+    if mission.get("goal_files"):
+        payload["goal_files"] = mission["goal_files"]
+    if answers := coordination.clarified(db, room):
+        payload["goal_answers"] = answers
     return payload, evidence, role, review
 
 

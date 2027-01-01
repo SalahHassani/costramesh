@@ -3,9 +3,10 @@
 from urllib.parse import unquote
 from uuid import uuid4
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from starlette.concurrency import run_in_threadpool
 
+from knowledge import reading
 from security import grants, leaks
 
 LIMIT = 5 * 1024 * 1024
@@ -18,6 +19,15 @@ create table if not exists versions(
  created timestamptz default now(), primary key(room,id,version),
  foreign key(room,id) references files on delete cascade);
 """
+
+# The text of one version is worked out once and has the same access as the file.
+TEXT = """
+create table if not exists file_text(
+ room bigint, id text, version int, status text not null, note text not null,
+ content text not null, primary key(room,id,version),
+ foreign key(room,id,version) references versions on delete cascade);
+"""
+PAGE = 60_000  # characters in one answer
 
 
 def listing(db, room, actor):
@@ -87,7 +97,42 @@ def append(db, room, author, filename, data):
     return {"id": fid, "name": filename, "version": version}
 
 
-def routes(access):
+def readable(db, room, actor, fid):
+    item = grants.rights(db, room, actor).get(fid)
+    if item and not item["readable"]:
+        raise HTTPException(403, "File access requires approval.")
+
+
+def text_of(access, connect, authorization, fid, version):
+    """The text of one version, read outside a transaction because it takes time."""
+    with access(authorization, "resource.read") as (db, room, actor):
+        readable(db, room, actor, fid)
+        row = db.execute(
+            """select f.name,v.content,t.status,t.note,t.content from files f
+            join versions v using(room,id)
+            left join file_text t using(room,id,version)
+            where f.room=%s and f.id=%s and v.version=%s""",
+            (room, fid, version),
+        ).fetchone()
+    if not row:
+        raise HTTPException(404)
+    name, data, status, note, text = row
+    if status:
+        return {"name": name, "status": status, "note": note, "text": text}
+    found = reading.read(name, bytes(data))
+    if found["status"] != "busy":
+        # Reading a file is allowed with a read-only snapshot, which keeps nothing.
+        with connect() as db:
+            db.execute(
+                """insert into file_text(room,id,version,status,note,content)
+                select room,id,version,%s,%s,%s from versions
+                where room=%s and id=%s and version=%s on conflict do nothing""",
+                (found["status"], found["note"], found["text"], room, fid, version),
+            )
+    return {"name": name, **found}
+
+
+def routes(access, connect):
     router = APIRouter()
 
     @router.get("/files")
@@ -160,6 +205,19 @@ def routes(access):
         return await run_in_threadpool(
             save, authorization, filename, x_base, bytes(data), x_restricted
         )
+
+    @router.get("/files/{fid}/{version}/text")
+    def text(
+        fid: str,
+        version: int,
+        start: int = Query(default=0, ge=0),
+        authorization: str = Header(),
+    ):
+        found = text_of(access, connect, authorization, fid, version)
+        size = len(found["text"])
+        found["text"] = found["text"][start : start + PAGE]
+        following = start + PAGE
+        return {**found, "next": following if following < size else None}
 
     @router.get("/files/{fid}/{version}")
     def download(fid: str, version: int, authorization: str = Header()):

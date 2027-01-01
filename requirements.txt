@@ -37,6 +37,8 @@ pycparser==3.12
 pydantic-settings==2.16.4
 pydantic==2.14.4
 pydantic_core==2.50.5
+# pypdf reads PDF goal files; wheel sha256 50c057d2928b337757944aff50d9da4f72666381f9f94f3684f490f1380bd3f7
+pypdf==7.4.2
 PyJWT==2.15.1
 pyOpenSSL==26.5.1
 python-dotenv==1.2.4

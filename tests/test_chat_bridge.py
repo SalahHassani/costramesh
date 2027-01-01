@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 
 from bridges.mcp_server import create_server
+from knowledge import reading
 
 
 class Room:
@@ -37,6 +38,9 @@ class Room:
 
     def download(self, item):
         return self.saved["last"]
+
+    def call(self, path):
+        return {**reading.read("last.txt", self.saved["last"]), "next": None}
 
 
 @pytest.fixture

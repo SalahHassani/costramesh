@@ -784,7 +784,7 @@ app.include_router(wake.routes(access))
 app.include_router(invitations.routes(access, store, auth, policy, audit))
 app.include_router(federation.routes(access, store, policy))
 app.include_router(grants.routes(access))
-app.include_router(resources.routes(access))
+app.include_router(resources.routes(access, store.connect))
 app.include_router(plugins.routes(access))
 app.include_router(outbound.routes(access, audit, secret_store, store.connect))
 app.include_router(missions.routes(access, policy))
@@ -969,7 +969,11 @@ def goal_files(body: GoalFiles, authorization: str = Header()):
             "update rooms set title=coalesce(title,%s) where id=%s",
             (title_of(found[0]["name"]), room),
         )
-        return named(db, room)
+        made = named(db, room)
+    # Read the files now, so that every agent gets their text with them.
+    for item in body.files:
+        resources.text_of(access, store.connect, authorization, item.id, item.version)
+    return made
 
 
 @app.post("/keys")

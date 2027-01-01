@@ -97,6 +97,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/files` | session |  |
 | POST | `/files/{fid}/requests` | session | `grant.request` |
 | GET | `/files/{fid}/{version}` | session | `resource.read` |
+| GET | `/files/{fid}/{version}/text` | session |  |
 | GET | `/gateway` | session | `mission.observe` |
 | POST | `/gateway/agents/{agent}/credentials` | session | `mission.manage` |
 | DELETE | `/gateway/agents/{agent}/credentials/{credential}` | session | `mission.manage` |
@@ -193,6 +194,9 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/plan` | session | `plan` |
 | POST | `/plan/claim` | session | `studio.write` |
 | GET | `/plan/events` | session | `read` |
+| GET | `/plan/goal-check` | session | `read` |
+| POST | `/plan/goal-check` | session | `studio.write` |
+| POST | `/plan/goal-check/{revision}` | session | `mission.manage` |
 | GET | `/plan/mission` | session | `read` |
 | PUT | `/plan/mission` | session | `mission.manage` |
 | GET | `/plan/proposals` | session | `read` |

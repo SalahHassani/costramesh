@@ -34,7 +34,7 @@ ACTIVE, TEMPORARY, HISTORY = "active state", "temporary", "mission history"
 AUDIT, DELIVERABLE, ANALYTICS = "audit and security", "deliverable", "analytics"
 CLASSES = {
     ACTIVE: """agents agreements extensions suggestions assignments temp_rights passkeys recovery_codes chat_agents chat_tasks chat_turns circles code_leases code_projects conversation_agents
-        credentials generation_jobs installations member_keys memory mission_roles mission_templates
+        credentials generation_jobs goal_checks installations member_keys memory mission_roles mission_templates
         mesh_schema mesh_history peer_links primary_missions profiles registered_tools
         room_usage_budgets shared_memory_policies usage_limits usage_policies rooms shared_tools tasks tool_grants wake_subscriptions
         wasm_jobs work_dependencies work_leases work_tasks reader_jobs""",
@@ -49,7 +49,7 @@ CLASSES = {
         primary_mission_versions worker_trust provider_statements sandbox_invites security_events work_events""",
     DELIVERABLE: """code_blobs code_changes files knowledge_assessments
         knowledge_consolidation knowledge_entries knowledge_evidence knowledge_vectors
-        knowledge_versions project_versions projects run_artifacts shared_memories
+        knowledge_versions project_versions projects run_artifacts shared_memories file_text
         shared_memory_decisions task_changes versions""",
     ANALYTICS: "agent_run_steps model_calls storage_samples usage_records",
 }

@@ -28,7 +28,7 @@ from agents import agent_runs as runs
 from agents.agent_registry import Tag, check_human
 from core import hooks
 from core.work_records import artifacts, event
-from knowledge import agent_memory, knowledge_index, resources, shared_memory
+from knowledge import agent_memory, knowledge_index, reading, resources, shared_memory
 from knowledge import entries as knowledge
 from missions import repositories, teamwork, workspaces
 from missions.review_records import delivery
@@ -703,6 +703,9 @@ def sources(payload):
         found.append((payload["review"]["task"], payload["review"]))
     if payload.get("handover", {}).get("files"):
         found.append((payload["handover"]["folder"], payload["handover"]))
+    if payload.get("goal_files"):
+        files = [{**item, "file": item["id"]} for item in payload["goal_files"]]
+        found.append(("goal", {"files": files}))
     return [
         (name, item)
         for name, item in found
@@ -748,12 +751,17 @@ def read_inputs(caller, rid, lease):
                 add(f"{name}/result.md", full.encode())
         for file in source.get("files") or []:
             row = db.execute(
-                """select v.content from versions v join files f using(room,id)
+                """select v.content,t.content from versions v join files f using(room,id)
+                left join file_text t on t.room=v.room and t.id=v.id
+                  and t.version=v.version and t.status='ok'
                 where v.room=%s and v.id=%s and v.version=%s and not f.restricted""",
                 (room, file["file"], file["version"]),
             ).fetchone()
             if row:
                 add(f"{name}/files/{file['name']}", bytes(row[0]))
+                # A PDF or Word file also comes as text, for an agent without a reader.
+                if row[1] and reading.kind(file["name"]) != "text":
+                    add(f"{name}/files/{file['name']}.txt", row[1].encode())
         if source.get("workspace"):
             tree = workspaces.workspace(db, room, UUID(source["workspace"]["id"]))[
                 "tree"

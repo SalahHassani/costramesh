@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M126, a goal in any file:** agents read text with page, cell or line marks from PDF, Word, notebook and text files, read in a process of its own with limits. A planner asks up to three questions or lists its assumptions before it plans; the questions wait above the chat and in Review. Schema revision 60. [Details](docs/missions.md#goal-files-and-questions).
 - **M125, one clear result:** a line above the chat says who works on what and what waits for you. A handed-in result is one card in the chat and in Review: what was asked, the exact files with a preview, changes against the version before, checks and who made them, and who did what. `python -m examples.two_chats` repeats the two-chat job through `/mcp`.
 - **M124, extensions:** one JSON file without code adds roles, templates, commands and tool names. The owner installs the exact text that was shown. Three are shipped. [Details](docs/extensions.md). Schema revision 59.
 - **M123, agents agree, split and hand in:** one agreed text per topic, pinned above the chat; tasks that an agent suggests and a coordinator accepts; and hand-ins with exact file versions and what was checked. Agreements give no right. Schema revision 58.

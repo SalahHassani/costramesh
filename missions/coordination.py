@@ -1,6 +1,6 @@
 """Structured agent proposals, mission responsibilities and clarification."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Header, HTTPException
@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from core.work_records import event, member_is_human
 from missions import planning
+from security import leaks
 from security.access_control import protected
 
 SCHEMA = """
@@ -26,6 +27,14 @@ create table work_questions(
  question text not null, answer text, reviewer text, superseded boolean not null default false, created timestamptz not null default now(),
  primary key(room,id), foreign key(room,task) references work_tasks on delete cascade);
 create unique index work_unanswered_question on work_questions(room,task) where answer is null and not superseded;
+"""
+# What a planner asked or assumed about one revision of the goal, before it planned.
+GOAL_CHECKS = """
+create table if not exists goal_checks(
+ room bigint not null references primary_missions on delete cascade,
+ mission_revision int not null, actor text not null, questions jsonb not null,
+ assumptions jsonb not null, answers jsonb, state text not null, reviewer text,
+ created timestamptz not null default now(), primary key(room,mission_revision));
 """
 
 
@@ -52,6 +61,66 @@ class Question(BaseModel):
 
 class Answer(BaseModel):
     answer: str = Field(max_length=4000, pattern=r"\S")
+
+
+Line = Annotated[str, Field(max_length=500, pattern=r"\S")]
+
+
+class GoalCheck(BaseModel):
+    questions: list[Line] = Field(default_factory=list, max_length=3)
+    assumptions: list[Line] = Field(default_factory=list, max_length=8)
+
+
+class GoalAnswer(BaseModel):
+    answers: list[Annotated[str, Field(max_length=2000)]] = Field(
+        default_factory=list, max_length=3
+    )
+    assume: bool = False
+
+
+def goal_checks(db, room):
+    """Newest first: what was asked or assumed about the goal, and what came back."""
+    return [
+        {
+            "mission_revision": revision,
+            "author": actor,
+            "questions": questions,
+            "assumptions": assumptions,
+            "answers": answers,
+            "state": state,
+        }
+        for revision, actor, questions, assumptions, answers, state in db.execute(
+            """select mission_revision,actor,questions,assumptions,answers,state
+            from goal_checks where room=%s order by mission_revision desc limit 5""",
+            (room,),
+        )
+    ]
+
+
+def clarified(db, room):
+    """The settled part, as lines that go to agents with the goal."""
+    lines = []
+    for check in reversed(goal_checks(db, room)):
+        if check["state"] == "answered":
+            lines += [
+                f"Asked: {q} Answered: {a}"
+                for q, a in zip(check["questions"], check["answers"], strict=True)
+                if a.strip()
+            ]
+        if check["state"] != "waiting":
+            lines += [f"Assumed: {text}" for text in check["assumptions"]]
+    return lines
+
+
+def planner(db, room, actor):
+    """The current goal, for a person or an agent that may plan."""
+    current = planning.mission(db, room)
+    if not current:
+        raise HTTPException(409, "Create the mission first.")
+    human = member_is_human(db, room, actor)
+    if not human and not shared_worker(db, room, actor, "task.plan"):
+        raise HTTPException(403)
+    return current, human
 
 
 def shared_worker(db, room, actor, permission):
@@ -179,18 +248,21 @@ def routes(access):
     def propose(body: Proposal, authorization: str = Header()):
         with access(authorization, "studio.write") as (db, room, actor):
             protected(db, room)
-            current = planning.mission(db, room)
-            if not current:
-                raise HTTPException(409, "Create the mission first.")
-            human = member_is_human(db, room, actor)
-            if not human and not shared_worker(db, room, actor, "task.plan"):
-                raise HTTPException(403)
+            current, human = planner(db, room, actor)
             previous = db.execute(
                 "select id,state from plan_proposals where room=%s and actor=%s and nonce=%s",
                 (room, actor, body.key),
             ).fetchone()
             if previous:
                 return {"id": previous[0], "state": previous[1]}
+            if not human and any(
+                check["state"] == "waiting"
+                and check["mission_revision"] == current["revision"]
+                for check in goal_checks(db, room)
+            ):
+                raise HTTPException(
+                    409, "Wait for a person to answer the questions about the goal."
+                )
             automatic = not human and current["mode"] == "automatic"
             if automatic:
                 accept_tasks(db, room, actor, body.tasks)
@@ -245,6 +317,69 @@ def routes(access):
                 (state, actor, room, proposal),
             )
             event(db, room, None, actor, "plan." + state, proposal=str(proposal))
+            return {"state": state}
+
+    @router.get("/goal-check")
+    def checks(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return goal_checks(db, room)
+
+    @router.post("/goal-check")
+    def check(body: GoalCheck, authorization: str = Header()):
+        with access(authorization, "studio.write") as (db, room, actor):
+            protected(db, room)
+            current, _human = planner(db, room, actor)
+            if not body.questions and not body.assumptions:
+                raise HTTPException(422, "Give questions or assumptions.")
+            for line in (*body.questions, *body.assumptions):
+                leaks.guard(db, room, line)
+            state = "waiting" if body.questions else "noted"
+            if not db.execute(
+                """insert into goal_checks(room,mission_revision,actor,questions,
+                assumptions,state) values(%s,%s,%s,%s,%s,%s) on conflict do nothing
+                returning state""",
+                (
+                    room,
+                    current["revision"],
+                    actor,
+                    Jsonb(body.questions),
+                    Jsonb(body.assumptions),
+                    state,
+                ),
+            ).fetchone():
+                raise HTTPException(
+                    409, "This version of the goal was already checked."
+                )
+            event(db, room, None, actor, "goal.checked", state=state)
+            return {"mission_revision": current["revision"], "state": state}
+
+    @router.post("/goal-check/{revision}")
+    def settle(revision: int, body: GoalAnswer, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            row = db.execute(
+                """select questions from goal_checks where room=%s
+                and mission_revision=%s and state='waiting' for update""",
+                (room, revision),
+            ).fetchone()
+            if not row:
+                raise HTTPException(409, "No question is waiting.")
+            answers, state = None, "assumed"
+            if not body.assume:
+                if len(body.answers) != len(row[0]) or not any(
+                    a.strip() for a in body.answers
+                ):
+                    raise HTTPException(422, "Answer the questions, or go on.")
+                for line in body.answers:
+                    leaks.guard(db, room, line)
+                answers, state = Jsonb(body.answers), "answered"
+            db.execute(
+                """update goal_checks set answers=%s,state=%s,reviewer=%s
+                where room=%s and mission_revision=%s""",
+                (answers, state, actor, room, revision),
+            )
+            event(db, room, None, actor, "goal." + state)
             return {"state": state}
 
     @router.get("/questions")

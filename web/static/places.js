@@ -72,5 +72,53 @@ async function refreshTeam(){
   return card
  }))
  countWaiting('suggestions',mayRename?suggested.length:0)
+ await refreshGoalCheck()
  showLatestResult();showNow().catch(report)
 }
+
+// Questions that a planner has about an unclear goal, above the chat and in Review. An
+// open question is drawn once, so that what someone types stays.
+let shownGoalCheck=''
+async function refreshGoalCheck(){
+ const r=await fetch('/plan/goal-check',{headers:{Authorization:authorization}})
+ const [latest]=r.ok?await r.json():[]
+ const key=latest?sandboxTitle+':'+latest.mission_revision+':'+latest.state+':'+mayRename:''
+ if(key===shownGoalCheck)return
+ shownGoalCheck=key
+ for(const id of ['goalCheck','reviewGoalCheck'])$(id).replaceChildren(...latest?[goalCard(latest,id)]:[])
+ $('goalCheck').hidden=!latest
+ countWaiting('goal',latest&&latest.state==='waiting'&&mayRename?1:0)
+}
+function goalCard(check,where){
+ const make=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node}
+ const open=check.state==='waiting'
+ const card=make(open?'div':'details','','card')
+ card.append(make(open?'strong':'summary',visible(check.author)+(open?' asks about the goal':' · what was assumed about the goal')))
+ const fields=check.questions.map((question,i)=>{
+  if(!open)return card.append(make('p',visible(question)+' — '+visible(check.answers?.[i]||'not answered'))),null
+  const label=make('label',visible(question)),input=document.createElement('input')
+  input.maxLength=2000;input.id=where+'answer'+i;label.htmlFor=input.id
+  card.append(label,input)
+  return input
+ })
+ if(check.assumptions.length){
+  card.append(make('p',open?'If you go on without answering, it assumes:':'Assumed:'))
+  const list=document.createElement('ul')
+  list.append(...check.assumptions.map(text=>make('li',visible(text))))
+  card.append(list)
+ }
+ if(open&&mayRename){
+  const send=async body=>{
+   const r=await fetch('/plan/goal-check/'+check.mission_revision,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify(body)})
+   if(!r.ok)$('roomError').textContent='That was not saved.'
+   shownGoalCheck='';refreshGoalCheck().catch(report)
+  }
+  const answer=make('button','Send answers','primary'),go=make('button','Go on with these assumptions')
+  answer.onclick=()=>send({answers:fields.map(field=>field.value)})
+  go.onclick=()=>send({assume:true})
+  card.append(answer,go)
+ }
+ return card
+}
+// A planner's question changes no task, so the page asks for it now and then.
+setInterval(()=>{if(authorization&&!document.hidden&&!$('room').hidden)refreshGoalCheck().catch(()=>{})},5000)

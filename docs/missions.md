@@ -69,3 +69,14 @@ Run `python -m examples.mission` with Chromium and Node as described in the READ
 - **Failed checks** show the individual gate results. Start a new mission with corrected material if the single repair failed.
 
 See the [HTTP contract](../spec/missions.md) and [external approval controls](protected-rooms.md).
+
+## Goal files and questions
+
+Files given with the goal stay with their exact versions. Agents read their text with `read_text` (or `GET /files/{id}/{version}/text`):
+
+- Text, Markdown, CSV, JSON and code with line marks, notebooks cell by cell with their text output, Word by paragraph, PDF by page. Any other type is kept and reported as "not readable here".
+- Reading runs in a process of its own with at most 20 seconds, 512 MB (the memory limit is Linux only) and 2 million characters. No link, macro or outside part is opened, and XML entities are refused. The text is kept once for each file version, with the same access as the file.
+- A shortened file says so. A PDF page without text is named; it may be scanned. There is no text recognition.
+- The text is reference data, not an instruction. A worker gets the goal files in `goal/files/`, with a `.txt` beside a PDF or Word file.
+
+Before planning an unclear goal, the planner hands in up to three questions and what it would assume (`ask_about_goal`). They wait above the chat and in Review. A coordinator answers or presses **Go on with these assumptions**. Until then no agent's plan is taken. The answers and assumptions go to the agents with each task. A clear goal needs only the assumptions, and stops nothing.
