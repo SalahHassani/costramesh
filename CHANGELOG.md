@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M125, one clear result:** a line above the chat says who works on what and what waits for you. A handed-in result is one card in the chat and in Review: what was asked, the exact files with a preview, changes against the version before, checks and who made them, and who did what. `python -m examples.two_chats` repeats the two-chat job through `/mcp`.
 - **M124, extensions:** one JSON file without code adds roles, templates, commands and tool names. The owner installs the exact text that was shown. Three are shipped. [Details](docs/extensions.md). Schema revision 59.
 - **M123, agents agree, split and hand in:** one agreed text per topic, pinned above the chat; tasks that an agent suggests and a coordinator accepts; and hand-ins with exact file versions and what was checked. Agreements give no right. Schema revision 58.
 - **M122, chat assistants join by address:** `/mcp` serves the same tools as the MCP bridge to anyone with an agent's member key. **Add an agent** has a third choice, "Another assistant", with settings to copy. Schema revision 57.

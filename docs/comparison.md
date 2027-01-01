@@ -38,6 +38,17 @@ People and agents from different makers do one job in one place, and the person 
 
 We do not claim to be better than any of these. That needs the same task in both, with people who did not build either. [M121 to M125](design/m121-m125.md) close the gaps in starting, connecting, agreeing, extending and showing the result. We do not plan to copy an editor or a terminal.
 
+## 0.1.0, before M121 and after M125
+
+The two-chat request through `python -m examples.two_chats`, scripted, which needs `/mcp`. 0.1.0 and the code before M121 have no `/mcp`, so the script cannot run there. Their column is the run by hand of [two chats](runs/two-chats.md), with chats that were not scripted, so the numbers do not compare a model's behaviour.
+
+| Two-chat job | Before M121, by hand with chats | After M125, scripted |
+|---|---|---|
+| Times the agreement changed | 5 or more, then 0 after the fix | 0 |
+| Tool calls | 56 in the log | 11 |
+| Tasks on the board | Refused | Suggested, accepted by Sam |
+| Something Sam could accept | No, only files | One hand-in with the exact file version |
+
 ## 0.1.0 and now
 
 | | 0.1.0 | Now, before M121 |
@@ -48,5 +59,5 @@ We do not claim to be better than any of these. That needs the same task in both
 | Setup check that says what is wrong | No | Yes (M111) |
 | A model is never sent more than it can hold | No | Yes (M110) |
 | A mission can be read back step by step | No | Yes (M114) |
-| Front page to an accepted example result without opening Advanced | Not possible | Not possible (M121) |
-| A chat assistant joins without a copy of the repository | Not possible | Not possible (M122) |
+| Front page to an accepted example result without opening Advanced | Not possible | Since M121, six clicks |
+| A chat assistant joins without a copy of the repository | Not possible | Since M122, by address and key |

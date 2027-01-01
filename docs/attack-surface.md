@@ -151,6 +151,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/missions/capabilities` | session | `mission.read` |
 | GET | `/missions/{mid}` | session | `mission.read` |
 | POST | `/missions/{mid}` | session | `mission.manage` |
+| GET | `/now` | session | `task.read` |
 | GET | `/office.css` | **nothing** |  |
 | GET | `/office.js` | **nothing** |  |
 | GET | `/office/agents/{agent}` | session | `read` |
@@ -235,6 +236,8 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/release` | **nothing** |  |
 | GET | `/release.js` | **nothing** |  |
 | POST | `/repository/changes/{run}` | session | `mission.manage` |
+| GET | `/result.js` | **nothing** |  |
+| GET | `/results/{task}` | session | `task.read` |
 | GET | `/room.js` | **nothing** |  |
 | GET | `/roster.js` | **nothing** |  |
 | GET | `/runtime/capabilities` | session | `read` |

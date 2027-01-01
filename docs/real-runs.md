@@ -28,6 +28,7 @@ These need model credits, a second computer, a public address or other people. T
 | R20 | [Chat evaluation with real agents (M90)](#r20--chat-evaluation-with-real-agents-m90) | not run | |
 | R21 | [New users and outside review (M90)](#r21--new-users-and-outside-review-m90) | not run | |
 | R22 | [A real Git repository (M99)](#r22--a-real-git-repository-m99) | not run | |
+| R23 | [Two chats by address (M125)](#r23--two-chats-by-address-m125) | not run | |
 | R23 | [A real draft pull request (M100)](#r23--a-real-draft-pull-request-m100) | not run | |
 | R24 | [The agent package on a second computer (M101)](#r24--the-agent-package-on-a-second-computer-m101) | not run | |
 | R25 | [Another developer's task (M102)](#r25--another-developers-task-m102) | not run | |
@@ -251,3 +252,13 @@ Uses up to about 420 short runs, so start with `--tasks 2 --repeats 1`. Needs a 
 ## R27 · External developer pilot (M117)
 
 Needs three to five developers whom you invite. Agent runs use their own plan. Follow [the pilot plan](pilot/README.md) and record what they did in [findings](pilot/findings.md).
+
+## R23 · Two chats by address (M125)
+
+Needs your own Claude Code sign-in. Start the server (`./costra start`), then run:
+
+```sh
+.venv/bin/python -m examples.two_chats --agent claude --calls 30
+```
+
+It says first that it uses your plan, and starts two Claude Code processes that only get the address and their keys. Write down the printed numbers, then open Review and look whether one result waits that you can accept. The script does not run code that a model wrote; read it before you run it yourself.

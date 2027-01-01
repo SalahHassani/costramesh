@@ -857,6 +857,11 @@ def workspace_styles():
     return FileResponse(STATIC / "workspace.css", media_type="text/css")
 
 
+@app.get("/result.js")
+def result_script():
+    return FileResponse(STATIC / "result.js", media_type="text/javascript")
+
+
 @app.get("/extensions.js")
 def extensions_script():
     return FileResponse(STATIC / "extensions.js", media_type="text/javascript")

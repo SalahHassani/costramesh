@@ -79,8 +79,17 @@ def run(browser, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     if SHOTS:
         page.screenshot(path=Path(SHOTS) / f"handin-{width}.png")
+    waiting.get_by_text("Look at the result").click()
+    expect(waiting).to_contain_text("Bring gloves.")
+    expect(waiting).to_contain_text("Write the garden notice")
     waiting.get_by_role("button", name="Approve").click()
     expect(page.locator("#reviewCount")).to_be_hidden()
+    page.click("#tabchat")
+    latest = page.locator("#latestResult")
+    expect(latest).to_contain_text("Accepted result: writer: Write the notice")
+    if SHOTS:
+        page.screenshot(path=Path(SHOTS) / f"result-{width}.png")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     page.close()
 

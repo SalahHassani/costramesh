@@ -72,4 +72,5 @@ async function refreshTeam(){
   return card
  }))
  countWaiting('suggestions',mayRename?suggested.length:0)
+ showLatestResult();showNow().catch(report)
 }

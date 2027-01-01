@@ -141,7 +141,7 @@ async function sendGoalFiles(){
 }
 // Ways to a first result, shown until an agent has written something.
 function showStartCards(){
- const spoke=$('feed').querySelector('article.agent')
+ const spoke=$('feed').querySelector('article.agent')||!$('latestResult').hidden
  $('startAgent').hidden=$('addAgent').hidden
  $('startAssistant').hidden=$('addAgent').hidden||!protectedRoom
  $('startExample').hidden=!protectedRoom||!manageMission
@@ -376,7 +376,7 @@ function taskCard(item){
   line('div',item.progress+'% · '+item.partial)
  }
  if(item.result)line('div','Result · '+visible(item.result))
- if(item.hand_in)showHandIn(card,item.hand_in)
+ if(item.hand_in)showHandIn(card,item.hand_in,item.id)
  if(item.note)line('div',item.note)
  item.actions.forEach((action,i)=>{
   const button=document.createElement('button')
@@ -436,14 +436,3 @@ function instructionImport(target){
  return box
 }
 
-// What an agent handed in: the exact files, and what it says it checked.
-function showHandIn(card,handed){
- for(const file of handed.files){
-  card.append(button(visible(file.name)+' · version '+file.version,()=>download(file)))
- }
- for(const check of handed.checks){
-  const line=document.createElement('div')
-  line.textContent='Said by '+handed.actor+' · '+visible(check.name)+': '+check.result
-  card.append(line)
- }
-}

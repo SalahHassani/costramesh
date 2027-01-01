@@ -10,8 +10,9 @@ from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from missions import tasks
-from security import leaks
+from core import text_diff
+from missions import planning, tasks
+from security import grants, leaks
 
 SCHEMA = """
 create table if not exists agreements(
@@ -31,6 +32,9 @@ update assignments set powers=array_append(powers,'task.suggest')
  where role in ('worker','coordinator') and not 'task.suggest'=any(powers);
 """
 MOST_AGREEMENTS = 20
+SHOWN = 20000
+IMAGES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+QUIET = 120
 MOST_WAITING = 5
 
 
@@ -115,6 +119,85 @@ def hand_ins(db, room):
     }
 
 
+def content(db, room, fid, version):
+    row = db.execute(
+        "select content from versions where room=%s and id=%s and version=%s",
+        (room, fid, version),
+    ).fetchone()
+    if not row:
+        return None
+    try:
+        text = bytes(row[0]).decode()
+    except UnicodeDecodeError:
+        return None
+    return None if "\0" in text else text
+
+
+def result(db, room, actor, task):
+    """What was asked, what came out and who says so, for one handed-in task."""
+    handed = hand_ins(db, room).get(task)
+    item = next((t for t in tasks.snapshot(db, room, actor) if t["id"] == task), None)
+    if not handed or not item:
+        raise HTTPException(404, "This task has no hand-in.")
+    rights = grants.rights(db, room, actor)
+    files, left = [], [text_diff.WORK]
+    for file in handed["files"]:
+        entry = {**file, "image": file["name"].lower().endswith(IMAGES)}
+        files.append(entry)
+        if not rights.get(file["id"], {}).get("readable", True) or entry["image"]:
+            continue
+        text = content(db, room, file["id"], file["version"])
+        if text is None:
+            continue
+        entry["text"], entry["cut"] = text[:SHOWN], len(text) > SHOWN
+        before = (
+            content(db, room, file["id"], file["version"] - 1)
+            if file["version"] > 1
+            else None
+        )
+        if before is not None:
+            diff = text_diff.unified(
+                before, text, file["name"], file["name"], left=left
+            )
+            entry["diff"], entry["diff_cut"] = diff[:SHOWN], len(diff) > SHOWN
+    who = [
+        {"name": name, "did": action, "at": at.isoformat()}
+        for name, action, at in db.execute(
+            """select actor,action,at from task_events
+            where room=%s and task_id=%s order by cursor""",
+            (room, task),
+        )
+    ]
+    goal = (planning.mission(db, room) or {}).get("objective", "")
+    return {
+        "asked": goal[:SHOWN],
+        "task": item["title"],
+        "status": item["status"],
+        "summary": item["result"],
+        "by": handed["actor"],
+        "files": files,
+        "checks": handed["checks"],
+        "who": who,
+    }
+
+
+def now(db, room):
+    """Who works on which task, and how long ago they last did something that is
+    recorded. Nothing is guessed."""
+    return [
+        {"name": name, "task": title, "since": since, "silent": silent > QUIET}
+        for name, title, since, silent in db.execute(
+            """select t.body->>'assignee',t.body->>'title',t.updated,
+              extract(epoch from clock_timestamp()-greatest(t.updated,
+                (select max(m.sent) from messages m
+                 where m.room=t.room and m.name=t.body->>'assignee')))
+            from tasks t where t.room=%s and t.body->>'status'='active'
+            order by t.updated""",
+            (room,),
+        )
+    ]
+
+
 def changed(db, room):
     """Open pages read the board, and with it all of this, when its version moves."""
     db.execute("update rooms set board_version=board_version+1 where id=%s", (room,))
@@ -122,6 +205,16 @@ def changed(db, room):
 
 def routes(access, woken):
     router = APIRouter()
+
+    @router.get("/now")
+    def working(authorization: str = Header()):
+        with access(authorization, "task.read") as (db, room, _):
+            return now(db, room)
+
+    @router.get("/results/{task}")
+    def handed(task: str, authorization: str = Header()):
+        with access(authorization, "task.read") as (db, room, actor):
+            return result(db, room, actor, task)
 
     @router.get("/agreements")
     def agreements(authorization: str = Header()):
