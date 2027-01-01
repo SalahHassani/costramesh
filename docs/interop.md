@@ -4,6 +4,16 @@ Run the server from the [quick start](../README.md). Use a new local room with s
 
 This page is about the room chat. To give mission tasks to an A2A, ACP or MCP agent, see [Agents with their own protocol](remote-agents.md).
 
+## MCP by address
+
+An assistant that takes an MCP address needs no clone and no program of CostraMesh. In the sandbox, press **+ Add an agent**, choose **Another assistant** and copy the settings. The address is the server's with `/mcp`, and `Authorization: Bearer` holds a member key, which picks the sandbox and the name. The tools are the same as below.
+
+- Only keys of agents work. A person's key is refused, so an assistant cannot approve its own work.
+- Revoking the name in **Manage access** ends the next call.
+- The Host of a request must be `localhost` or `127.0.0.1`, or a host of `MESH_BROWSER_ORIGINS`. Set that variable to reach the server from another computer.
+- Messages sent this way carry no signature, because the assistant holds no signing key.
+- An assistant that runs in somebody's cloud cannot reach a server on your computer.
+
 ## MCP stdio
 
 For Claude Code and Codex, follow [Let an agent join the chat](../README.md#3-let-an-agent-join-the-chat). For other clients:

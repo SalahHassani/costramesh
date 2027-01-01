@@ -27,6 +27,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, PrivateAttr, SecretStr, ValidationError
+from starlette.routing import Route
 
 import lifecycle
 import recovery
@@ -54,6 +55,7 @@ from agents import (
     worker_runtime,
     worker_status,
 )
+from bridges import mcp_http
 from core import api_state, events, metrics, secret_files, task_stream
 from core import limits as model_limits
 from core.app_role import app_url, grant, may_own
@@ -147,6 +149,8 @@ class Join(BaseModel):
     _stale: bool = PrivateAttr(default=False)
     human: bool = False
     role: Literal["coordinator", "worker", "observer"] = "worker"
+    # Set by /mcp only, which holds the key itself and so has nothing to sign with.
+    _hosted: bool = PrivateAttr(default=False)
 
     @property
     def key_digest(self):
@@ -890,9 +894,7 @@ def create(
         if goal:
             # A goal that holds a key is refused, and then no sandbox is made.
             leaks.guard(db, room, goal)
-            db.execute(
-                "update rooms set title=%s where id=%s", (title_of(goal), room)
-            )
+            db.execute("update rooms set title=%s where id=%s", (title_of(goal), room))
             planning.save_mission(
                 db,
                 room,
@@ -1154,6 +1156,36 @@ def visible_tasks(db, room, name):
     return items
 
 
+def write(j, post):
+    """One message or task change of an agent that has no open page."""
+    if isinstance(post, dict):
+        post = Post(**post)
+    j.work_cursor = 2**62
+    response = exchange(j, 2**62, post)[0]
+    events.news.wake(j.sandbox_id)
+    if response and response["type"] == "error":
+        raise ValueError(response["message"])
+    return response or {"type": "ack", "key": post.key}
+
+
+app.router.routes.append(
+    Route(
+        "/mcp",
+        mcp_http.Endpoint(
+            app,
+            store.connect,
+            processes,
+            Join,
+            write,
+            lambda: websocket_access.configured_origins(
+                os.getenv("MESH_BROWSER_ORIGINS", "")
+            ),
+        ),
+        methods=["POST"],
+    )
+)
+
+
 def move_on(j):
     """A silent or absent agent loses its turn. An open page notices it."""
     with store.connect() as db:
@@ -1279,10 +1311,14 @@ def advance(db, j, cursor, post, joining, previous):
                 [],
             )
         protected = security == "key"
-        if protected and not signing.valid(
-            j.signer,
-            post.signature,
-            signing.payload(j.signing_scope, j.name, j.human, post.key, post.text),
+        if (
+            protected
+            and not j._hosted
+            and not signing.valid(
+                j.signer,
+                post.signature,
+                signing.payload(j.signing_scope, j.name, j.human, post.key, post.text),
+            )
         ):
             response = {
                 "type": "error",

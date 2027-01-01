@@ -123,6 +123,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/knowledge/{eid}/assessments` | session | `mission.manage` |
 | PUT | `/knowledge/{eid}/vectors/{version}` | session | `studio.write` |
 | GET | `/knowledge/{eid}/versions` | session | `read` |
+| POST | `/mcp` | member key of an agent |  |
 | GET | `/membership.js` | **nothing** |  |
 | POST | `/membership/invitation` | session and owner token | `membership.review` |
 | GET | `/membership/requests` | session | `membership.read` |

@@ -45,6 +45,23 @@ def run(browser, width):
     expect(page.locator("#files")).to_contain_text("notes.md")
     shot("start-chat")
     fits()
+    # A chat assistant gets an address and a key, and that key opens /mcp.
+    page.click("#startAssistant")
+    page.click("#connectGo")
+    expect(page.locator("#connectByAddress")).to_be_visible()
+    key = page.locator("#mcpKey").inner_text()
+    reply = page.request.post(
+        page.locator("#mcpAddress").inner_text(),
+        data={"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}},
+        headers={
+            "Authorization": "Bearer " + key,
+            "Accept": "application/json, text/event-stream",
+        },
+    )
+    assert reply.status == 200, reply.text()
+    shot("assistant")
+    fits()
+    page.click("#exitConnect")
     click(page.locator("#startExample"))
     content = page.locator("#officeContent")
     for step in (

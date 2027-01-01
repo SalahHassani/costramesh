@@ -143,10 +143,15 @@ async function sendGoalFiles(){
 function showStartCards(){
  const spoke=$('feed').querySelector('article.agent')
  $('startAgent').hidden=$('addAgent').hidden
+ $('startAssistant').hidden=$('addAgent').hidden||!protectedRoom
  $('startExample').hidden=!protectedRoom||!manageMission
  $('startCards').hidden=!!spoke||$('startAgent').hidden&&$('startExample').hidden
 }
 $('startAgent').onclick=()=>$('addAgent').click()
+$('startAssistant').onclick=()=>{
+ $('addAgent').click()
+ $('connectForm').elements.tool.value='other';$('agentName').value='assistant';chooseTool()
+}
 $('startExample').onclick=()=>openExample()
 function trimFeed(){
  const lines=$('feed').querySelectorAll('article')

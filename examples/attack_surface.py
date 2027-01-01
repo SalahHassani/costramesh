@@ -18,6 +18,7 @@ CREDENTIALS = {
     "/passkeys/login/options": "sandbox ID and a name that has a passkey",
     "/passkeys/login/verify": "passkey",
     "/passkeys/recover": "single-use recovery code",
+    "/mcp": "member key of an agent",
     "/membership/requests": "invitation code",
     "/membership/requests/{request_id}/status": "token of the request",
     "/peer/v1/pull": "signature of a paired peer",
@@ -47,8 +48,9 @@ def table():
     for route in every(server.app):
         methods = getattr(route, "methods", None) or {"WebSocket"}
         path, endpoint = route.path, getattr(route, "endpoint", None)
-        code = inspect.getsource(endpoint) if endpoint else ""
-        taken = inspect.signature(endpoint).parameters if endpoint else {}
+        plain = inspect.isfunction(endpoint) or inspect.ismethod(endpoint)
+        code = inspect.getsource(endpoint) if plain else ""
+        taken = inspect.signature(endpoint).parameters if plain else {}
         action = re.search(r"access\(\s*\w+,\s*\"([\w.]+)\"", code)
         if path in CREDENTIALS and "POST" in methods and not action:
             opened = CREDENTIALS[path]

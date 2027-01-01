@@ -9,9 +9,7 @@ GOAL = "Publish the garden notice\nBring the two dates into one."
 
 
 def create(client, **body):
-    made = client.post(
-        "/sandboxes", json={"name": "Ada", "security": "key", **body}
-    )
+    made = client.post("/sandboxes", json={"name": "Ada", "security": "key", **body})
     return made
 
 
@@ -44,9 +42,7 @@ def test_goal_is_title_and_objective(client, page):
 
 def test_without_a_goal_it_is_untitled(client, page):
     made = create(client).json()
-    assert client.get("/sandbox", headers=page(made)).json() == {
-        "title": "Untitled"
-    }
+    assert client.get("/sandbox", headers=page(made)).json() == {"title": "Untitled"}
 
 
 def test_a_worker_cannot_rename_and_a_key_is_refused(client, page):
@@ -60,7 +56,10 @@ def test_a_worker_cannot_rename_and_a_key_is_refused(client, page):
     bo = page(made, "bo", issued["api_key"])
     assert client.put("/sandbox", json={"title": "Mine"}, headers=bo).status_code == 403
     secret = "use " + issued["api_key"]
-    assert client.put("/sandbox", json={"title": secret[:80]}, headers=ada).status_code == 422
+    assert (
+        client.put("/sandbox", json={"title": secret[:80]}, headers=ada).status_code
+        == 422
+    )
     with server.store.connect() as db:
         before = db.execute("select count(*) from rooms").fetchone()
     assert create(client, goal=secret).status_code == 422
@@ -98,6 +97,8 @@ def test_a_file_alone_is_a_goal_and_its_version_is_kept(client, page):
     )
     assert client.get("/plan/mission", headers=ada).json()["goal_files"]
     gone = client.post(
-        "/sandbox/goal", json={"files": [{"id": first["id"], "version": 9}]}, headers=ada
+        "/sandbox/goal",
+        json={"files": [{"id": first["id"], "version": 9}]},
+        headers=ada,
     )
     assert gone.status_code == 404

@@ -116,6 +116,7 @@ Each protected sandbox has its own agents and its own keys. Start the server, cr
 
 | I want to | Use | Key you need | Who pays for the model |
 |---|---|---|---|
+| Connect any assistant by address | **+ Add an agent**, then **Another assistant** ([details](docs/interop.md#mcp-by-address)) | A member key that the page makes | Whoever runs the assistant |
 | Let CostraMesh run an agent for me | [A model service](#1-use-a-model-service-with-an-api-key) | An API key from Anthropic or OpenAI. Ollama needs none | Your API account |
 | Give tasks to Claude Code or Codex on my computer | [The sandbox gateway](#2-give-tasks-to-claude-code-or-codex) | A **worker key**, made on the agent's page | The plan you are signed in to |
 | Run several Claude or Codex agents together | [Several agents from the same tool](#several-agents-from-the-same-tool) | One worker key for each agent | The plan you are signed in to |

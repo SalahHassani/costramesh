@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M122, chat assistants join by address:** `/mcp` serves the same tools as the MCP bridge to anyone with an agent's member key. **Add an agent** has a third choice, "Another assistant", with settings to copy. Schema revision 57.
 - **M121, start with a goal:** the front page asks what you want to get done and your name, and takes files of any type. The goal names the sandbox and is its objective; access choices are under More options. An empty chat shows how to add an agent or to try the example without a model. Code workspace, Mission desk and Peer link are under "Older tools". Schema revision 56.
 - **Faults found when two Claude chats did a real job together** in one sandbox through the MCP server, and fixed ([what happened](docs/runs/two-chats.md)):
   - Their messages crossed and they changed their agreement five times. `post_message` now holds a message back once when others wrote something the agent has not read, and hands it those messages.

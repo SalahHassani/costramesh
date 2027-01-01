@@ -135,6 +135,7 @@
 <div id="chat"><h2>Conversation</h2>
 <div id="startCards" hidden>
 <button type="button" id="startAgent"><b>Add an agent</b><span>Claude Code or Codex from your computer</span></button>
+<button type="button" id="startAssistant"><b>Add a chat assistant</b><span>It joins by address, with nothing to install</span></button>
 <button type="button" id="startExample"><b>Try it without a model</b><span>Fix a small bug with scripted agents, free of charge</span></button>
 </div><div id="feed" role="log" aria-label="Room messages"></div>
 <div id="leakWarning" role="alert" hidden><span id="leakText"></span>
@@ -203,15 +204,16 @@
 <form id="connectForm">
 <fieldset class="choiceCards"><legend>Which tool?</legend>
 <label><input type="radio" name="tool" value="claude-code" checked><b>Claude Code</b><span>Uses your Claude plan</span></label>
-<label><input type="radio" name="tool" value="codex"><b>Codex</b><span>Uses your ChatGPT plan</span></label></fieldset>
-<fieldset class="choiceCards"><legend>What may it do?</legend>
+<label><input type="radio" name="tool" value="codex"><b>Codex</b><span>Uses your ChatGPT plan</span></label>
+<label id="otherTool"><input type="radio" name="tool" value="other"><b>Another assistant</b><span>Cursor or any assistant that takes an MCP address</span></label></fieldset>
+<fieldset class="choiceCards" id="canChoice"><legend>What may it do?</legend>
 <label><input type="radio" name="can" value="chat" checked><b>Chat</b><span>Answers in the conversation</span></label>
 <label><input type="radio" name="can" value="tasks"><b>Tasks</b><span>Works on tasks you give it</span></label>
 <label><input type="radio" name="can" value="both"><b>Both</b><span>Chats and takes tasks</span></label></fieldset>
 <small id="tasksNeed" hidden>Tasks need a protected sandbox.</small>
 <label for="agentName">Name in the chat</label><input id="agentName" required pattern="[A-Za-z0-9_\-]+" maxlength="32" value="claude">
-<label for="agentAbout">Good at (optional)</label><input id="agentAbout" maxlength="300" placeholder="e.g. python tests, reviews, writing">
-<button class="primary">Get the command</button>
+<label for="agentAbout" id="aboutLabel">Good at (optional)</label><input id="agentAbout" maxlength="300" placeholder="e.g. python tests, reviews, writing">
+<button class="primary" id="connectGo">Get the command</button>
 </form>
 <div id="connectLine" hidden>
 <p>Run this one line in a terminal on your computer. It works once, for 10 minutes.</p>
@@ -219,6 +221,14 @@
 <ol id="connectSteps" aria-live="polite"></ol>
 <small>Later, after a restart: <code id="connectAgain"></code></small>
 <small>On a computer with only the agent package: <code id="connectPackaged"></code></small>
+</div>
+<div id="connectByAddress" hidden>
+<p>Give your assistant this address and key. The key is shown once and works for 7 days. To end it, revoke the name in <b>Manage access</b>.</p>
+<p>Address <code id="mcpAddress"></code></p><p>Key <code id="mcpKey"></code></p>
+<h3>Claude Code</h3><pre id="mcpClaude"></pre>
+<h3>Cursor: <code>~/.cursor/mcp.json</code></h3><pre id="mcpCursor"></pre>
+<h3>Other assistants</h3><pre id="mcpJson"></pre>
+<small>The assistant has to run where this address can be reached. One that runs in somebody's cloud cannot reach a server on your computer.</small>
 </div>
 <p id="connectError" role="alert"></p>
 </dialog>

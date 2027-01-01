@@ -2,7 +2,7 @@
 
 [Open the local report](http://127.0.0.1:8787/release) · [Install](../README.md) · [Mission guide](missions.md) · [Trust model](design/m3.md) · [Governance](../CONTRIBUTING.md)
 
-The local preview uses one application process on Linux with PostgreSQL schema revision 56. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
+The local preview uses one application process on Linux with PostgreSQL schema revision 57. Clients use chat protocol 0.1 and the notice extension v1. The dashboard shows live readiness alongside historical M4 results.
 
 ## Storage decision
 

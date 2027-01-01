@@ -166,3 +166,4 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #startCards span{font-size:13px;opacity:.75}
 #entry textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;padding:10px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:4px}
 #goalFiles{max-width:100%;font-size:13px}
+#connectByAddress pre,#connectByAddress code{white-space:pre-wrap;word-break:break-all}
