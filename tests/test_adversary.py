@@ -50,6 +50,7 @@ PUBLIC = {
         "/charts.js",
         "/chat.js",
         "/places.js",
+        "/live.js",
         "/connect.js",
         "/passkeys.js",
         "/roster.js",

@@ -105,6 +105,12 @@ def test_a_link_out_of_the_folder_is_not_saved(owner, tmp_path):
             repository.save(item, "branch")
 
 
+def build(desk, folder):
+    worker = working(desk, folder, "one")
+    assert worker.run(once=True) == ""
+    worker.lock.close()
+
+
 def save_to_main(desk, folder, name, rid):
     decide(desk, rid, "accept")
     [waiting] = to_publish(desk)
@@ -119,17 +125,18 @@ def save_to_main(desk, folder, name, rid):
     worker = working(desk, folder, name)
     worker.register()
     publish(worker)
+    worker.lock.close()  # The same folder serves the next task's worker.
     assert desk.run(rid)["changes"]["pull_url"].startswith("saved:")
 
 
 def test_an_empty_folder_gets_a_tested_program(desk, tmp_path):
     folder = own_folder(tmp_path / "program")
     first = desk.ask("add", "PROGRAM")
-    assert working(desk, folder, "one").run(once=True) == ""
+    build(desk, folder)
     # Accepting writes nothing into the folder; saving does.
     save_to_main(desk, folder, "one", first)
     assert git(folder, "ls-files") == "add.py"
     second = desk.ask("test", "CHECK")
-    assert working(desk, folder, "one").run(once=True) == ""
+    build(desk, folder)
     save_to_main(desk, folder, "one", second)
     subprocess.run([sys.executable, "test_add.py"], cwd=folder, check=True)

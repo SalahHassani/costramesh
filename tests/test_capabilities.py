@@ -250,6 +250,7 @@ def test_the_real_worker_announces_only_what_it_was_started_with():
                     runtime=runtime,
                     container=container,
                     pulls=None,
+                    repository=None,
                     options=SimpleNamespace(commands=commands),
                 )
             )
