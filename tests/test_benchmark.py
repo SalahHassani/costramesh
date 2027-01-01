@@ -42,3 +42,4 @@ def test_a_provider_that_counts_no_tokens_is_reported_as_unknown():
     found = benchmark.measure(desk, benchmark.MISSIONS["human"], 0, 1.0)
     assert found["input_tokens"] is None and found["output_tokens"] == 5
     assert found["steps_without_counts"] == 1
+    assert benchmark.counted([], "input_tokens") is None, "No step is not zero tokens."

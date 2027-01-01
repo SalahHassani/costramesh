@@ -226,9 +226,9 @@ def drive(desk, mission, seconds):
 
 
 def counted(receipts, name):
-    """A total only where every step has a count. A missing one is not nothing."""
+    """A total only where there are steps and each has a count. A missing one is not nothing."""
     values = [item.get(name) for item in receipts]
-    return None if any(value is None for value in values) else sum(values)
+    return sum(values) if values and None not in values else None
 
 
 def measure(desk, mission, questions, elapsed):
