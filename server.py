@@ -988,6 +988,24 @@ def admin(cmd: Admin, authorization: str = Header(default="")):
         return {"sandbox_id": invite, "expires": expiry}
 
 
+def denied(db, room, actor, action):
+    """Say who may do it, so an agent asks that person instead of trying again."""
+    if actor[2] == "coordinator" or "task." + action not in acl.MANAGE:
+        return "Task action denied."
+    names = [
+        name
+        for (name,) in db.execute(
+            """select name from assignments where room=%s and role='coordinator'
+            order by human desc,name limit 3""",
+            (room,),
+        )
+    ]
+    return (
+        f"Task action denied. Only a coordinator may {action} tasks in this sandbox, "
+        f"and {actor[0]} is {actor[2]}. Ask {' or '.join(names) or 'one'} in the chat."
+    )
+
+
 def messages(db, room, cursor):
     rows = db.execute(
         """select id,m.name,body,sent,human,nonce,signer,signature from messages m join assignments using(room,name)
@@ -1142,7 +1160,7 @@ def advance(db, j, cursor, post, joining, previous):
                 {
                     "type": "error",
                     "key": post.key,
-                    "message": "Task action denied.",
+                    "message": denied(db, room, actor, post.action),
                 },
                 version,
                 actor,
