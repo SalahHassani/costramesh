@@ -16,7 +16,7 @@ from core import events
 from core.redaction import redact
 from core.work_records import people_only
 from missions import evaluation, planning
-from security import audit_chain
+from security import audit_chain, grants
 from security.access_control import protected
 
 SCHEMA_NAME = "costramesh.task-footprint"
@@ -42,11 +42,15 @@ GROUPS = {
 }
 
 
-def names(db, room):
+def names(db, room, reader=None):
+    """Agents by id. For one reader, without private agents of others that never worked."""
     return {
         str(aid): name
         for aid, name in db.execute(
-            "select id,name from agents where room=%s", (room,)
+            """select id,name from agents a where room=%(room)s
+            and (%(reader)s::text is null or shared or owner=%(reader)s or exists(
+              select 1 from agent_runs r where r.room=a.room and r.agent=a.id))""",
+            {"room": room, "reader": reader},
         ).fetchall()
     }
 
@@ -196,8 +200,10 @@ def mission_at(db, room, moment):
     return row[0]
 
 
-def file_history(db, room, fid):
-    """Every version of a file: who made it, for what, how it was checked and accepted."""
+def file_history(db, room, fid, reader=""):
+    """Every version of a file: who made it, for what, how it was checked and accepted.
+
+    The digest of a short text gives the text away, so it needs the right to read."""
     versions = db.execute(
         """select f.name,v.version,v.author,v.created,octet_length(v.content),
           encode(sha256(v.content),'hex') from files f join versions v using(room,id)
@@ -206,6 +212,7 @@ def file_history(db, room, fid):
     ).fetchall()
     if not versions:
         raise HTTPException(404, "File unavailable.")
+    readable = grants.rights(db, room, reader)[fid]["readable"]
     made = {
         version: (run, attempt)
         for version, run, attempt in db.execute(
@@ -227,7 +234,7 @@ def file_history(db, room, fid):
                 "file": fid,
                 "name": name,
                 "version": version,
-                "sha256": sha,
+                "sha256": sha if readable else None,
                 "bytes": size,
                 "author": author,
                 "created": created,
@@ -505,7 +512,7 @@ def routes(access):
             return {
                 "events": found[:limit],
                 "more": len(found) > limit,
-                "agents": names(db, room),
+                "agents": names(db, room, actor),
                 "tools": [name for name in tools if name],
                 "groups": list(GROUPS),
             }
@@ -526,7 +533,7 @@ def routes(access):
             return {
                 "schema": "costramesh.mission-footprint",
                 "version": VERSION,
-                "agents": names(db, room),
+                "agents": names(db, room, actor),
                 "integrity": audit_chain.verify(db, room),
                 "timeline": line,
                 "tasks": [footprint(db, room, item["key"]) for item in line["tasks"]],
@@ -537,7 +544,7 @@ def routes(access):
         """Who made each version of a file, for which task, and who accepted it."""
         with access(authorization, "read") as (db, room, actor):
             reader(db, room, actor)
-            return file_history(db, room, file)
+            return file_history(db, room, file, actor)
 
     @router.get("/projects/{project}")
     def origin_of_code(

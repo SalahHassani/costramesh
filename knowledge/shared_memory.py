@@ -219,14 +219,16 @@ def checked(db, room, evidence, people):
             found["id"] = str(find(db, room, item.id, people)["id"])
         elif item.kind == "file":
             row = db.execute(
-                """select v.version,encode(sha256(v.content),'hex') from versions v
-                where v.room=%s and v.id=%s and (%s::int is null or v.version=%s)
+                """select v.version,encode(sha256(v.content),'hex'),f.restricted
+                from versions v join files f using(room,id) where v.room=%s and v.id=%s and (%s::int is null or v.version=%s)
                 order by v.version desc limit 1""",
                 (room, item.id, item.version, item.version),
             ).fetchone()
             if not row:
                 raise ValueError(f"File {item.id} is unknown.")
-            found |= {"version": row[0], "sha256": row[1]}
+            found["version"] = row[0]
+            if not row[2]:  # Everybody here reads the record, but not that file.
+                found["sha256"] = row[1]
         elif not db.execute(EXISTS[item.kind], (room, item.id)).fetchone():
             raise ValueError(f"The {item.kind} {item.id} is unknown.")
         kept.append(found)

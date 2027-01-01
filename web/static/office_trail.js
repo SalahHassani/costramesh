@@ -54,7 +54,7 @@ const officeTrail=ui=>{
   return known.join(', ')||'Cost unknown'
  }
  function origin(file){
-  return facts([['Version',file.version+(file.previous?' after '+file.previous:', the first')],['Made by',person(file.author)],['Made',time(file.created)],['SHA-256',file.sha256.slice(0,16)+'…'],
+  return facts([['Version',file.version+(file.previous?' after '+file.previous:', the first')],['Made by',person(file.author)],['Made',time(file.created)],['SHA-256',file.sha256?file.sha256.slice(0,16)+'…':'Shown to those who may read the file'],
    ['Tests',file.tests.length?file.tests.map(test=>test.profile+' '+test.state).join(', '):'None'],['Reviews',file.reviews.length?file.reviews.map(item=>person('agent:'+item.reviewer)+': '+(item.verdict||'open')).join(', '):'None'],
    ['Accepted',file.accepted?'By '+file.accepted.by+', '+time(file.accepted.at):'Not yet'],['Mission revision',file.mission],['Read by',file.used_by.join(', ')]])
  }
