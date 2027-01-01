@@ -225,7 +225,12 @@ class Repository:
                 )
                 end = os.path.normpath(os.path.join(os.path.dirname(path), target))
                 inside = end != ".." and not end.startswith("../")
-                if os.path.isabs(target) or not inside or ".git" in Path(end).parts:
+                steps = [step for step in target.split("/") if step not in ("", ".")]
+                # A name on the way may be a link itself, and going up from where that
+                # leads is another place than the text says.
+                down = next((i for i, x in enumerate(steps) if x != ".."), len(steps))
+                own = ".git" in (part.lower() for part in Path(end).parts)
+                if os.path.isabs(target) or not inside or ".." in steps[down:] or own:
                     return path
         return ""
 
@@ -289,7 +294,15 @@ class Repository:
             self.git(
                 "fetch", "--quiet", str(self.folder), "refs/costramesh/save", **there
             )
-            self.git("merge", "--quiet", "--ff-only", commit, **there)
+            # An ignored file, such as .env, is the owner's too and is in no commit.
+            self.git(
+                "merge",
+                "--quiet",
+                "--ff-only",
+                "--no-overwrite-ignore",
+                commit,
+                **there,
+            )
             return f"{main}@{commit[:12]}"
 
     def state(self, work):

@@ -6,6 +6,7 @@ link, macro or outside part is opened."""
 
 import io
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -14,6 +15,8 @@ from pathlib import Path, PurePosixPath
 from xml.parsers import expat
 
 SECONDS = 20
+# Who waits holds a thread of the server, so the wait for a turn is short.
+WAIT = 3
 MEMORY = 512 * 1024 * 1024
 CHARS = 2_000_000
 # One part of a Word file may unpack to this much, whatever the upload's size was.
@@ -39,6 +42,9 @@ UNREADABLE = "Not readable here. The file is kept and can be downloaded as it is
 SLOTS = threading.BoundedSemaphore(2)
 
 
+KEPT = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR")
+
+
 class Unreadable(Exception):
     pass
 
@@ -61,7 +67,7 @@ def read(name, data, seconds=SECONDS):
     content of the file."""
     if not kind(name):
         return result("unreadable", note=UNREADABLE)
-    if not SLOTS.acquire(timeout=seconds):
+    if not SLOTS.acquire(timeout=WAIT):
         return result("busy", note="Many files are being read. Ask again shortly.")
     try:
         done = subprocess.run(
@@ -70,6 +76,8 @@ def read(name, data, seconds=SECONDS):
             check=False,
             capture_output=True,
             timeout=seconds,
+            # A file made to break the reader finds no password of the server there.
+            env={k: v for k, v in os.environ.items() if k in KEPT},
         )
     except subprocess.TimeoutExpired:
         return result("failed", note=f"Reading took more than {seconds} seconds.")
@@ -96,8 +104,9 @@ class Text:
         return not self.cut
 
     def value(self):
-        # A database keeps no zero byte in text.
-        return "".join(self.parts).replace("\x00", "")
+        # A database keeps no zero byte and no half of a character in text.
+        text = "".join(self.parts).replace("\x00", "")
+        return text.encode("utf-8", "replace").decode()
 
 
 def plain(data, out):
