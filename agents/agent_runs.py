@@ -151,7 +151,10 @@ def present(run):
 
 
 def used(db, room, runs):
-    """Tokens that the runtimes reported for each run. Numbers only, never content."""
+    """Tokens that the runtimes reported for each run. Numbers only, never content.
+
+    `unreported` counts the attempts that gave no number, so that a sum without them is
+    not taken for the whole."""
     found = {
         row[0]: row[1:]
         for row in db.execute(
@@ -161,13 +164,23 @@ def used(db, room, runs):
             (room, [run["id"] for run in runs]),
         )
     }
+    silent = dict(
+        db.execute(
+            """select run,count(*) from usage_records
+            where room=%s and run=any(%s) and state='unknown' group by run""",
+            (room, [run["id"] for run in runs]),
+        ).fetchall()
+    )
     names = ("input_tokens", "cached_input_tokens", "output_tokens")
     for run in runs:
-        run["usage"] = (
+        spent = (
             dict(zip(names, found[run["id"]], strict=True))
             if run["id"] in found
-            else None
+            else {}
         )
+        if run["id"] in silent:
+            spent["unreported"] = silent[run["id"]]
+        run["usage"] = spent or None
     return runs
 
 

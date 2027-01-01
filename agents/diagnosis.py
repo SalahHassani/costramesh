@@ -149,7 +149,15 @@ def native(db, room, aid, config, add):
                     "Save the key of the model service again.",
                 )
         refused = last_refused(db, room, aid)
-        if refused:
+        if refused == "busy":
+            add(
+                "unavailable",
+                "The model service refused the last request because of its rate limit or "
+                "the credit of the account.",
+                "Wait and start the run again. If it stays, look at the limits and the "
+                "credit at the service.",
+            )
+        elif refused:
             add(
                 "misconfigured",
                 "The model service refused the last request.",
@@ -178,17 +186,24 @@ def native(db, room, aid, config, add):
 
 
 def last_refused(db, room, aid):
-    """Whether every model refused the newest request of this agent."""
+    """ "busy" or "refused" when every model refused the newest request of this agent.
+
+    A profile or key that was changed since then has not been refused yet."""
     row = db.execute(
-        """select s.receipt from agent_run_steps s join agent_runs r
-        on r.room=s.room and r.id=s.run where r.room=%s and r.agent=%s
+        """select s.receipt,r.agent_revision=a.revision
+          and r.credential_digest is not distinct from sha256(c.ciphertext)
+        from agent_run_steps s join agent_runs r on r.room=s.room and r.id=s.run
+        join agents a on a.room=r.room and a.id=r.agent
+        left join agent_credentials c on c.room=a.room and c.agent=a.id
+        where r.room=%s and r.agent=%s
         and s.state<>'running' order by s.started desc limit 1""",
         (room, aid),
     ).fetchone()
-    attempts = (row[0] or {}).get("attempts") if row else None
-    return bool(attempts) and all(
-        item["state"] == "rejected" for item in attempts or []
-    )
+    attempts = (row[0] or {}).get("attempts") if row and row[1] else None
+    if not attempts or any(item["state"] != "rejected" for item in attempts):
+        return None
+    busy = all(item.get("status") == "429" for item in attempts)
+    return "busy" if busy else "refused"
 
 
 def routes(access):

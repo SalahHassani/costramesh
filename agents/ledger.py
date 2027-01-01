@@ -473,8 +473,9 @@ def record(db, room, reference, agent, values, route, run=None, step=None):
     if "input_tokens" in values:
         found = figures(values, route.get("model") or "")
         complete(db, room, reference, agent, route, run, step, found)
-    else:
-        # Nobody said what it used, so it stays visible as unknown, not as nothing.
+    elif values.get("usage") == "not reported":
+        # An answer came without a count, so it stays visible as unknown, not as nothing.
+        # An unknown outcome is different: it keeps its hold until a person settles it.
         db.execute(
             """update usage_records set state='unknown',
               closed=coalesce(closed,clock_timestamp())

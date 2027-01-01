@@ -102,8 +102,10 @@ def run_model(route, secret, system, messages, limit, gate=None):
             )
             after(ordinal, state, receipt)
             return state, text, receipt
-        except model_adapters.Rejected:
+        except model_adapters.Rejected as refusal:
             attempts.append({"model": model, "state": "rejected"})
+            if str(refusal):
+                attempts[-1]["status"] = str(refusal)
             after(ordinal, "rejected", {})
         except model_adapters.UnknownOutcome:
             attempts.append({"model": model, "state": "indeterminate"})

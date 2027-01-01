@@ -126,12 +126,15 @@ def work_packet(db, room, run, task, config):
         )
     if "knowledge.read" in config["permissions"]:
         known = {str(row["id"]) for row in findings}
-        for eid in referenced_evidence(run, review):
+        cited = referenced_evidence(run, review)
+        for eid in cited:
             if eid not in known and len(findings) < 12:
                 known.add(eid)
                 findings += knowledge.search(
                     db, room, run["actor"], eid, 1, shared_only=True
                 )
+        # What was cited is needed to judge it. A long packet loses its last entries first.
+        findings.sort(key=lambda row: str(row["id"]) not in cited)
     evidence = [{"id": str(row["id"]), "version": row["version"]} for row in findings]
     evidence_context = [
         {

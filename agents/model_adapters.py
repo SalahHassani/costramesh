@@ -36,7 +36,9 @@ def cut_reason(stop) -> str:
 
 
 class Rejected(Exception):
-    """The provider rejected the request before returning a generation."""
+    """The provider rejected the request before returning a generation.
+
+    Its text is the HTTP status, never the provider's message."""
 
 
 class UnknownOutcome(Exception):
@@ -111,7 +113,7 @@ def complete(provider, model, key, system, messages, limit):
     except httpx.RequestError as exc:
         raise UnknownOutcome from exc
     if response.status_code in (400, 401, 403, 404, 422, 429):
-        raise Rejected
+        raise Rejected(str(response.status_code))
     if response.is_error or response.is_redirect:
         raise UnknownOutcome
     try:
