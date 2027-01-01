@@ -323,6 +323,10 @@ async def lifespan(app):
     embedded_worker = os.getenv("MESH_EMBEDDED_WORKER", "1")
     if embedded_worker not in ("0", "1"):
         raise ValueError("MESH_EMBEDDED_WORKER must be 0 or 1.")
+    # How many background jobs, so also native agent runs, go at the same time.
+    lanes = os.getenv("MESH_WORKER_LANES") or "2"
+    if lanes not in [str(number) for number in range(1, 9)]:
+        raise ValueError("MESH_WORKER_LANES must be a number from 1 to 8.")
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
@@ -358,7 +362,9 @@ async def lifespan(app):
         phone = asyncio.create_task(notify.run(store))
         worker_stop = asyncio.Event()
         worker = (
-            asyncio.create_task(worker_runtime.run(store, policy, worker_stop))
+            asyncio.create_task(
+                worker_runtime.run(store, policy, worker_stop, int(lanes))
+            )
             if embedded_worker == "1"
             else None
         )

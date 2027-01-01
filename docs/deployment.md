@@ -111,6 +111,7 @@ Set these in the API and worker environments. Rooms and agents cannot change the
 | `MESH_CHECK_CONTAINER` | `docker` or `podman`, on a dedicated worker host |
 | `MESH_PYTHON_RUN_IMAGE`, `MESH_NODE_RUN_IMAGE`, `MESH_TYPESCRIPT_RUN_IMAGE`, `MESH_JAVA_RUN_IMAGE`, `MESH_CPP_RUN_IMAGE` | Pinned image digests for workspace checks |
 | `MESH_MODEL_PRICES` | Prices for cost estimates. See [usage](usage.md) |
+| `MESH_WORKER_LANES` | Background jobs, so also native agent runs, that the built-in worker does at once: 1 to 8, 2 by default. [How many agents](team-sizing.md) |
 | `MESH_MODEL_TIMEOUT` | Seconds a model provider may stay silent before the request is given up, 120 by default. A worker holds the step for twice this and 30 seconds, at least 150 |
 | `MESH_OLLAMA_CONTEXT` | The context window that Ollama is asked for (`num_ctx`), 8192 by default, from 2048. It holds the prompt and the answer. CostraMesh does not send a local model more than fits, counting 3 bytes of text for a token |
 | `MESH_CHAT_CONTEXT` | Characters of earlier messages that a chat reply is given, 12000 by default, from 2000 to 60000 |

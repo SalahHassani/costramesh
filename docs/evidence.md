@@ -13,6 +13,7 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M114: a mission reads back in order without running anything; failures keep a reason; after a model timeout, an unavailable provider, a lost database or a dropped tool connection the records agree and nothing outside is repeated | `tests/test_replay.py`, `tests/test_failures.py`, `tests/test_concurrency.py` | test, with injected faults | Faults on real networks and computers; missions longer than 2,000 events |
 | M115: one task takes one model call; request size is bounded; reports name their conditions and keep unknown tokens unknown | `tests/test_overhead.py`, `tests/test_benchmark.py`, `docs/performance.md` | test and synthetic measurement, no model | Real token use, cost, speed or answer quality; other computers |
 | M117: a pilot can be run: plan, participant tasks, feedback form and an empty findings register | `docs/pilot/README.md` | preparation only | **The pilot itself: no outside developer has used this version** (R27) |
+| M118: native runs at once follow the worker lanes, not the number of agents; two coordinators at once start and accept a task once | `tests/test_team_size.py`, `docs/team-sizing.md` | test and synthetic measurement, no model | Whether a team does better than one agent (R26); real people working together; external tools |
 
 ## The product before M109
 

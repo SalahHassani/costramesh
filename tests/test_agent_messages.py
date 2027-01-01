@@ -348,7 +348,7 @@ def test_delivered_message_survives_worker_interruption(tmp_path, monkeypatch):
     monkeypatch.setenv("PG_LOCAL_DIR", str(tmp_path / "postgres"))
     runner = worker_runtime.run
 
-    async def paused(store, policy, stop):
+    async def paused(store, policy, stop, concurrency):
         await stop.wait()
 
     monkeypatch.setattr(worker_runtime, "run", paused)
