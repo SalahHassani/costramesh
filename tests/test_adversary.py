@@ -37,6 +37,8 @@ PUBLIC = {
         "/receipt/{token}",
         "/receipt/{token}.json",
         "/room.js",
+        "/result.js",
+        "/extensions.js",
         "/release.js",
         "/office.js",
         "/office_memory.js",

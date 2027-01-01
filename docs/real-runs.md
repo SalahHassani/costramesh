@@ -28,12 +28,12 @@ These need model credits, a second computer, a public address or other people. T
 | R20 | [Chat evaluation with real agents (M90)](#r20--chat-evaluation-with-real-agents-m90) | not run | |
 | R21 | [New users and outside review (M90)](#r21--new-users-and-outside-review-m90) | not run | |
 | R22 | [A real Git repository (M99)](#r22--a-real-git-repository-m99) | not run | |
-| R23 | [Two chats by address (M125)](#r23--two-chats-by-address-m125) | not run | |
 | R23 | [A real draft pull request (M100)](#r23--a-real-draft-pull-request-m100) | not run | |
 | R24 | [The agent package on a second computer (M101)](#r24--the-agent-package-on-a-second-computer-m101) | not run | |
 | R25 | [Another developer's task (M102)](#r25--another-developers-task-m102) | not run | |
 | R26 | [Public benchmark: one agent, a reviewer, a team (M104)](#r26--public-benchmark-one-agent-a-reviewer-a-team-m104) | not run | |
 | R27 | [External developer pilot (M117)](#r27--external-developer-pilot-m117) | not run | |
+| R28 | [Two chats by address (M125)](#r28--two-chats-by-address-m125) | not run | |
 
 A status is **passed**, **failed** or **not run**. Passed and failed need a record in `docs/runs/`, linked in the last column, and a test refuses a row without one or with a scripted result. Failed and unrun rows stay in the table.
 
@@ -253,7 +253,7 @@ Uses up to about 420 short runs, so start with `--tasks 2 --repeats 1`. Needs a 
 
 Needs three to five developers whom you invite. Agent runs use their own plan. Follow [the pilot plan](pilot/README.md) and record what they did in [findings](pilot/findings.md).
 
-## R23 · Two chats by address (M125)
+## R28 · Two chats by address (M125)
 
 Needs your own Claude Code sign-in. Start the server (`./costra start`), then run:
 

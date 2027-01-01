@@ -76,3 +76,6 @@ jobs:
           .venv/bin/python -m examples.trail_browser
           .venv/bin/python -m examples.quality_browser
           .venv/bin/python -m examples.control_browser
+          .venv/bin/python -m examples.start_browser
+          .venv/bin/python -m examples.team_browser
+          .venv/bin/python -m examples.extensions_browser

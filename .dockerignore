@@ -25,6 +25,9 @@
 !security/**
 !knowledge/**
 !agents/**
+!bridges/
+!bridges/**
+!costramesh.py
 !missions/**
 !web/**
 **/__pycache__
