@@ -1345,6 +1345,9 @@ async def stream(ws: WebSocket):
         await ws.close(code=1008)
         return
     peer = ws.client.host if ws.client else "unknown"
+    if limits.waits(peer):
+        await ws.close(code=1013)
+        return
     if not socket_admission.acquire(peer):
         await ws.close(code=1013)
         return
@@ -1500,5 +1503,8 @@ async def serve_socket(ws: WebSocket, address):
         pass
     except api_state.TooMany:
         await ws.close(1013)
-    except (PermissionError, ValidationError, ValueError, TimeoutError, KeyError):
+    except PermissionError:
+        await counted(address, "refused", REFUSED_PER_MINUTE)
+        await ws.close(1008)
+    except (ValidationError, ValueError, TimeoutError, KeyError, RecursionError):
         await ws.close(1008)
