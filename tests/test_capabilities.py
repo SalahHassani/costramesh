@@ -249,6 +249,7 @@ def test_the_real_worker_announces_only_what_it_was_started_with():
                 SimpleNamespace(  # type: ignore[arg-type]
                     runtime=runtime,
                     container=container,
+                    pulls=None,
                     options=SimpleNamespace(commands=commands),
                 )
             )

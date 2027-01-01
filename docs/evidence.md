@@ -1,6 +1,6 @@
 # Evidence register
 
-What is claimed, and what shows it. A capability with no row here has not been checked for this release. Kinds of evidence: **test** (automated, scripted agents and fixtures, no model), **browser** (a scripted browser run), **local model**, **real provider**, **people**. Runs that need credits, people or devices are in [real runs](real-runs.md), and none of them is counted here until it has a record.
+What is claimed, and what shows it. A capability with no row here has not been checked for this release. The [validation report](validation-report.md) sums it up, with the limits and open risks. Kinds of evidence: **test** (automated, scripted agents and fixtures, no model), **browser** (a scripted browser run), **local model**, **real provider**, **people**. Runs that need credits, people or devices are in [real runs](real-runs.md), and none of them is counted here until it has a record.
 
 | Claim (v0.2.0) | Evidence | Kind | Not shown |
 |---|---|---|---|
@@ -13,6 +13,21 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M114: a mission reads back in order without running anything; failures keep a reason; after a model timeout, an unavailable provider, a lost database or a dropped tool connection the records agree and nothing outside is repeated | `tests/test_replay.py`, `tests/test_failures.py`, `tests/test_concurrency.py` | test, with injected faults | Faults on real networks and computers; missions longer than 2,000 events |
 | M115: one task takes one model call; request size is bounded; reports name their conditions and keep unknown tokens unknown | `tests/test_overhead.py`, `tests/test_benchmark.py`, `docs/performance.md` | test and synthetic measurement, no model | Real token use, cost, speed or answer quality; other computers |
 
+## The product before M109
+
+Tests for these are older and run with the full suite. None of them involved a person's real work or a real model.
+
+| Claim | Evidence | Kind | Not shown |
+|---|---|---|---|
+| `./costra` starts, updates with a backup and goes back when a step fails | `tests/test_local_run.py`, `tests/test_processes.py` | test | macOS, Windows |
+| A release package is refused when it was changed or signed with another key | `tests/test_release_package.py`, `tests/test_release.py` | test | The published package on another computer |
+| A backup restores, and old keys stay dead | `tests/test_disaster.py`, `tests/test_failures.py` | test | The Compose drill with two deployments; a second computer |
+| Missions, plans and tasks run from proposal to acceptance | `tests/test_missions.py`, `tests/test_planning.py`, `tests/test_orchestration.py` | test | Useful results from real models |
+| Agents ask, hand over, review and share records | `tests/test_agent_collaboration.py`, `tests/test_teamwork.py`, `tests/test_shared_memory.py` | test | Whether a team does better than one agent |
+| Rights, passkeys and approvals are enforced, also against a stolen or replayed key | `tests/test_rights.py`, `tests/test_passkeys.py`, `tests/test_security.py`, `tests/test_adversary.py` | test | An outside review; a real passkey device |
+| A worker keeps an agent inside its folder or container | `tests/test_isolation.py`, `tests/test_worker_safety.py` | test; container cases skip without Docker | A hostile real tool |
+| A second computer can join with one line | `tests/test_connect.py`, `tests/test_agent_package.py`, `tests/test_remote_agents.py` | test, on one computer | A second computer (R24) |
+
 ## Runs
 
 | Date | What ran | Result | Where |
@@ -21,3 +36,5 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | 2027-01-01 | Fourteen browser checks in `examples/` (office, approvals, control centre, first mission, places, trail, refresh, quality, memory, instructions, templates, membership, chat), after folding the decision history | all passed | Same container, Chromium |
 | 2027-01-01 | Full test suite after the review fixes, in four parts | 785 passed, 7 skipped | Linux container, Python 3.12, local PostgreSQL |
 | 2027-01-01 | Six browser checks of the changed screens (control centre, approvals, office, first mission, refresh, office work) | all passed | Same container, Chromium |
+| 2027-01-01 | Full test suite at the M115 commit with the M116 documents | 801 passed, 3 failed, 7 skipped: two lists in the docs were out of date and one test stub lacked a new field. All three fixed and rerun | Linux container, Python 3.12.3, local PostgreSQL, no Docker daemon |
+| 2027-01-01 | A fresh copy started with `./costra start`, then all eighteen browser checks of the CI list, and a walk over the publish, unknown-result and Replay screens (the first two with made-up inbox entries) | all passed | Same container, Playwright 1.66.1 with an installed headless Chromium of an older build |

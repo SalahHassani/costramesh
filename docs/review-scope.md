@@ -24,3 +24,5 @@ Only the routes, their rights and their queries were read of `missions/` (planni
 ## For each finding
 
 Severity (serious, medium, low), how to reproduce it, the impact, and either the fix with its test or why it stays open and how to limit it. Every serious finding is fixed or listed openly in [the threat model](threat-model.md#findings). Set each row above to what was done, and leave out nothing that was not looked at.
+
+Added after that reading and **not reviewed** for security: the decision to publish (`missions/repositories.py`), the record of external requests and of unknown tool results (`security/outbound.py`, `agents/tool_runtime.py`) and the replay (`missions/replay.py`).

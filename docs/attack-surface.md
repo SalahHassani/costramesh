@@ -148,6 +148,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/office/decisions` | session | `read` |
 | GET | `/office/missions` | session | `read` |
 | GET | `/office/missions/{revision}` | session | `read` |
+| GET | `/office/missions/{revision}/replay` | session | `read` |
 | GET | `/office/monitor` | session | `mission.observe` |
 | GET | `/office/overview` | session | `read` |
 | GET | `/office_admin.js` | **nothing** |  |
@@ -223,6 +224,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/receipts/{rid}/revoke` | session | `mission.manage` |
 | GET | `/release` | **nothing** |  |
 | GET | `/release.js` | **nothing** |  |
+| POST | `/repository/changes/{run}` | session | `mission.manage` |
 | GET | `/room.js` | **nothing** |  |
 | GET | `/roster.js` | **nothing** |  |
 | GET | `/runtime/capabilities` | session | `read` |
@@ -286,6 +288,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/theme.css` | **nothing** |  |
 | POST | `/tools` | session | `tool.share` |
 | GET | `/tools/executions` | session | `read` |
+| POST | `/tools/executions/{xid}/checked` | session | `mission.manage` |
 | GET | `/tools/registry` | session | `read` |
 | PUT | `/tools/registry/{tool}` | session | `mission.manage` |
 | PUT | `/tools/registry/{tool}/grants` | session | `mission.manage` |
