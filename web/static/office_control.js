@@ -88,7 +88,8 @@ const officeControl=ui=>{
   let chosen=typeof selection==='string'?selection:'',items=[],previous=''
   const filter=field(panel,'Show',{type:'select',options:[['','Every decision']]}),split=typed('div','','officeSplit'),left=typed('section','','officeColumn'),right=typed('section','','officeDetail')
   left.setAttribute('aria-label','Open decisions');right.setAttribute('aria-label','Selected decision');right.tabIndex=-1;split.append(left,right);panel.append(split)
-  const past=typed('section','','officeColumn');past.setAttribute('aria-label','Decided');panel.append(past)
+  // Closed until asked for, so that the page stays about what still waits.
+  const history=typed('details','','officeCard'),past=typed('div');history.append(typed('summary','Decided'),past);panel.append(history)
   // A load can end after a newer one has drawn. Whoever already types here keeps the focus.
   const show=still=>{if(!right.contains(document.activeElement))right.focus({preventScroll:still})}
   const pick=id=>{chosen=id;draw();detail().then(()=>show(innerWidth>900)).catch(report)}
@@ -166,7 +167,7 @@ const officeControl=ui=>{
   // One loader for both lists, because a page has one way to refresh.
   let told=''
   await source(view,()=>Promise.all([request('/office/approvals'),request('/office/decisions')]),([found,done])=>{
-   if(JSON.stringify(done)!==told){told=JSON.stringify(done);swap(past,[typed('h3','Decided'),done.length?table(['Decision','About','Who','When','Note'],done.map(item=>[item.label,item.task?action(item.about||item.task,()=>navigate('Tasks',{task:item.task})):item.about,item.by,time(item.at),item.note])):empty('Nothing was decided yet.')])}
+   if(JSON.stringify(done)!==told){told=JSON.stringify(done);swap(past,[done.length?table(['Decision','About','Who','When','Note'],done.map(item=>[item.label,item.task?action(item.about||item.task,()=>navigate('Tasks',{task:item.task})):item.about,item.by,time(item.at),item.note])):empty('Nothing was decided yet.')])}
    const next=JSON.stringify(found),same=JSON.stringify(items.find(item=>item.id===chosen))===JSON.stringify(found.find(item=>item.id===chosen))
    ui.waiting(found.length);if(next===previous)return
    const first=!previous;previous=next;items=found;draw()

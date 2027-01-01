@@ -9,3 +9,10 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M111: five setup steps; Check setup tells a wrong setting from something not running; a missing or unreadable key has a recovery; no key value in the answer | `tests/test_onboarding.py` | test | A new user finding their way (pilot, M117) |
 | M112: one stage for each state; a board task moves into the mission once; a board result waits in the inbox | `tests/test_one_task_system.py`, `tests/test_control_room.py`, `tests/test_planning.py` | test | Whether people understand the words (pilot, M117) |
 | M109 and M111 screens load without script errors from a fresh copy started with `./costra start` | scripted browser walk, 2027-01-01, Linux container | browser | Other browsers, phones, macOS, Windows |
+
+## Runs
+
+| Date | What ran | Result | Where |
+|---|---|---|---|
+| 2027-01-01 | Full test suite at the M112 commit | 774 passed, 7 skipped | Linux container, Python 3.12, local PostgreSQL |
+| 2027-01-01 | Fourteen browser checks in `examples/` (office, approvals, control centre, first mission, places, trail, refresh, quality, memory, instructions, templates, membership, chat), after folding the decision history | all passed | Same container, Chromium |

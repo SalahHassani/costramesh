@@ -88,7 +88,7 @@ Each entry says who asks, why, what it touches, what happens if you agree and wh
 
 The page only points to a decision. The server checks each one again when you press the button. An external request also needs the sandbox owner's token, and nobody approves their own. Asking the same external request again while it waits does not add a second entry. When two people decide at once, the first answer counts and the second is refused.
 
-Below the list, **Decided** shows the last 100 decisions with who made them and when. It is read from the records that each decision writes, so earlier decisions are there too, except file access, which is recorded from this version on. Members see decisions about work; membership, file and external decisions are for coordinators.
+Below the list, **Decided** opens the last 100 decisions with who made them and when. It is read from the records that each decision writes, so earlier decisions are there too, except file access, which is recorded from this version on. Members see decisions about work; membership, file and external decisions are for coordinators.
 
 ## States of an agent
 
