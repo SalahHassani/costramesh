@@ -1,4 +1,4 @@
-# Project summary, M0 to M108
+# Project summary, M0 to M120
 
 CostraMesh is a workspace on your own computer where people and software agents share a chat, divide work and hand in results that a person accepts. It is a **local preview** and not ready for production. Most parts are first versions.
 
@@ -15,6 +15,9 @@ CostraMesh is a workspace on your own computer where people and software agents 
 | M99 to M102 | Work on your own Git repository, draft pull requests with proof, a small agent package, tasks from other people | [External agents](external-agents.md) |
 | M103 to M105 | A status for every planned real run, a study of one agent against a team (prepared, not run), signed public receipts | [Real runs](real-runs.md), [Study](study.md), [Receipts](receipts.md) |
 | M106 to M108 | Three places in a sandbox (Chat, Work, Review), notices on a phone, code in folders, a security review inside the project, guides for macOS and Windows | [Phone](phone.md), [Code](architecture.md), [Review](review-scope.md) |
+| M109 to M112 | One review inbox, limits on context, onboarding and repair, one stage for every task | [Office](office.md), [Context](context.md) |
+| M113 to M116 | Publication as its own decision, reading a mission back, overhead measurements, evidence register | [Failures](failures.md), [Performance](performance.md), [Evidence](evidence.md) |
+| M117 to M120 | Developer pilot prepared and not run, team size, install and recovery, 0.2.0 release candidate | [Pilot](pilot/README.md), [Team size](team-sizing.md), [Qualification](releases/v0.2.0-qualification.md) |
 
 ## What is tested
 
