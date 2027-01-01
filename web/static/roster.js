@@ -17,7 +17,8 @@ async function refreshRoster(){
 }
 function renderRoster(){
  $('roster').replaceChildren(...crew.map(a=>{
-  const card=document.createElement('div'),name=document.createElement('b'),state=document.createElement('span')
+  const card=document.createElement('div'),member=members.find(m=>m.name===a.name),state=document.createElement('span')
+  const name=member?badge(member):document.createElement('b')
   card.className='agentCard'
   card.style.setProperty('--hue',hueOf(a.name))
   name.textContent=a.name
@@ -34,6 +35,11 @@ function renderRoster(){
   if(a.problem){const p=document.createElement('p');p.textContent=a.problem;card.append(p)}
   return card
  }))
+ hideTwins()
+}
+// An agent with a card is not listed a second time below it.
+function hideTwins(){
+ for(const row of $('people').children)row.hidden=crew.some(a=>a.name===row.dataset.name)
 }
 function renderWhy(why,offer){
  const line=$('whyNot')

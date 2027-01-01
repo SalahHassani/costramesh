@@ -99,7 +99,7 @@ article.removed{font-style:italic;color:var(--muted)}
 /* Agent cards, reasons and tasks from the chat */
 #roster{display:grid;gap:8px;margin-bottom:10px}
 .agentCard{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid var(--border);border-left:4px solid hsl(var(--hue) 55% 45%)}
-.agentCard b{margin-right:auto}
+.agentCard b,.agentCard .tag{margin-right:auto}
 .agentCard small,.state{font-size:12px;padding:1px 8px;border-radius:999px;background:var(--wash);display:inline-block;margin:0}
 .state.ready{background:#dff3e8;color:#135e3b}
 .state.busy{background:#e3ecff;color:#1d4596}

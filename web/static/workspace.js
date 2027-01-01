@@ -54,9 +54,11 @@ function renderWorkspace(data){
  $('people').replaceChildren()
  for(const m of members){
   const row=element('div','')
+  row.dataset.name=m.name
   row.append(badge(m),element('small',m.role))
   $('people').append(row)
  }
+ renderRoster()
  $('activity').replaceChildren()
  for(const e of data.activity){
   const row=element('div','')
