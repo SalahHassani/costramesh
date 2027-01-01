@@ -9,9 +9,10 @@
 | `./costra backup` and `./costra restore` on the updated copy, started on another port | Runs. Old member keys are refused, as said; the owner token gives a new one and the data is there |
 | Roll back as the [0.1.0 notes](releases/v0.1.0.md#roll-back) say: `git checkout v0.1.0`, restore the backup from before the upgrade | Runs with the old data |
 | Old program on the upgraded data | Refuses: "Newer database schema. Upgrade CostraMesh first." |
+| Clean install and the upgrade from `v0.1.0` again, with a file, a mission and a sandbox, to the version that is released (M130 and its fixes), then roll back and restore | Runs, data there |
 | Server and database killed, then `./costra start` | Runs, data there |
 
-**Found and fixed:** a failed start now shows the program's own reason, not only where the log is. An update of a copy with commits of its own said "git merge-base failed" and blamed the internet; it now says what is wrong.
+**Found and fixed:** a failed start now shows the program's own reason, not only where the log is. An update of a copy with commits of its own said "git merge-base failed" and blamed the internet; it now says what is wrong. `./costra doctor` right after the first start said that there was no backup; it now waits for the first one.
 
 ## Supported
 
@@ -21,7 +22,6 @@ Linux x86-64 with Python 3.11 or 3.12 and Git. Only 3.12 was used for this page.
 
 - One computer, or hosts that share one PostgreSQL and one vault key ([deployment](deployment.md)).
 - The limits on how often one member changes or reads are counted in each API process.
-- `./costra doctor` in the first seconds after the first start can say that there is no backup: the first one is still being made.
 
 ## Not tried
 

@@ -15,7 +15,7 @@ What was measured on how work is queued, and what that means for setting up a te
 
 A **lane** takes one background job at a time. Every row made 8 model calls and sent 13,944 bytes.
 
-- **For agents that run on an API key or Ollama, lanes decide the speed, not the number of agents.** An agent is a set of instructions and permissions, and one agent can have several runs at once. The built-in worker has 2 lanes. Set `MESH_WORKER_LANES` (1 to 8) or run [separate workers](deployment.md#separate-worker).
+- **For agents that run on an API key or Ollama, lanes decide the speed, not the number of agents.** An agent is a set of instructions and permissions, and one agent can have several runs at once. The built-in worker has 2 lanes. Set `MESH_WORKER_LANES` (1 to 8) or run [separate workers](deployment.md#separate-api-and-worker).
 - **Lanes do not fill at once.** 8 lanes needed 8 to 10 seconds for work that takes 5: in one busy sandbox a lane often finds it locked and tries again up to a second later. With real calls of tens of seconds this matters little.
 - **More agents sent nothing less and needed no fewer reviews.** Each task still waits for a person to accept it: 8 tasks, 8 decisions. The person is the limit long before the server is.
 - **Two coordinators pressing at once** started one run and accepted it once.

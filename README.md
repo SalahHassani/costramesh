@@ -229,6 +229,17 @@ python -m examples.office_work_browser
 python -m examples.first_mission_browser
 python -m examples.approvals_browser
 python -m examples.external_browser
+python -m examples.instructions_browser
+python -m examples.templates_browser
+python -m examples.security_browser
+python -m examples.memory_browser
+python -m examples.trail_browser
+python -m examples.quality_browser
+python -m examples.control_browser
+python -m examples.start_browser
+python -m examples.team_browser
+python -m examples.live_browser
+python -m examples.extensions_browser
 # Real agents, uses your Claude Code and Codex plans: python -m examples.feedback_mission
 ```
 
