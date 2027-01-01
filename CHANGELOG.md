@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M127, the team shares out the work:** **Plan the work** asks an agent for a plan with a role for each task, and the server gives each task to an able agent. With two or more, whoever built something does not review it. "Ask me before starting" or "Start by itself"; results are still accepted by a person. A person can move a task. [Details](docs/missions.md#the-team-shares-out-the-work).
 - **M126, a goal in any file:** agents read text with page, cell or line marks from PDF, Word, notebook and text files, read in a process of its own with limits. A planner asks up to three questions or lists its assumptions before it plans; the questions wait above the chat and in Review. Schema revision 60. [Details](docs/missions.md#goal-files-and-questions).
 - **M125, one clear result:** a line above the chat says who works on what and what waits for you. A handed-in result is one card in the chat and in Review: what was asked, the exact files with a preview, changes against the version before, checks and who made them, and who did what. `python -m examples.two_chats` repeats the two-chat job through `/mcp`.
 - **M124, extensions:** one JSON file without code adds roles, templates, commands and tool names. The owner installs the exact text that was shown. Three are shipped. [Details](docs/extensions.md). Schema revision 59.

@@ -1403,6 +1403,7 @@ def missed(store):
         ).fetchone()
         if not seen:
             return False
+        hooks.call("team_changed", db, room, lost=str(agent))
         held = db.execute(
             """select id from agent_runs where room=%s and agent=%s and state='running'
             and checkpoint->>'worker'=%s""",
@@ -1712,6 +1713,7 @@ def routes(access, store, policy):
             worker_event(
                 db, room, agent, "agent.paused" if body.paused else "agent.resumed"
             )
+            hooks.call("team_changed", db, room)
             return {"paused": body.paused}
 
     @router.get("/worker/contract")

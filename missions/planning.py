@@ -87,6 +87,11 @@ class Task(BaseModel):
     reviews: int = Field(default=0, ge=0, le=3)
     contract: Contract | None = None
     inputs: Literal["accepted", "provisional"] = "accepted"
+    # What part of the team's work this is. The server gives a task with a role to an
+    # agent, or a person holds it. "auto" marks a choice of the server, which it may redo.
+    role: str = Field(default="", max_length=40)
+    person: str = Field(default="", max_length=32)
+    auto: bool = False
 
 
 # Finished is what an agent says. Accepted is what somebody else decided.
@@ -348,10 +353,10 @@ def save_task(db, room, actor, body):
 
 
 def expire_leases(db, room):
-    for task, attempt in db.execute(
+    for task, attempt, actor in db.execute(
         """delete from work_leases l where l.room=%s and l.expires<=clock_timestamp()
         and not exists(select 1 from agent_runs r where r.room=l.room and r.work_token=l.token)
-        returning task,attempt""",
+        returning task,attempt,actor""",
         (room,),
     ).fetchall():
         state = db.execute(
@@ -365,6 +370,8 @@ def expire_leases(db, room):
         event(
             db, room, task, "system", "task.interrupted", attempt=attempt, status=state
         )
+        # The agent that went silent keeps nothing that has not started.
+        hooks.call("team_changed", db, room, lost=actor)
 
 
 def worker_profile(db, room, actor):
@@ -405,7 +412,9 @@ def eligible(db, room, actor):
         and (
             human
             and not item["assignee"]
+            and item.get("person") in (None, "", actor)
             or profile
+            and not item.get("person")
             and item["assignee"] in (None, str(profile[0]))
             and languages.technologies(
                 profile[1]["capabilities"],

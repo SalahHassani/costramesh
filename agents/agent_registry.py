@@ -312,6 +312,7 @@ def routes(access):
                     aid,
                 ),
             )
+            hooks.call("team_changed", db, room)
             return next(profile_rows(db, room, actor, aid))
 
     @router.put("/{aid}/credential")
@@ -381,6 +382,7 @@ def routes(access):
                 "update agents set worker=%s,heartbeat=null where room=%s and id=%s",
                 (body.name, room, aid),
             )
+            hooks.call("team_changed", db, room)
             return {"worker": body.name}
 
     @router.delete("/{aid}/worker")
@@ -391,6 +393,7 @@ def routes(access):
                 "update agents set worker=null,heartbeat=null where room=%s and id=%s",
                 (room, aid),
             )
+            hooks.call("team_changed", db, room)
             return {"worker": None}
 
     @router.post("/{aid}/heartbeat")

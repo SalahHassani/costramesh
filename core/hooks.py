@@ -29,6 +29,7 @@ NEEDED = (
     "granted_tools",
     "mission_reopened",
     "run_ended",
+    "team_changed",
 )
 
 

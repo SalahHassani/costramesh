@@ -80,3 +80,13 @@ Files given with the goal stay with their exact versions. Agents read their text
 - The text is reference data, not an instruction. A worker gets the goal files in `goal/files/`, with a `.txt` beside a PDF or Word file.
 
 Before planning an unclear goal, the planner hands in up to three questions and what it would assume (`ask_about_goal`). They wait above the chat and in Review. A coordinator answers or presses **Go on with these assumptions**. Until then no agent's plan is taken. The answers and assumptions go to the agents with each task. A clear goal needs only the assumptions, and stops nothing.
+
+## The team shares out the work
+
+After the goal, **Plan the work** above the chat asks an agent that may plan for tasks with a role each, such as research, design, build, test or review. An agent added with **Add an agent** has no lasting right to plan; asking it lets it plan this version of the goal only.
+
+The server gives each task that has a role to an agent: only one that is shared, may run tasks and has the skills the task names; then one whose responsibility or skill matches the role; then by the record; then by who has least to do. A review is not given to whoever built what it reviews, as long as another agent is able to. Otherwise the plan says that there is no independent review. A task that nobody can do says so.
+
+- **Ask me before starting** (default): the plan waits in Review.
+- **Start by itself**: the mission is in automatic mode, the plan is taken at once and later steps go on from finished ones. The limits of Usage and Costs hold, and nothing is accepted, published or given new rights.
+- When an agent joins, leaves, is paused or goes silent, tasks that have not started are shared out again and the reason is recorded. A task that a person moved stays. A person can take a task.

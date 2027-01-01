@@ -7,6 +7,8 @@ from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from agents import capabilities, scheduling
+from core import hooks, languages
 from core.work_records import event, member_is_human
 from missions import planning
 from security import leaks
@@ -118,9 +120,25 @@ def planner(db, room, actor):
     if not current:
         raise HTTPException(409, "Create the mission first.")
     human = member_is_human(db, room, actor)
-    if not human and not shared_worker(db, room, actor, "task.plan"):
+    if (
+        not human
+        and not shared_worker(db, room, actor, "task.plan")
+        and not asked(db, room, actor, current["revision"])
+    ):
         raise HTTPException(403)
     return current, human
+
+
+def asked(db, room, actor, revision):
+    """A person pressed "Plan the work" for this agent and this version of the goal.
+    That lets it plan this goal, and gives it no lasting right."""
+    return db.execute(
+        """select 1 from work_events e join agents a on a.room=e.room
+        and a.id::text=e.payload->>'agent'
+        where e.room=%s and e.kind='plan.requested' and a.worker=%s and a.shared
+          and not a.paused and e.payload->>'revision'=%s""",
+        (room, actor, str(revision)),
+    ).fetchone()
 
 
 def shared_worker(db, room, actor, permission):
@@ -188,13 +206,225 @@ def order_tasks(tasks, existing):
     return ordered
 
 
+# Seconds without a sign of life after which an agent is not counted as there.
+ALIVE = 60
+
+
+def able(db, room, task, lost=None):
+    """Agents that may take this task: rights and skills first."""
+    primary = planning.mission(db, room) or {}
+    wanted = [
+        task.get(name) or primary.get(name)
+        for name in ("source_language", "working_language", "output_language")
+    ]
+    skills = [*task.get("capabilities", []), *task.get("technologies", [])]
+    return [
+        (str(aid), name, config, bool(online))
+        for aid, name, worker, config, online in db.execute(
+            """select a.id,a.name,a.worker,a.config,
+            a.heartbeat>clock_timestamp()-%s*interval '1 second'
+            from agents a where a.room=%s and a.shared and not a.paused
+              and a.config->'permissions' ? 'task.execute'
+              and (a.config->>'provider'<>'external' or a.worker is not null)
+            order by a.name,a.id""",
+            (ALIVE, room),
+        )
+        if str(aid) != lost
+        and (lost is None or worker != lost)
+        and languages.technologies(config["capabilities"], skills)
+        and languages.supports(config["languages"], wanted)
+        and not capabilities.unmet(db, room, aid, task.get("requires"))
+    ]
+
+
+def reviews(role):
+    return "review" in role.lower()
+
+
+def earlier(tasks, key):
+    """The keys of every step that this task stands on."""
+    items = {task["key"]: task for task in tasks}
+    found: set[str] = set()
+    waiting = list(items[key]["depends_on"])
+    while waiting:
+        before = waiting.pop()
+        if before in items and before not in found:
+            found.add(before)
+            waiting += items[before]["depends_on"]
+    return found
+
+
+def builders(tasks, key):
+    """Who has built what this task stands on."""
+    steps = earlier(tasks, key)
+    return {
+        task["assignee"] or task.get("person")
+        for task in tasks
+        if task["key"] in steps and not reviews(task.get("role", ""))
+    } - {None, ""}
+
+
+@hooks.provides("team_changed")
+def share_out(db, room, lost=None):
+    """Give every task that has a role and has not started to an agent, or say why not.
+    What a person chose stays. "lost" is an agent, or its worker, that went silent."""
+    tasks = planning.task_rows(db, room)
+    movable = [
+        task
+        for task in tasks
+        if task.get("role")
+        and task["status"] in ("waiting", "blocked")
+        and not task["attempts"]
+        and not task.get("person")
+        and (not task["assignee"] or task.get("auto"))
+    ]
+    if not movable:
+        return
+    history = scheduling.history(db, room)
+    roles = dict(
+        db.execute(
+            "select agent::text,lower(role) from mission_roles where room=%s", (room,)
+        )
+    )
+    keys = {task["key"] for task in movable}
+    load: dict[str, int] = {}
+    for task in tasks:
+        if (
+            task["key"] not in keys
+            and task["assignee"]
+            and task["status"] not in ("completed", "cancelled", "failed")
+        ):
+            load[task["assignee"]] = load.get(task["assignee"], 0) + 1
+    before = {task["key"]: task["assignee"] for task in movable}
+    # Reviews first: whoever reviews a step is then kept from building it.
+    ordered = sorted(movable, key=lambda task: not reviews(task["role"]))
+    reviewers = {
+        task["assignee"] or task.get("person")
+        for task in tasks
+        if reviews(task.get("role", "")) and task["key"] not in keys
+    }
+    for task in movable:
+        task["assignee"] = task["assignee"] if task["key"] not in keys else None
+    for task in ordered:
+        found = able(db, room, task, lost)
+        if reviews(task["role"]):
+            apart = builders(tasks, task["key"])
+        else:
+            apart = {
+                review["assignee"] or review.get("person")
+                for review in tasks
+                if reviews(review.get("role", ""))
+                and task["key"] in earlier(tasks, review["key"])
+            }
+        found = [item for item in found if item[0] not in apart] or found
+        best = None
+        if found:
+            ranked = scheduling.rank(
+                [
+                    {
+                        "agent": aid,
+                        "online": online,
+                        "active_runs": load.get(aid, 0),
+                        "slots": 1,
+                        "completed_runs": 0,
+                    }
+                    for aid, _name, _config, online in found
+                ],
+                task,
+                history,
+            )
+            role = task["role"].lower()
+            fits = {
+                aid
+                for aid, _name, config, _online in found
+                if roles.get(aid) == role
+                or role in (c.lower() for c in config["capabilities"])
+            }
+            ranked.sort(
+                key=lambda item: (
+                    item["agent"] not in fits,
+                    # The same few review, so that the others stay free to build.
+                    reviews(task["role"]) and item["agent"] not in reviewers,
+                )
+            )
+            best = ranked[0]["agent"]
+            load[best] = load.get(best, 0) + 1
+            if reviews(task["role"]):
+                reviewers.add(best)
+        if best == before[task["key"]]:
+            continue
+        task["assignee"] = best
+        db.execute(
+            """update work_tasks set revision=revision+1,
+            body=body||jsonb_build_object('assignee',%s::text,'auto',true)
+            where room=%s and key=%s""",
+            (best, room, task["key"]),
+        )
+        name = next((n for aid, n, _c, _o in found if aid == best), None)
+        event(
+            db,
+            room,
+            task["key"],
+            "system",
+            "task.assigned",
+            agent=name,
+            reason="The agent went silent." if lost else "The team was shared out.",
+        )
+
+
+def team(db, room):
+    """The plan as people read it: each task, its role and who has it."""
+    names = dict(db.execute("select id::text,name from agents where room=%s", (room,)))
+    tasks = planning.task_rows(db, room)
+    planned = [task for task in tasks if task.get("role")]
+    notes = []
+    for task in planned:
+        holder = task["assignee"] or task.get("person")
+        if not holder and task["status"] != "cancelled":
+            notes.append(f"Nobody here can do “{task['title']}” yet.")
+        if reviews(task["role"]) and holder in builders(tasks, task["key"]):
+            notes.append("No independent review: your own check is the only one.")
+    if planned and not any(reviews(task["role"]) for task in planned):
+        notes.append("The plan has no review step: your own check is the only one.")
+    return {
+        "mode": (planning.mission(db, room) or {}).get("mode"),
+        "notes": list(dict.fromkeys(notes)),
+        "tasks": [
+            {
+                "key": task["key"],
+                "title": task["title"],
+                "role": task["role"],
+                "status": task["status"],
+                "agent": task["assignee"],
+                "name": names.get(task["assignee"]) or task.get("person") or None,
+            }
+            for task in planned
+        ],
+    }
+
+
+class Start(BaseModel):
+    start: Literal["ask", "self"] = "ask"
+
+
+class Move(BaseModel):
+    agent: UUID | None = None
+    person: str = Field(default="", max_length=32)
+
+
 def accept_tasks(db, room, actor, tasks):
     existing = {
         key
         for (key,) in db.execute("select key from work_tasks where room=%s", (room,))
     }
+    automatic = (planning.mission(db, room) or {}).get("mode") == "automatic"
     for task in order_tasks(tasks, existing):
+        # A team that starts by itself goes on from finished steps. A person still
+        # accepts the results.
+        if automatic and task.role:
+            task = task.model_copy(update={"inputs": "provisional"})
         planning.save_task(db, room, actor, task)
+    share_out(db, room)
 
 
 def routes(access):
@@ -318,6 +548,99 @@ def routes(access):
             )
             event(db, room, None, actor, "plan." + state, proposal=str(proposal))
             return {"state": state}
+
+    @router.post("/work")
+    def work(body: Start, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            current = planning.mission(db, room)
+            if not current:
+                raise HTTPException(409, "Say what you want to get done first.")
+            mode = "automatic" if body.start == "self" else "hybrid"
+            if current["mode"] != mode:
+                kept = {
+                    k: v
+                    for k, v in current.items()
+                    if k in planning.Mission.model_fields
+                }
+                kept["mode"] = mode
+                current = planning.save_mission(
+                    db, room, actor, planning.Mission(**kept)
+                )
+            found = db.execute(
+                """select a.id,a.name,a.config->>'provider',a.worker from agents a
+                where a.room=%s and a.shared and not a.paused
+                  and (a.config->'permissions' ? 'task.plan'
+                    or a.config->>'provider'='external'
+                      and a.config->'permissions' ? 'task.execute')
+                  and (a.config->>'provider'<>'external' or a.worker is not null)
+                order by not a.config->'permissions' ? 'task.plan',
+                  a.config->>'provider'<>'external',a.name""",
+                (room,),
+            ).fetchone()
+            if not found:
+                raise HTTPException(
+                    409, "Add an agent that may propose plans, then plan the work."
+                )
+            aid, name, provider, worker = found
+            event(
+                db,
+                room,
+                None,
+                actor,
+                "plan.requested",
+                planner=name,
+                agent=str(aid),
+                revision=current["revision"],
+            )
+            if provider != "external":
+                return {"mode": mode, "native": str(aid), "planner": name}
+            return {
+                "mode": mode,
+                "planner": name,
+                "message": f"@{worker} please plan the work for the goal: read it, "
+                "ask_about_goal, then propose tasks with a role each (for example "
+                "research, design, build, test, review).",
+            }
+
+    @router.get("/team")
+    def plan_team(authorization: str = Header()):
+        with access(authorization, "read") as (db, room, _):
+            protected(db, room)
+            return team(db, room)
+
+    @router.post("/tasks/{task}/move")
+    def move(task: planning.TaskKey, body: Move, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            if body.person and not member_is_human(db, room, body.person):
+                raise HTTPException(422, "Choose a person of this sandbox.")
+            if body.agent and body.person:
+                raise HTTPException(422, "Choose an agent or a person.")
+            if (
+                body.agent
+                and not db.execute(
+                    """select 1 from agents where room=%s and id=%s and shared
+                and config->'permissions' ? 'task.execute'""",
+                    (room, body.agent),
+                ).fetchone()
+            ):
+                raise HTTPException(422, "Choose a shared agent that runs tasks.")
+            if not db.execute(
+                """update work_tasks set revision=revision+1,body=body||
+                jsonb_build_object('assignee',%s::text,'person',%s::text,'auto',false)
+                where room=%s and key=%s and status in ('waiting','blocked')
+                returning key""",
+                (
+                    str(body.agent) if body.agent else None,
+                    body.person,
+                    room,
+                    task,
+                ),
+            ).fetchone():
+                raise HTTPException(409, "Only a task that is not running can move.")
+            event(db, room, task, actor, "task.moved")
+            return team(db, room)
 
     @router.get("/goal-check")
     def checks(authorization: str = Header()):

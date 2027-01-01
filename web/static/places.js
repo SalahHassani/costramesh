@@ -73,6 +73,7 @@ async function refreshTeam(){
  }))
  countWaiting('suggestions',mayRename?suggested.length:0)
  await refreshGoalCheck()
+ await refreshPlan()
  showLatestResult();showNow().catch(report)
 }
 
@@ -121,4 +122,90 @@ function goalCard(check,where){
  return card
 }
 // A planner's question changes no task, so the page asks for it now and then.
-setInterval(()=>{if(authorization&&!document.hidden&&!$('room').hidden)refreshGoalCheck().catch(()=>{})},5000)
+setInterval(()=>{if(authorization&&!document.hidden&&!$('room').hidden)refreshGoalCheck().then(refreshPlan).catch(()=>{})},5000)
+
+// Plan the work: one button after the goal, the plan to accept, and who has which task.
+const say=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node}
+const call=async(path,body)=>{
+ const r=await fetch(path,{method:body?'POST':'GET',headers:{Authorization:authorization,'Content-Type':'application/json'},body:body&&JSON.stringify(body)})
+ const made=await r.json()
+ if(!r.ok)throw Error(typeof made.detail==='string'?made.detail:'That was not saved.')
+ return made
+}
+let shownPlan=''
+async function refreshPlan(){
+ const read=path=>call(path).catch(()=>null)
+ const [mission,proposals,team]=await Promise.all([read('/plan/mission'),read('/plan/proposals'),read('/plan/team')])
+ if(!mission||!team)return
+ const pending=(proposals||[]).filter(p=>p.state==='pending')
+ const key=JSON.stringify([mission.revision,pending.map(p=>p.id),team,mayRename,currentTasks.length])
+ if(key===shownPlan)return
+ shownPlan=key
+ const ask=mayRename&&mission.objective&&!currentTasks.length&&!pending.length
+ $('planWork').replaceChildren(...ask?[planCard()]:[])
+ $('planWork').hidden=!ask
+ $('reviewPlans').replaceChildren(...pending.map(proposalCard))
+ countWaiting('plans',mayRename?pending.length:0)
+ $('teamPlan').replaceChildren(...teamList(team))
+ $('teamPlan').hidden=!team.tasks.length
+}
+function planCard(){
+ const card=say('div','','card'),said=say('small','')
+ said.setAttribute('role','status')
+ card.append(say('strong','Have the team plan this goal'))
+ const choice=[['ask','Ask me before starting'],['self','Start by itself']].map(([value,text],i)=>{
+  const label=say('label',''),input=document.createElement('input')
+  input.type='radio';input.name='planStart';input.value=value;input.checked=!i
+  label.append(input,' '+text);card.append(label)
+  return input
+ })
+ card.append(say('small','By itself, agents start on the plan within your limits. You still accept the result.'))
+ const button=say('button','Plan the work','primary')
+ button.onclick=async()=>{
+  button.disabled=true
+  try{
+   const found=await call('/plan/work',{start:choice.find(c=>c.checked).value})
+   if(found.message){
+    $('body').value=found.message;$('composer').requestSubmit()
+    said.textContent='Asked '+visible(found.planner)+' for a plan.'
+   }else if(confirm('This sends the goal to the model service of '+found.planner+'. Continue?')){
+    await call('/runtime/plans',{planner:found.native,key:crypto.randomUUID(),allow_provider:true,auto_accept:found.mode==='automatic'})
+    said.textContent='Asked '+visible(found.planner)+' for a plan.'
+   }
+  }catch(e){said.textContent=e.message}
+  button.disabled=false
+ }
+ card.append(button,said)
+ return card
+}
+function proposalCard(proposal){
+ const card=say('div','','card')
+ card.append(say('strong',visible(proposal.author)+' proposes a plan'),say('p',visible(proposal.rationale)))
+ const list=document.createElement('ol')
+ list.append(...proposal.tasks.map(task=>say('li',(task.role?visible(task.role)+': ':'')+visible(task.title))))
+ card.append(list)
+ if(mayRename)for(const [action,text] of [['accept','Accept the plan'],['reject','Reject']]){
+  const button=say('button',text,action==='accept'?'primary':'')
+  button.onclick=()=>call('/plan/proposals/'+proposal.id,{action}).then(refreshPlan).catch(report)
+  card.append(button)
+ }
+ return card
+}
+function teamList(team){
+ if(!team.tasks.length)return []
+ const parts=[say('h3','Who does what'),...team.notes.map(note=>say('p',visible(note),'notice'))]
+ const names=new Map(team.tasks.filter(t=>t.agent).map(t=>[t.agent,t.name]))
+ for(const task of team.tasks){
+  const row=say('div','','row')
+  row.append(say('span',visible(task.role)+': '+visible(task.title)+' · '+visible(task.name||'nobody yet')))
+  if(mayRename&&['waiting','blocked'].includes(task.status)&&names.size){
+   const pick=document.createElement('select')
+   pick.setAttribute('aria-label','Move '+visible(task.title))
+   pick.append(new Option('Move to…',''),...[...names].map(([id,name])=>new Option(visible(name),id)),new Option('Me','me'))
+   pick.onchange=()=>call('/plan/tasks/'+task.key+'/move',pick.value==='me'?{person:nameTag}:{agent:pick.value}).then(refreshPlan).catch(report)
+   row.append(pick)
+  }
+  parts.push(row)
+ }
+ return parts
+}

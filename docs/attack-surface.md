@@ -211,8 +211,11 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/plan/tasks/{key}/accept` | session | `mission.manage` |
 | POST | `/plan/tasks/{key}/heartbeat` | session | `studio.write` |
 | POST | `/plan/tasks/{key}/result` | session | `studio.write` |
+| POST | `/plan/tasks/{task}/move` | session | `mission.manage` |
 | POST | `/plan/tasks/{task}/question` | session | `studio.write` |
 | POST | `/plan/tasks/{task}/wasm` | session | `mission.manage` |
+| GET | `/plan/team` | session | `read` |
+| POST | `/plan/work` | session | `mission.manage` |
 | GET | `/plugins` | session | `plugin.list` |
 | POST | `/plugins/github/lookup` | session and owner token | `github.lookup` |
 | POST | `/plugins/hosted/run` | session and owner token | `hosted.run` |
