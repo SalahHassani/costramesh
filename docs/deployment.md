@@ -146,7 +146,7 @@ Every process uses the same `DATABASE_URL`, vault key and settings. Any of them 
 | Changes of the schema, housekeeping, jobs, webhooks | Locks in the database. It does not matter which process starts first |
 | News for open pages | Each process looks for all its pages at once, four times a second |
 
-What is left in one process: the open connections themselves, and the memory of which address waits.
+What is left in one process: the open connections themselves, the memory of which address waits, and the count of how often each member and address asks (`MESH_MEMBER_WRITES`, `MESH_MEMBER_READS`, `MESH_ADDRESS_REQUESTS`). With two processes those three limits are up to twice as high.
 
 **Stopping.** On `SIGTERM` a process first answers 503 at `/ready` for `MESH_DRAIN_SECONDS`, 0 by default, so that a load balancer stops sending visitors. Then it closes its connections with code 1012, finishes the requests it has begun and ends. Pages and the clients connect again and continue after their last message. Give Uvicorn `--timeout-graceful-shutdown 20`, and the service a longer time than both together.
 

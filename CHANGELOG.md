@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M119, install and recovery:** a clean install, an upgrade from 0.1.0, backup, restore, roll back and a killed server were [tried by hand](docs/operations-check.md). A failed start now says the reason, and an update of a copy with its own commits no longer blames the internet.
 - **M118, team size:** `python -m examples.team_size` measures how runs queue, with no model. The built-in worker did two at a time however many agents there were; `MESH_WORKER_LANES` now sets 1 to 8. [What was measured and what was not](docs/team-sizing.md).
 - **M117, the developer pilot is prepared and not run:** [plan, tasks, feedback form and findings register](docs/pilot/README.md). No outside developer has tried this version.
 - **M116, what is shown and what is not:** the [evidence register](docs/evidence.md) now covers the whole product, a [validation report](docs/validation-report.md) names what was not checked and the open risks, and a test fails when the register names a file that does not exist.

@@ -95,3 +95,40 @@ def test_only_a_running_program_keeps_the_database_open(tmp_path, words, blocks)
         (data / ".handle_pids.json").write_text("[]")
         with local(data):
             pass
+
+
+def test_a_failed_start_says_the_reason_of_this_start(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(local_run, "HOME", tmp_path)
+    monkeypatch.setattr(local_run, "LOG", tmp_path / "costra.log")
+    monkeypatch.setattr(local_run, "ready", lambda: False)
+    (tmp_path / "costra.log").write_text("ValueError: an older problem\n")
+    says = "print('Traceback'); print('RuntimeError: Newer database schema.')"
+    monkeypatch.setattr(local_run, "command", lambda name: [sys.executable, "-c", says])
+    assert local_run.main(["start"]) == 1
+    said = capsys.readouterr().err
+    assert "Newer database schema." in said
+    assert "older problem" not in said
+
+
+def test_an_update_of_a_copy_with_own_commits_says_so(monkeypatch, capsys, tmp_path):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    def git(*words):
+        done = ["git", "-C", str(tmp_path), "-c", "user.name=t"]
+        done += ["-c", "user.email=t@example.com", *words]
+        return subprocess.run(
+            done, check=True, capture_output=True, text=True
+        ).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("commit", "-q", "--allow-empty", "-m", "start")
+    git("checkout", "-q", "-b", "next")
+    git("commit", "-q", "--allow-empty", "-m", "new version")
+    git("checkout", "-q", "main")
+    git("commit", "-q", "--allow-empty", "-m", "my own change")
+    monkeypatch.setattr(local_run, "ROOT", tmp_path)
+    assert local_run.main(["update", "next"]) == 1
+    said = capsys.readouterr().err
+    assert "commits of its own" in said
+    assert "internet" not in said

@@ -97,6 +97,15 @@ def ready():
         return False
 
 
+def reason(written):
+    """The last error of our own that this start wrote, to show it without the log."""
+    with open(LOG, "rb") as log:
+        log.seek(written)
+        lines = log.read().decode(errors="replace").splitlines()
+    said = [x for x in lines if x.startswith(("RuntimeError: ", "ValueError: "))]
+    return f" It said: {said[-1].split(': ', 1)[1][:300]}" if said else ""
+
+
 def start(wait=120):
     if running("server") and ready():
         print(f"CostraMesh already runs: http://127.0.0.1:{PORT}/")
@@ -107,12 +116,16 @@ def start(wait=120):
                 f"Something else already answers on port {PORT}.",
                 "Stop it, or choose another port: MESH_PORT=8788 ./costra start",
             )
+        written = LOG.stat().st_size if LOG.is_file() else 0
         process = launch("server")
         until = time.monotonic() + wait
         while not ready():
             if process.poll() is not None or time.monotonic() > until:
                 stop(quiet=True)
-                raise Stop("The server did not start.", f"Read the end of {LOG}.")
+                raise Stop(
+                    "The server did not start." + reason(written),
+                    f"Read the end of {LOG}.",
+                )
             time.sleep(0.5)
         print(f"CostraMesh runs: http://127.0.0.1:{PORT}/")
     if not running("backups"):
@@ -260,7 +273,18 @@ def update(ref):
     ):
         print("CostraMesh is up to date.")
         return
-    git("merge-base", "--is-ancestor", before, target)
+    if (
+        subprocess.run(
+            ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", before, target],
+            check=False,
+        ).returncode
+        != 0
+    ):
+        raise Stop(
+            "This copy has commits of its own that the new version does not have.",
+            "Keep them on another branch, or install the new version in a new folder "
+            "and restore your newest backup there.",
+        )
     was_running = bool(running("server"))
     has_data = (DATA / "PG_VERSION").is_file()
     if has_data:

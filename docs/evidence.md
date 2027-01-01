@@ -14,6 +14,7 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M115: one task takes one model call; request size is bounded; reports name their conditions and keep unknown tokens unknown | `tests/test_overhead.py`, `tests/test_benchmark.py`, `docs/performance.md` | test and synthetic measurement, no model | Real token use, cost, speed or answer quality; other computers |
 | M117: a pilot can be run: plan, participant tasks, feedback form and an empty findings register | `docs/pilot/README.md` | preparation only | **The pilot itself: no outside developer has used this version** (R27) |
 | M118: native runs at once follow the worker lanes, not the number of agents; two coordinators at once start and accept a task once | `tests/test_team_size.py`, `docs/team-sizing.md` | test and synthetic measurement, no model | Whether a team does better than one agent (R26); real people working together; external tools |
+| M119: clean install, upgrade from 0.1.0, backup, restore, roll back and a killed server work; a failed start or update says why | `tests/test_local_run.py`, `docs/operations-check.md` | test, and one run by hand in a Linux container | macOS, Windows, a second computer, an update while work runs, long use |
 
 ## The product before M109
 
