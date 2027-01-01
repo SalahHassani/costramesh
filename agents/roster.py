@@ -37,6 +37,15 @@ def roster(db, room):
             (room,),
         )
     }
+    # An assistant that joined by address asks now and then and keeps no connection.
+    connected |= {
+        name
+        for (name,) in db.execute(
+            """select name from mcp_seen where room=%s
+            and seen>now()-interval '5 minutes'""",
+            (room,),
+        )
+    }
     state = chat_turns.state(db, room)
     for (name,) in db.execute(
         "select name from assignments where room=%s and not human order by name",

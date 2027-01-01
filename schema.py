@@ -29,6 +29,7 @@ from missions import (
     artifact_checks,
     coordination,
     extensions,
+    live_view,
     operations,
     orchestration,
     planning,
@@ -41,7 +42,7 @@ from missions import (
 from security import audit_chain, membership, passkeys, trust
 from security import events as security
 
-VERSION = 60
+VERSION = 61
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -270,6 +271,12 @@ def migrate(db, previous):
         db.execute(resources.TEXT)
         db.execute(coordination.GOAL_CHECKS)
         db.execute("update mesh_schema set revision=60")
+    if previous < 61:
+        db.execute(live_view.SCHEMA)
+        db.execute("""create table if not exists mcp_seen(
+            room bigint references rooms on delete cascade, name text,
+            seen timestamptz not null default now(), primary key(room,name))""")
+        db.execute("update mesh_schema set revision=61")
 
 
 def rollback_indexes(db):

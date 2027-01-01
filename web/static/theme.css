@@ -140,7 +140,7 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #advanced h2{margin:0 0 10px}
 #review{background:var(--surface);border:1px solid #1f293325;border-radius:16px;padding:18px;overflow:auto;min-width:0;min-height:0}
 #review h2{margin:0 0 10px}
-#work[data-place=chat]>:not(#crew):not(#chat),
+#work[data-place=chat]>:not(#crew):not(#chat):not(#live),
 #work[data-place=work]>:not(#tasks):not(#resources),
 #work[data-place=review]>:not(#review){display:none}
 #work[data-place]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
@@ -176,3 +176,10 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #latestResult{margin-bottom:10px;max-height:40vh;overflow:auto}
 #latestResult pre,#waiting pre{white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
 #latestResult img,#waiting img{max-width:100%}
+#live ol{padding-left:18px}
+#live li,#live .card{margin-bottom:8px;overflow-wrap:anywhere}
+#live small{display:block}
+#live[hidden]{display:none}
+@media(min-width:1100px){#work[data-place=chat]:has(>#live:not([hidden])){grid-template-columns:minmax(210px,20%) minmax(0,1fr) minmax(240px,24%)}}
+@media(min-width:761px) and (max-width:1099px){#work[data-place=chat]:has(>#live:not([hidden])){grid-template-rows:minmax(0,1fr) auto}
+ #work[data-place=chat]>#live{grid-column:1/-1;max-height:30vh;overflow:auto}}

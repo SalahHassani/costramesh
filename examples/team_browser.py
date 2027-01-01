@@ -35,7 +35,9 @@ def assistant(page, name):
         )
         result = reply.json()["result"]
         assert not result.get("isError"), result
-        return json.loads(result["content"][0]["text"])
+        # A list comes as one part for each entry.
+        parts = [json.loads(part["text"]) for part in result["content"]]
+        return parts[0] if len(parts) == 1 else parts
 
     return call
 

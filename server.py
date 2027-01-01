@@ -75,6 +75,7 @@ from missions import (
     extensions,
     federation,
     footprint,
+    live_view,
     mission_log,
     operations,
     orchestration,
@@ -690,6 +691,11 @@ def places_script():
     return FileResponse(STATIC / "places.js")
 
 
+@app.get("/live.js")
+def live_script():
+    return FileResponse(STATIC / "live.js")
+
+
 @app.get("/chat.js")
 def chat_script():
     return FileResponse(STATIC / "chat.js")
@@ -1213,6 +1219,7 @@ def woken(authorization):
 
 
 app.include_router(agreements.routes(access, woken))
+app.include_router(live_view.routes(access, woken))
 app.include_router(extensions.routes(access))
 
 

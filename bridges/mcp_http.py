@@ -141,6 +141,7 @@ def instructions(name, role, title, objective, others, agreed=()):
             f"The goal, as its coordinator wrote it: {objective or 'none yet'}",
             "Others here: " + (", ".join(others) or "nobody yet"),
             "Start with messages() and tasks(). Use wait_for_message to wait for an answer.",
+            "Report each step with note(text, task).",
             "Read goal files with files() and read_text. If the goal is unclear, use",
             "ask_about_goal before you plan.",
             "Before working beside others, write down who does what: propose_agreement,",
@@ -196,6 +197,15 @@ class Endpoint:
             instructions(name, role, title, goal, others, agreed),
         )
 
+    def seen(self, room, name):
+        """An assistant has no open connection, so its last request is written down."""
+        with self.connect() as db:
+            db.execute(
+                """insert into mcp_seen(room,name) values(%s,%s)
+                on conflict(room,name) do update set seen=now()""",
+                (room, name),
+            )
+
     async def __call__(self, scope, receive, send):
         headers = {
             k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]
@@ -228,6 +238,7 @@ class Endpoint:
 
     async def serve(self, scope, receive, send, headers, key, found, body):
         room, invite, name, role, told = found
+        await anyio.to_thread.run_sync(self.seen, room, name)
         address = scope["client"][0] if scope.get("client") else "unknown"
         j = self.Join(
             sandbox_id=invite,

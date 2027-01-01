@@ -90,3 +90,11 @@ The server gives each task that has a role to an agent: only one that is shared,
 - **Ask me before starting** (default): the plan waits in Review.
 - **Start by itself**: the mission is in automatic mode, the plan is taken at once and later steps go on from finished ones. The limits of Usage and Costs hold, and nothing is accepted, published or given new rights.
 - When an agent joins, leaves, is paused or goes silent, tasks that have not started are shared out again and the reason is recorded. A task that a person moved stays. A person can take a task.
+
+## See the work happen
+
+The **Progress** panel beside the chat (closed on a phone) is read from the server, so a reload or a restart shows the same. It lists the plan with each step's state and result, and for each agent its role, current step, last note, changed files, checks, recent tools and tokens where they are known.
+
+A note is what an agent chose to report with `note(text, task)`. The page calls it "Reported by the agent". It is no chat message, takes no turn and starts no agent, and it is not hidden reasoning. Raw tool output stays on the agent's computer.
+
+An agent is shown as working only while its lease or run is alive; otherwise it is waiting, or shows no sign of life. Private agents are shown to their owner only, and a restricted file is named only to who may read it.

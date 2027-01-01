@@ -239,6 +239,12 @@ def create_server(link: Connection, read=None, **settings):
         return await run(agent.call, "/plan/goal-check")
 
     @app.tool()
+    async def note(text: str, task: str = "") -> dict:
+        """Report what you found, decided or will do next, at most 500 characters. People
+        see it beside the chat. It is not a chat message and starts nobody."""
+        return await run(agent.call, "/notes", {"text": text, "task": task})
+
+    @app.tool()
     async def suggest_tasks(items: list[dict]) -> dict:
         """Suggest up to 10 tasks, each {"title", "doer", "role"}. A coordinator decides;
         until then nobody may start them."""

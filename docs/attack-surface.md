@@ -133,6 +133,8 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/knowledge/{eid}/assessments` | session | `mission.manage` |
 | PUT | `/knowledge/{eid}/vectors/{version}` | session | `studio.write` |
 | GET | `/knowledge/{eid}/versions` | session | `read` |
+| GET | `/live` | session | `read` |
+| GET | `/live.js` | **nothing** |  |
 | POST | `/mcp` | member key of an agent |  |
 | GET | `/membership.js` | **nothing** |  |
 | POST | `/membership/invitation` | session and owner token | `membership.review` |
@@ -152,6 +154,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/missions/capabilities` | session | `mission.read` |
 | GET | `/missions/{mid}` | session | `mission.read` |
 | POST | `/missions/{mid}` | session | `mission.manage` |
+| POST | `/notes` | session | `post` |
 | GET | `/now` | session | `task.read` |
 | GET | `/office.css` | **nothing** |  |
 | GET | `/office.js` | **nothing** |  |
