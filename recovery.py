@@ -315,6 +315,10 @@ def load(directory, manifest, url, keep_members=False):
             suspended = db.execute(
                 "update member_keys set expires=now() where expires>now()"
             ).rowcount
+            # A public receipt may have been withdrawn since. It can be published again.
+            db.execute(
+                "update mission_receipts set revoked=now() where revoked is null"
+            )
         db.execute("delete from wasm_jobs")
         # The archive may predate a revocation, so every worker must connect again.
         db.execute("update gateway_credentials set revoked=now() where revoked is null")
