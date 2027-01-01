@@ -27,6 +27,9 @@ def run(browser, width):
     page.click("#tabchat")
     box = page.locator("#liveBox")
     expect(page.locator("#live")).to_be_visible()
+    # The conversation has more room than the panel beside it.
+    chat, panel = page.locator("#chat"), page.locator("#live")
+    assert chat.bounding_box()["width"] >= panel.bounding_box()["width"]
     # Closed on a phone, open on a wide screen.
     assert box.evaluate("box => box.open") == (width > 760)
     if width <= 760:

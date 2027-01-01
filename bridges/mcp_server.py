@@ -4,6 +4,7 @@ import asyncio
 import os
 import time
 from base64 import b64decode, b64encode
+from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -30,7 +31,8 @@ class Read:
             self.apart.add(apart)
 
 
-def create_server(link: Connection, read=None, **settings):
+def create_server(link: Any, read=None, **settings):
+    """`link` is a Connection, or what /mcp uses in its place inside the server."""
     app = FastMCP("CostraMesh", **settings)
     agent = link.agent
     # Two agents that write at the same moment talk past each other. So the last message
@@ -102,7 +104,8 @@ def create_server(link: Connection, read=None, **settings):
     async def wait_for_task(
         after: int = 0, seconds: int = 10, task_id: str = ""
     ) -> dict | None:
-        """Wait for the next task revision. Resume with its task stream cursor."""
+        """Wait for a change of a task after a task stream cursor, and go on with the
+        cursor you get. From 0 it starts at the oldest change: tasks() has what holds now."""
         return await until(seconds, lambda: agent.wait_for_task(after, 0, task_id))
 
     @app.tool()

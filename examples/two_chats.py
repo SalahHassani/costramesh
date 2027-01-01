@@ -101,9 +101,10 @@ async def scripted(url, keys, sam, count):
         ):
             await session.initialize()
             result = await session.call_tool(tool, arguments)
+        # The tools answer with text, never with a picture or sound.
+        text = getattr(result.content[0], "text", "") if result.content else ""
         if result.isError:
-            raise RuntimeError(result.content[0].text)
-        text = result.content[0].text if result.content else ""
+            raise RuntimeError(text)
         return json.loads(text) if text.startswith(("{", "[")) else text
 
     plan = "split.py takes the CSV path and prints one 'x owes y 0.00' line each."

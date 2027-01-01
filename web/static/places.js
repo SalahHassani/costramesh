@@ -62,6 +62,7 @@ async function refreshTeam(){
    const decide=async accept=>{
     const r=await fetch('/suggestions/'+entry.id,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify({accept})})
     if(!r.ok)$('roomError').textContent='That was not saved.'
+    else sayInChat('@'+entry.actor+' '+(accept.length?'I added '+accept.length+' of your '+entry.items.length+' suggested tasks. See tasks().':'I added none of the tasks you suggested.'))
     refreshTeam().catch(report)
    }
    const add=make('button','Add the ticked tasks','primary'),none=make('button','Add none')
@@ -112,6 +113,7 @@ function goalCard(check,where){
   const send=async body=>{
    const r=await fetch('/plan/goal-check/'+check.mission_revision,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify(body)})
    if(!r.ok)$('roomError').textContent='That was not saved.'
+   else sayInChat(('@'+check.author+' About the goal: '+(body.assume?'go on with your assumptions.':check.questions.map((q,i)=>q+' Answer: '+(body.answers[i]?.trim()||'none')).join(' '))).slice(0,4000))
    shownGoalCheck='';refreshGoalCheck().catch(report)
   }
   const answer=make('button','Send answers','primary'),go=make('button','Go on with these assumptions')

@@ -6,6 +6,7 @@ address cannot appear without somebody reading this list."""
 import inspect
 import re
 from pathlib import Path
+from typing import Any
 
 import server
 
@@ -47,7 +48,8 @@ def table():
     rows = []
     for route in every(server.app):
         methods = getattr(route, "methods", None) or {"WebSocket"}
-        path, endpoint = route.path, getattr(route, "endpoint", None)
+        path = route.path
+        endpoint: Any = getattr(route, "endpoint", None)
         plain = inspect.isfunction(endpoint) or inspect.ismethod(endpoint)
         code = inspect.getsource(endpoint) if plain else ""
         taken = inspect.signature(endpoint).parameters if plain else {}

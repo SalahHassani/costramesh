@@ -912,7 +912,7 @@ def create(
         if body and body.share:
             db.execute("update rooms set share_learning=true where id=%s", (room,))
         goal = body.goal.strip() if body else ""
-        if goal:
+        if body and goal:
             # A goal that holds a key is refused, and then no sandbox is made.
             leaks.guard(db, room, goal)
             db.execute("update rooms set title=%s where id=%s", (title_of(goal), room))

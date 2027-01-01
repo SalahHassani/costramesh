@@ -50,7 +50,7 @@ def test_text_that_a_database_cannot_keep_is_still_read(room):
 
 
 def test_the_reader_of_files_gets_no_secret_of_the_server(monkeypatch):
-    seen = {}
+    seen: dict[str, str] = {}
 
     def run(*_, env=None, **__):
         seen.update(os.environ if env is None else env)

@@ -280,17 +280,23 @@ $('composer').onsubmit=async e=>{
  const allow=allowSecret===text,found=!allow&&looksLikeKey(text)
  if(found)return warnLeak(found)
  allowSecret=null
+ if(!await sayInChat(text,allow))return
+ $('leakWarning').hidden=true;$('body').value='';$('chatOffer').hidden=true
+}
+// One signed message of this person. Decisions made elsewhere on the page use it too,
+// because an agent that waits for messages sees nothing else.
+async function sayInChat(text,allow=false){
  const key=crypto.randomUUID(),connection=socket
  let signature
  if(protectedRoom){
   const payload=new TextEncoder().encode(JSON.stringify(['CostraMesh/chat/1',signingScope,nameTag,true,key,text]))
   try{signature=base64(await crypto.subtle.sign('Ed25519',signingKeys.privateKey,payload))}
-  catch{report(Error('Message signing failed.'));return}
+  catch{report(Error('Message signing failed.'));return false}
  }
- if(connection!==socket||connection.readyState!==1)return
+ if(connection!==socket||connection.readyState!==1)return false
  const packet=JSON.stringify({key,text,signature,allow})
- $('leakWarning').hidden=true
- pending.set(key,packet);socket.send(packet);$('body').value='';$('chatOffer').hidden=true
+ pending.set(key,packet);socket.send(packet)
+ return true
 }
 $('leave').onclick=()=>{endTabSession();location.reload()}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(id);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy ID',1500)}catch{prompt('Sandbox ID',id)}}

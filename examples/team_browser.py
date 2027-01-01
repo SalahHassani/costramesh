@@ -51,6 +51,16 @@ def run(browser, width):
     page.fill("#who", "Sam")
     page.click("#create")
     claude, cursor = assistant(page, "claude"), assistant(page, "cursor")
+    # Who joined by address is asked for the plan, and hears each decision in the chat.
+    claude("tasks")
+    cursor("tasks")
+    page.click("#planWork button")
+    expect(page.locator("#planWork")).to_contain_text("for a plan")
+    expect(page.locator("#feed")).to_contain_text("please plan the work for the goal")
+    claude("ask_about_goal", questions=["Which day?"])
+    page.locator("#goalCheck input").fill("Saturday")
+    page.locator("#goalCheck").get_by_role("button", name="Send answers").click()
+    expect(page.locator("#feed")).to_contain_text("Which day? Answer: Saturday")
     made = claude("propose_agreement", topic="Who does what", text="claude writes")
     cursor("agree", agreement_id=made["id"], revision=1)
     expect(page.locator("#agreements")).to_contain_text("agreed by claude, cursor")
@@ -62,6 +72,7 @@ def run(browser, width):
     page.click("#tabreview")
     page.get_by_role("button", name="Add the ticked tasks").click()
     expect(page.locator("#suggestions")).to_be_empty()
+    expect(page.locator("#feed")).to_contain_text("I added 1 of your 1 suggested")
     task = claude("tasks")
     claude(
         "change_task", action="accept", task_id=task["id"], revision=task["revision"]
