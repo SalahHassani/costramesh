@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M117, the developer pilot is prepared and not run:** [plan, tasks, feedback form and findings register](docs/pilot/README.md). No outside developer has tried this version.
 - **M116, what is shown and what is not:** the [evidence register](docs/evidence.md) now covers the whole product, a [validation report](docs/validation-report.md) names what was not checked and the open risks, and a test fails when the register names a file that does not exist.
 - **M115, measurements that can be repeated:** `python -m examples.overhead` measures model calls, request sizes, reusable request starts and database statements with no model, names the conditions, and refuses to compare unlike runs. The [benchmark report](docs/performance.md#what-orchestration-adds) is synthetic. `python -m benchmark` failed where a provider counted no tokens; it now reports them as unknown.
 - **M114, reading a mission back:** each mission has a Replay tab with what was recorded, what failed and why, and records that disagree. It runs nothing. Tests switch on a model timeout, an unavailable provider, a lost database and a dropped tool connection, and check that the records stay whole. [Limits](docs/failures.md#read-a-mission-back).
