@@ -79,6 +79,7 @@ const officeControl=ui=>{
   let chosen=typeof selection==='string'?selection:'',items=[],previous=''
   const filter=field(panel,'Show',{type:'select',options:[['','Every decision']]}),split=typed('div','','officeSplit'),left=typed('section','','officeColumn'),right=typed('section','','officeDetail')
   left.setAttribute('aria-label','Open decisions');right.setAttribute('aria-label','Selected decision');right.tabIndex=-1;split.append(left,right);panel.append(split)
+  const past=typed('section','','officeColumn');past.setAttribute('aria-label','Decided');panel.append(past)
   // A load can end after a newer one has drawn. Whoever already types here keeps the focus.
   const show=still=>{if(!right.contains(document.activeElement))right.focus({preventScroll:still})}
   const pick=id=>{chosen=id;draw();detail().then(()=>show(innerWidth>900)).catch(report)}
@@ -108,7 +109,7 @@ const officeControl=ui=>{
    if(!item){right.replaceChildren(empty(items.length?'Select a decision to see who asks, why, and what your answer does.':'New requests of agents and people appear here.'));return}
    const head=row(),resources=typed('ul');head.append(typed('h3',item.title),badge(item.label,item.security?'rejected':'proposed'))
    resources.append(...item.resources.map(text=>typed('li',text)))
-   const parts=[head,facts([['Asked by',item.who],['Since',item.created&&time(item.created)],['Task',item.task&&action(item.task,()=>navigate('Tasks',{task:item.task}))]]),
+   const parts=[head,facts([['Asked by',item.who],['Since',item.created&&time(item.created)],['Task',item.task&&action(item.task,()=>navigate('Tasks',{task:item.task}))],['Mission',item.mission],['Sandbox',id],['Status','Waiting for a decision']]),
     typed('h4','Why it is needed'),typed('p',item.why||'No reason was given.','officeText'),
     ...(item.resources.length?[typed('h4','What it is about'),resources]:[]),
     typed('h4','If you agree'),typed('p',item.yes),typed('h4','If you do not'),typed('p',item.no)]
@@ -138,6 +139,12 @@ const officeControl=ui=>{
    if(item.kind==='connection')buttons.append(action('Connect this agent',()=>navigate('Agents',{agent:item.ref,connect:true}),true))
    if(item.kind==='tool_change')buttons.append(action('Read the tool and decide',()=>navigate('Integrations'),true))
    if(item.kind==='file')buttons.append(action('Allow for 24 hours',post('/approvals/'+item.ref,{action:'approve'}),true),action('Do not allow',post('/approvals/'+item.ref,{action:'decline'})))
+   if(item.kind==='outbound'){
+    // The server wants the owner's token, and someone other than the member who asks.
+    if(!owner||item.applicant===nameTag)return [typed('h4','Decide'),typed('p','The sandbox owner decides this, and nobody can approve their own request.','officeMuted')]
+    const review=decision=>async()=>{await api('/outbound/'+item.ref+'/review',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({decision})});chosen='';await refresh();await detail();show(true)}
+    buttons.append(action('Approve this one request',review('approve'),true),action('Do not send',review('decline')))
+   }
    if(item.kind==='member'){
     const form=typed('div'),role=field(form,'Role',{type:'select',options:[['worker','Worker, takes part'],['observer','Observer, only reads']]})
     buttons.append(action('Let them in',async()=>post('/membership/requests/'+item.ref,{action:'approve',role:role.value})(),true),action('Turn down',post('/membership/requests/'+item.ref,{action:'reject'})))
@@ -146,7 +153,10 @@ const officeControl=ui=>{
    return [typed('h4','Decide'),buttons]
   }
   filter.onchange=draw
-  await source(view,()=>request('/office/approvals'),found=>{
+  // One loader for both lists, because a page has one way to refresh.
+  let told=''
+  await source(view,()=>Promise.all([request('/office/approvals'),request('/office/decisions')]),([found,done])=>{
+   if(JSON.stringify(done)!==told){told=JSON.stringify(done);swap(past,[typed('h3','Decided'),done.length?table(['Decision','About','Who','When','Note'],done.map(item=>[item.label,item.task?action(item.about||item.task,()=>navigate('Tasks',{task:item.task})):item.about,item.by,time(item.at),item.note])):empty('Nothing was decided yet.')])}
    const next=JSON.stringify(found),same=JSON.stringify(items.find(item=>item.id===chosen))===JSON.stringify(found.find(item=>item.id===chosen))
    ui.waiting(found.length);if(next===previous)return
    const first=!previous;previous=next;items=found;draw()

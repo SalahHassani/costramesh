@@ -48,9 +48,11 @@ Each entry says who asks, why, what it touches, what happens if you agree and wh
 | Code changes | Agents that have finished in a workspace |
 | Memory records and corrections that steer agents | Agents and people |
 | Plans, and the end of a mission | A planning agent, or CostraMesh when every result is accepted |
-| Agents without a key, changed tools, new members, access to files | Shown to coordinators only |
+| Agents without a key, changed tools, new members, access to files, external requests | Shown to coordinators only |
 
-The page only points to a decision. The server checks each one again when you press the button.
+The page only points to a decision. The server checks each one again when you press the button. An external request also needs the sandbox owner's token, and nobody approves their own. Asking the same external request again while it waits does not add a second entry. When two people decide at once, the first answer counts and the second is refused.
+
+Below the list, **Decided** shows the last 100 decisions with who made them and when. It is read from the records that each decision writes, so earlier decisions are there too, except file access, which is recorded from this version on. Members see decisions about work; membership, file and external decisions are for coordinators.
 
 ## States of an agent
 
@@ -77,6 +79,7 @@ Members see missions, tasks, agents that were shared, and decisions about work. 
 |---|---|
 | `GET /office/overview` | The first page in one answer |
 | `GET /office/approvals` | Every waiting decision |
+| `GET /office/decisions` | The latest decisions, newest first |
 | `GET /office/monitor` | Running work, queue, workers, lost tries. Coordinators only |
 | `GET /office/missions`, `GET /office/missions/{revision}` | All objectives, and one with its tasks, files, agents and usage |
 | `GET /office/agents/{id}` | The record of an agent |

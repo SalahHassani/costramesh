@@ -20,6 +20,11 @@ select 'task:'||room||':'||id||':'||coalesce(body->>'revision','') from tasks wh
 union all select 'file:'||id from file_requests where state='pending' and expires>now()
 union all select 'outbound:'||id from outbound_requests where state='pending' and expires>now()
 union all select 'member:'||id from membership_requests where state='requested' and expires>now()
+union all select 'plan:'||id from plan_proposals where state='pending'
+union all select 'run:'||id||':'||version from agent_runs
+  where state in ('waiting_for_human','verifying','indeterminate')
+  or (state='waiting_for_tool' and checkpoint->>'tool_review'='true'
+    and coalesce(checkpoint->>'tool_approved','false')<>'true')
 """
 TEXT = "Something is waiting for your decision."
 EVERY, PAUSE = 15, 300  # seconds

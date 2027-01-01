@@ -139,6 +139,14 @@ def routes(access, audit, secrets: SecretStore):
                 ).fetchone()
             ):
                 raise HTTPException(409, "Owner must save a provider key first.")
+            # The same question waits only once, so it cannot get two answers.
+            waiting = db.execute(
+                """select id from outbound_requests where room=%s and applicant=%s
+                and plugin=%s and params=%s and state='pending' and expires>clock_timestamp()""",
+                (room, actor, plugin, Jsonb(body.params.model_dump())),
+            ).fetchone()
+            if waiting:
+                return {"id": waiting[0], "state": "pending"}
             rid = uuid4().hex
             db.execute(
                 """insert into outbound_requests(id,room,plugin,applicant,params,reason,expires)

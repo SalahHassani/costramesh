@@ -146,6 +146,10 @@ def routes(access):
    from member_keys k where file_requests.id=%s and k.room=file_requests.room and k.name=file_requests.applicant""",
                 (state, actor, state, rid),
             )
+            db.execute(
+                "insert into audit(room,actor,action) values(%s,%s,%s)",
+                (room, actor, f"file.{state} {rid}"),
+            )
             return {"state": state}
 
     return router

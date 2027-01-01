@@ -144,6 +144,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/office.js` | **nothing** |  |
 | GET | `/office/agents/{agent}` | session | `read` |
 | GET | `/office/approvals` | session | `read` |
+| GET | `/office/decisions` | session | `read` |
 | GET | `/office/missions` | session | `read` |
 | GET | `/office/missions/{revision}` | session | `read` |
 | GET | `/office/monitor` | session | `mission.observe` |

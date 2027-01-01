@@ -116,9 +116,14 @@ KINDS = {
         "The member may use every version of the file for up to 24 hours.",
         "The member keeps the permissions that they have now.",
     ),
+    "outbound": (
+        "External request",
+        "The member may send exactly this request once, within 15 minutes.",
+        "Nothing is sent. The member can ask again.",
+    ),
 }
 # These need more than "yes" or "no": somebody has to read them first.
-SECURITY = ("member", "file", "tool_change", "connection")
+SECURITY = ("member", "file", "tool_change", "connection", "outbound")
 
 
 def approvals(db, room, coordinator=True):
@@ -289,6 +294,9 @@ def approvals(db, room, coordinator=True):
     add_mission(db, room, add)
     if coordinator:
         add_security(db, room, add)
+    objective = (planning.mission(db, room) or {}).get("objective", "")[:200]
+    for item in found:
+        item["mission"] = objective
     order = {kind: place for place, kind in enumerate(KINDS)}
     return sorted(found, key=lambda item: order[item["kind"]])
 
@@ -364,6 +372,28 @@ def add_security(db, room, add):
             "The server changed this tool, so the permissions for it ended.",
             None,
             [f"{item['lost']} agents had it", item["description"][:200]],
+        )
+    for item in rows(
+        db,
+        """select id,plugin,applicant,params,reason,created from outbound_requests
+        where room=%s and state='pending' and expires>clock_timestamp()
+        order by created,id limit 50""",
+        (room,),
+    ):
+        hosted = item["plugin"] == "hosted"
+        add(
+            "outbound",
+            item["id"],
+            "Send a prompt to OpenAI" if hosted else "Look up a GitHub repository",
+            item["applicant"],
+            item["reason"],
+            item["created"],
+            [
+                "It leaves this server",
+                hosted and "It can cost money, outside the mission budget",
+                *[f"{name}: {value}" for name, value in item["params"].items()],
+            ],
+            applicant=item["applicant"],
         )
     for item in rows(
         db,
@@ -1113,6 +1143,91 @@ def performance(db, room, agent):
     }
 
 
+# ---- What was decided ---------------------------------------------------------------------
+
+# Each record that says a person decided something, and the words for it.
+DECIDED = {
+    "agent.run.accept": "Accepted a result",
+    "agent.run.revise": "Asked for changes to a result",
+    "agent.run.answer": "Answered a question",
+    "agent.run.cancel": "Cancelled a run",
+    "agent.run.retry": "Started a run again",
+    "agent.run.reconcile": "Entered an unknown outcome",
+    "agent.run.approve_cost": "Allowed work of unknown cost",
+    "agent.tool.approved": "Allowed a tool",
+    "agent.tool.rejected": "Refused a tool",
+    "agent.delegation.accepted": "Accepted a split of work",
+    "agent.delegation.rejected": "Refused a split of work",
+    "plan.accepted": "Accepted a plan",
+    "plan.rejected": "Rejected a plan",
+    "task.accepted": "Accepted a result",
+    "task.answered": "Answered a question",
+    "mission.completed": "Accepted the mission",
+    "workspace.approve": "Approved a code change",
+    "workspace.reject": "Rejected a code change",
+    "workspace.request_changes": "Asked for changes to code",
+    "memory.verified": "Confirmed a shared record",
+    "memory.rejected": "Rejected a shared record",
+    "memory.superseded": "Replaced a shared record",
+    "membership.approved": "Let a person in",
+    "membership.rejected": "Turned a person down",
+    "file.approved": "Allowed access to a file",
+    "file.declined": "Refused access to a file",
+    "file.revoked": "Ended access to a file",
+    "outbound.approved": "Approved an external request",
+    "outbound.declined": "Declined an external request",
+    "outbound.cancelled": "Withdrew an approval",
+}
+# Decisions about who and what may reach the sandbox are shown to coordinators only.
+PRIVATE = ("membership.", "file.", "outbound.")
+
+
+def decisions(db, room, coordinator, most=100):
+    """The latest decisions of people, newest first. They are read from the records that
+    each decision already writes, so history from before this page is there too."""
+    kinds = [kind for kind in DECIDED if coordinator or not kind.startswith(PRIVATE)]
+    found = rows(
+        db,
+        """select * from (
+          select case when e.kind='agent.run.decision'
+              then 'agent.run.'||(e.payload->>'action') else e.kind end as kind,
+            e.actor as by,e.created as at,e.task as task,
+            coalesce(t.body->>'title',e.payload->>'tool','') as about,
+            coalesce(e.payload->>'reason',e.payload->>'note','') as note
+          from work_events e left join work_tasks t on t.room=e.room and t.key=e.task
+          where e.room=%(room)s and e.actor not like 'agent:%%'
+          union all
+          select 'memory.'||d.state,d.actor,d.created,null,m.title,d.basis
+          from shared_memory_decisions d
+          join shared_memories m on m.room=d.room and m.id=d.memory
+          where d.room=%(room)s and d.actor_kind='person'
+          union all
+          select split_part(action,' ',1),actor,at,null,
+            substr(action,length(split_part(action,' ',1))+2),''
+          from audit where room=%(room)s
+        ) found where kind=any(%(kinds)s) order by at desc limit %(most)s""",
+        {"room": room, "kinds": kinds, "most": most},
+    )
+    for item in found:
+        item["label"] = DECIDED[item["kind"]]
+        # A file or an external request is recorded by its ID, which says nothing.
+        if item["kind"].startswith(("file.", "outbound.")):
+            item["about"] = request_subject(db, room, item["kind"], item["about"])
+    return found
+
+
+def request_subject(db, room, kind, ref):
+    query = (
+        """select q.applicant||': '||f.name from file_requests q
+        join files f on f.room=q.room and f.id=q.fid where q.room=%s and q.id=%s"""
+        if kind.startswith("file.")
+        else """select applicant||': '||reason from outbound_requests
+        where room=%s and id=%s"""
+    )
+    row = db.execute(query, (room, ref)).fetchone()
+    return row[0] if row else ""
+
+
 def routes(access):
     router = APIRouter(prefix="/office")
 
@@ -1132,6 +1247,12 @@ def routes(access):
         """Everything that waits for a person, in the order in which it blocks work."""
         with access(authorization, "read") as (db, room, actor):
             return approvals(db, room, reader(db, room, actor))
+
+    @router.get("/decisions")
+    def decided(authorization: str = Header()):
+        """What people decided here, newest first."""
+        with access(authorization, "read") as (db, room, actor):
+            return decisions(db, room, reader(db, room, actor))
 
     @router.get("/monitor")
     def operations_page(authorization: str = Header()):

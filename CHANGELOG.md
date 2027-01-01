@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M109, one review inbox:** the Approvals page now also lists requests to send something outside (OpenAI or GitHub), names the mission of each entry, and shows what was already decided, by whom. The same external request no longer waits twice. A phone notice now also goes for questions, tool calls, results and plans, not only for the older kinds.
 - **`./costra update` after a crash:** programs that were killed stayed on the list of those that use the database. It then never stopped, and the update refused with "Another program still uses the database". Only programs that still run count now.
 - **Security, a long text could hold up the server:** the check for passwords and keys took a time that grew with the square of the length for some texts. Whoever may write in a sandbox could stop the server from answering. The time now grows with the length only, and the check finds the same things.
 - **Security review for M108 and check of M106 and M107**, made by a second AI model of this project, not by an outside person. Faults found and fixed ([list and open risks](docs/threat-model.md#findings)):
