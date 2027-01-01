@@ -114,6 +114,13 @@ class Agent:
             .json()
         )
 
+    def call(self, path: str, data: dict | None = None):
+        """One request, and the reason the server gave when it refused."""
+        r = self.http.get(path) if data is None else self.http.post(path, json=data)
+        if not r.is_success:
+            raise ValueError(r.json().get("detail", r.reason_phrase))
+        return r.json()
+
     def reader_jobs(self) -> list[dict]:
         return self.http.get("/reader/jobs").raise_for_status().json()
 

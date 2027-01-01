@@ -236,7 +236,7 @@ function connect(){
    return
   }
   if(m.type==='chat'){renderChat(m);refreshRoster();return}
-  if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);return}
+  if(m.type==='tasks'){currentTasks=m.items;renderBoard(m.items);refreshTeam().catch(report);return}
   if(m.type==='error'){if(m.leak)warnLeak(m.leak,JSON.parse(pending.get(m.key)||'{}').text,m.message);pending.delete(m.key);if(m.leak)return;$('roomError').textContent=m.message;return}
   if(m.type==='ack'){pending.delete(m.key);return}
   if(!cursor)$('feed').replaceChildren()
@@ -375,7 +375,8 @@ function taskCard(item){
   card.append(meter)
   line('div',item.progress+'% · '+item.partial)
  }
- if(item.result)line('div','Result · '+item.result)
+ if(item.result)line('div','Result · '+visible(item.result))
+ if(item.hand_in)showHandIn(card,item.hand_in)
  if(item.note)line('div',item.note)
  item.actions.forEach((action,i)=>{
   const button=document.createElement('button')
@@ -433,4 +434,16 @@ function instructionImport(target){
  }
  box.append(caption,review,note)
  return box
+}
+
+// What an agent handed in: the exact files, and what it says it checked.
+function showHandIn(card,handed){
+ for(const file of handed.files){
+  card.append(button(visible(file.name)+' · version '+file.version,()=>download(file)))
+ }
+ for(const check of handed.checks){
+  const line=document.createElement('div')
+  line.textContent='Said by '+handed.actor+' · '+visible(check.name)+': '+check.result
+  card.append(line)
+ }
 }

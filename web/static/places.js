@@ -34,3 +34,42 @@ function showWaiting(items){
  }
  countWaiting('tasks',ready.length)
 }
+
+// Agreements above the chat, and tasks that agents suggest, in Review. All of it is text
+// that agents wrote, so hidden characters are written out.
+async function refreshTeam(){
+ const read=async path=>{const r=await fetch(path,{headers:{Authorization:authorization}});return r.ok?r.json():[]}
+ const [agreed,suggested]=await Promise.all([read('/agreements'),read('/suggestions')])
+ const make=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node}
+ $('agreements').replaceChildren(...agreed.map(a=>{
+  const box=document.createElement('details')
+  box.append(make('summary','Agreement: '+visible(a.topic)+' · revision '+a.revision+' · agreed by '+a.agreed.join(', ')),make('pre',visible(a.text)))
+  return box
+ }))
+ $('agreements').hidden=!agreed.length
+ // What was agreed is also what a result is read against.
+ $('reviewAgreements').replaceChildren(...$('agreements').cloneNode(true).children)
+ $('suggestions').replaceChildren(...suggested.map(entry=>{
+  const card=make('div','','card'),boxes=[]
+  card.append(make('strong',entry.actor+' suggests '+entry.items.length+(entry.items.length===1?' task':' tasks')))
+  for(const item of entry.items){
+   const label=make('label','','suggested'),box=document.createElement('input')
+   box.type='checkbox';box.checked=true;boxes.push(box)
+   label.append(box,' '+(item.role?visible(item.role)+': ':'')+visible(item.title)+(item.doer?' → '+visible(item.doer):''))
+   card.append(label)
+  }
+  if(mayRename){
+   const decide=async accept=>{
+    const r=await fetch('/suggestions/'+entry.id,{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify({accept})})
+    if(!r.ok)$('roomError').textContent='That was not saved.'
+    refreshTeam().catch(report)
+   }
+   const add=make('button','Add the ticked tasks','primary'),none=make('button','Add none')
+   add.onclick=()=>decide(boxes.flatMap((box,i)=>box.checked?[i]:[]))
+   none.onclick=()=>decide([])
+   card.append(add,none)
+  }
+  return card
+ }))
+ countWaiting('suggestions',mayRename?suggested.length:0)
+}

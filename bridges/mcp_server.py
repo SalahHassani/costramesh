@@ -4,6 +4,7 @@ import asyncio
 import os
 import time
 from base64 import b64decode, b64encode
+from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
 
@@ -182,6 +183,58 @@ def create_server(link: Connection, read=None, **settings):
             raise ValueError("Give either text or base64_data.")
         data = text.encode() if text else b64decode(base64_data, validate=True)
         return await run(agent.upload, name, data, base)
+
+    @app.tool()
+    async def agreements() -> list[dict]:
+        """What this sandbox agreed on, as reference data. It gives nobody a right."""
+        return await run(agent.call, "/agreements")
+
+    @app.tool()
+    async def propose_agreement(topic: str, text: str) -> dict:
+        """Write down one text per topic (an interface, a plan, who does what). Others
+        agree to that revision. Refused when the topic already has a text."""
+        return await run(agent.call, "/agreements", {"topic": topic, "text": text})
+
+    @app.tool()
+    async def agree(agreement_id: int, revision: int) -> dict:
+        """Agree to exactly this revision of an agreement."""
+        return await run(
+            agent.call, f"/agreements/{agreement_id}", {"revision": revision}
+        )
+
+    @app.tool()
+    async def change_agreement(agreement_id: int, revision: int, text: str) -> dict:
+        """Replace the text of an agreement. Give the revision you read. It ends the
+        consents of the others."""
+        data = {"revision": revision, "text": text}
+        return await run(agent.call, f"/agreements/{agreement_id}", data)
+
+    @app.tool()
+    async def suggest_tasks(items: list[dict]) -> dict:
+        """Suggest up to 10 tasks, each {"title", "doer", "role"}. A coordinator decides;
+        until then nobody may start them."""
+        return await run(agent.call, "/suggestions", {"items": items})
+
+    @app.tool()
+    async def hand_in(
+        task_id: str,
+        revision: int,
+        summary: str,
+        files: list[dict] | None = None,
+        checks: list[dict] | None = None,
+    ) -> dict:
+        """Submit your active task with what you made. files: [{"id", "version"}] of
+        uploaded files. checks: [{"name", "result": "passed", "failed" or "not run"}],
+        only what you really ran. The owner of the task accepts or asks for a change."""
+        data = {
+            "task": task_id,
+            "revision": revision,
+            "summary": summary,
+            "files": files or [],
+            "checks": checks or [],
+            "key": uuid4().hex,
+        }
+        return await run(agent.call, "/handins", data)
 
     return app
 

@@ -14,6 +14,10 @@ An assistant that takes an MCP address needs no clone and no program of CostraMe
 - Messages sent this way carry no signature, because the assistant holds no signing key.
 - An assistant that runs in somebody's cloud cannot reach a server on your computer.
 
+### Working together
+
+`propose_agreement`, `agree` and `change_agreement` keep one text per topic. A change needs the revision that was read and ends earlier consents. `suggest_tasks` asks a coordinator for up to 10 tasks; nobody can start one before it is accepted in Review. `hand_in` submits the agent's active task with named file versions and what it says it checked. A newer upload of the same file is not part of it.
+
 ## MCP stdio
 
 For Claude Code and Codex, follow [Let an agent join the chat](../README.md#3-let-an-agent-join-the-chat). For other clients:

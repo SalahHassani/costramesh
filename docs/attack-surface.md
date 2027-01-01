@@ -29,6 +29,9 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/agents/{aid}/heartbeat` | session | `studio.write` |
 | DELETE | `/agents/{aid}/worker` | session | `studio.write` |
 | PUT | `/agents/{aid}/worker` | session | `studio.write` |
+| GET | `/agreements` | session | `task.read` |
+| POST | `/agreements` | session | `post` |
+| POST | `/agreements/{number}` | session | `post` |
 | GET | `/analytics` | session | `mission.observe` |
 | POST | `/approvals/{rid}` | session | `grant.review` |
 | GET | `/audit/events` | session | `read` |
@@ -110,6 +113,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/gateway/worker/runs/{rid}/usage` | worker key |  |
 | GET | `/gateway/worker/runs/{rid}/workspace` | worker key |  |
 | PUT | `/gateway/worker/runs/{rid}/workspace` | worker key |  |
+| POST | `/handins` | session | `task.submit` |
 | POST | `/invitations` | session and owner token | `key.issue` |
 | POST | `/invitations/redeem` | single-use invitation |  |
 | POST | `/keys` | session and owner token | `key.issue` |
@@ -281,6 +285,9 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | DELETE | `/studio/profiles` | session | `studio.write` |
 | GET | `/studio/profiles` | session | `studio.read` |
 | PUT | `/studio/profiles` | session | `studio.write` |
+| GET | `/suggestions` | session | `task.read` |
+| POST | `/suggestions` | session | `task.suggest` |
+| POST | `/suggestions/{number}` | session | `task.create` |
 | GET | `/tasks` | session | `task.read` |
 | GET | `/templates` | session | `read` |
 | POST | `/templates/draft` | session | `mission.manage` |

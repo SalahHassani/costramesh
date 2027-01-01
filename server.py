@@ -62,6 +62,7 @@ from core.app_role import app_url, grant, may_own
 from knowledge import agent_memory, knowledge_index, resources, shared_memory
 from knowledge import entries as knowledge
 from missions import (
+    agreements,
     analytics,
     artifact_checks,
     coding,
@@ -1147,6 +1148,10 @@ def visible_tasks(db, room, name):
         (room, name),
     ).fetchone()
     items = tasks.snapshot(db, room, name)
+    handed = agreements.hand_ins(db, room)
+    for item in items:
+        if item["id"] in handed:
+            item["hand_in"] = handed[item["id"]]
     for item in items:
         item["actions"] = [
             action
@@ -1184,6 +1189,15 @@ app.router.routes.append(
         methods=["POST"],
     )
 )
+
+
+def woken(authorization):
+    found = session(authorization)
+    if found:
+        events.news.wake(found.sandbox_id)
+
+
+app.include_router(agreements.routes(access, woken))
 
 
 def move_on(j):

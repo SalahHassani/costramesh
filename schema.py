@@ -25,6 +25,7 @@ from core.app_role import SCHEMA
 from knowledge import agent_memory, knowledge_index, shared_memory
 from knowledge import entries as knowledge
 from missions import (
+    agreements,
     artifact_checks,
     coordination,
     operations,
@@ -39,7 +40,7 @@ from missions import (
 from security import audit_chain, membership, passkeys, trust
 from security import events as security
 
-VERSION = 57
+VERSION = 58
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -258,6 +259,9 @@ def migrate(db, previous):
             upto bigint not null, apart bigint[] not null default '{}',
             primary key(room,key))""")
         db.execute("update mesh_schema set revision=57")
+    if previous < 58:
+        db.execute(agreements.SCHEMA)
+        db.execute("update mesh_schema set revision=58")
 
 
 def rollback_indexes(db):

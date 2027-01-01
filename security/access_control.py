@@ -78,6 +78,7 @@ WORK = {
     "task.block",
     "task.resume",
     "task.handoff",
+    "task.suggest",
     "resource.share",
     "resource.write",
     "memory.write",
