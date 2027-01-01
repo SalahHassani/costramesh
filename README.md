@@ -257,6 +257,7 @@ If a key was ever shown to someone else, revoke it and create a new one.
 | Nothing appears when you paste a key | This is expected. Press Enter |
 | `No module named bridges` | Go to the CostraMesh folder first |
 | `No module named httpx`, or `python` is not found | Run `source .venv/bin/activate` first |
+| An agent does nothing and you cannot tell why | Open it in **Agents** and press **Check setup**. It says whether a setting is wrong or something is not running |
 | There is no **Add an agent** | Use a **Protected** sandbox that you own. An open room has no agents |
 | The worker says its key is not valid | Create a new worker key. Check that you did not paste a member key |
 | The agent is connected but does nothing | It waits for a task. Start one in **Tasks** |

@@ -173,6 +173,23 @@
   },true))
   return form
  }
+ // What keeps an agent from working, and what to do about it. The key field repairs the
+ // most common case without leaving the page. A saved key is never shown again.
+ async function checked(profile){
+  const seen=await request('/agents/'+profile.id+'/check')
+  const titles={ready:'Ready to work',misconfigured:'A setting is wrong',unavailable:'Set up, but not running now',paused:'Paused'}
+  const parts=[typed('h4',titles[seen.state]),...seen.findings.map(item=>typed('p',item.text+' '+item.fix,'officeText'))]
+  if(profile.owner===nameTag&&['openai','anthropic'].includes(profile.provider)&&seen.findings.some(item=>item.text.includes('key'))){
+   const form=typed('div'),key=field(form,'Service key',{type:'password'});key.autocomplete='off'
+   parts.push(form,action('Save key',async()=>{
+    const secret=key.value;key.value=''
+    if(!secret)throw Error('Enter the key.')
+    await api('/agents/'+profile.id+'/credential',{method:'PUT',headers:{'X-Provider-Key':secret}})
+    parts[0].textContent='Key saved. Press Check setup again.'
+   }))
+  }
+  return parts
+ }
  async function agentDetail(view,aid){
   const body=list()
   panel.append(action('All agents',()=>navigate('Agents')),body)
@@ -210,7 +227,9 @@
     await request('/gateway/agents/'+aid+'/pause','PUT',{paused:!profile.paused});await refresh?.()
    },profile.paused))
    if(profile.owner===nameTag&&!$('openStudio').hidden)controls.append(action('Edit profile',()=>openLegacy('openStudio','studioNav','Agents')))
-   head.append(controls)
+   const found=typed('div','','officeColumn')
+   controls.append(action('Check setup',async()=>found.replaceChildren(...await checked(profile))))
+   head.append(controls,found)
    if(profile.paused)head.append(typed('p','A paused agent gets no new work. Pause a current run under its task.','officeMuted'))
    if(link)head.append(connection(profile,link))
    const parts=[head,past,contract(aid)]

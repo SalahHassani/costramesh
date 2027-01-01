@@ -28,6 +28,15 @@ const officeControl=ui=>{
    const mark=JSON.stringify(found);if(mark===previous)return
    previous=mark;ui.waiting(found.approvals.length)
    const s=found.status,parts=[]
+   // A new sandbox shows the way to a first result until it has one.
+   const first=found.setup.find(step=>!step.done)
+   if(first){
+    const guide=typed('article','','officeCard officeMission'),steps=typed('ol')
+    steps.append(...found.setup.map(step=>{const item=typed('li',(step.done?'✓ ':'')+step.label);if(step===first)item.append(typed('p',step.text,'officeMuted'));return item}))
+    guide.append(typed('h3','Getting started'),steps)
+    if(manageMission)guide.append(action(first.label,()=>first.step==='mission'?ui.legacy('openMissionWorkspace'):navigate(first.page),true))
+    parts.push(guide)
+   }
    // 1. What are we trying to achieve?
    if(found.mission)parts.push(ui.missions.missionCard(found.mission,found))
    else{

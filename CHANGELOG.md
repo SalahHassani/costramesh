@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M111, getting started and repairing agents:** Overview shows five steps from an empty sandbox to a first accepted result. **Check setup** on an agent says whether a setting is wrong or something is only not running, and what to do; a missing or unreadable service key can be saved again there.
 - **M110, safe context and honest token counts:** a task that is too long for the model now loses only its oldest notes, extra evidence and personal memories, and the model is told; if it is still too long, the run says both sizes. Local models are no longer sent more than their window holds. A provider that reports no token count no longer loses the answer, and the usage shows as unknown. Wrong limit settings stop the program at start. [How it works](docs/context.md).
 - **M109, one review inbox:** the Approvals page now also lists requests to send something outside (OpenAI or GitHub), names the mission of each entry, and shows what was already decided, by whom. The same external request no longer waits twice. A phone notice now also goes for questions, tool calls, results and plans, not only for the older kinds.
 - **`./costra update` after a crash:** programs that were killed stayed on the list of those that use the database. It then never stopped, and the update refused with "Another program still uses the database". Only programs that still run count now.

@@ -37,6 +37,20 @@ A sandbox has one mission at a time. When you change the objective, the earlier 
 
 Open a mission for its nine tabs: Overview, Task Graph, Agents, Conversation, Files, Shared Memory, Execution Trace, Usage and Reviews. In the **Task Graph** work goes from left to right. Select a task to see its work beside the graph and to decide about it.
 
+## Getting started, and an agent that cannot work
+
+Until a first result is accepted, **Overview** shows five steps: add an agent, get it ready, write the objective, add a task, accept a result. The next one is explained and has a button.
+
+**Check setup** on an agent's page says why it cannot work and what to do:
+
+| It says | Meaning |
+|---|---|
+| A setting is wrong | Something must be changed: no model or service key, a key that cannot be opened (for example after a restore), a refused request, a missing permission, a worker key that was never made or has expired |
+| Set up, but not running now | The settings are fine. The program, Ollama or the background worker is not running |
+| Paused | A person paused it |
+
+Its owner can save the service key again right there. A saved key is never shown. The check does not call a paid service, so a wrong model name at OpenAI or Anthropic shows only after a request was refused.
+
 ## Approvals
 
 Each entry says who asks, why, what it touches, what happens if you agree and what happens if you do not. An entry leaves the list when it is decided, wherever that was.
@@ -80,6 +94,7 @@ Members see missions, tasks, agents that were shared, and decisions about work. 
 | `GET /office/overview` | The first page in one answer |
 | `GET /office/approvals` | Every waiting decision |
 | `GET /office/decisions` | The latest decisions, newest first |
+| `GET /agents/{id}/check` | Why an agent cannot work, and what to do |
 | `GET /office/monitor` | Running work, queue, workers, lost tries. Coordinators only |
 | `GET /office/missions`, `GET /office/missions/{revision}` | All objectives, and one with its tasks, files, agents and usage |
 | `GET /office/agents/{id}` | The record of an agent |

@@ -23,6 +23,7 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/agents/{agent}/contract` | session | `read` |
 | POST | `/agents/{agent}/grant` | session | `studio.write` |
 | PUT | `/agents/{aid}` | session | `studio.write` |
+| GET | `/agents/{aid}/check` | session | `read` |
 | DELETE | `/agents/{aid}/credential` | session | `studio.write` |
 | PUT | `/agents/{aid}/credential` | session | `studio.write` |
 | POST | `/agents/{aid}/heartbeat` | session | `studio.write` |

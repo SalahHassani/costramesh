@@ -694,6 +694,63 @@ def finished(db, room):
     )
 
 
+# The way from an empty sandbox to a first result. Each step says what it means, because
+# the words "agent", "role" and "permission" are new to somebody on the first day.
+SETUP = (
+    (
+        "agent",
+        "Add an agent",
+        "Agents",
+        (
+            "An agent is a model or a program that does tasks. Its role and instructions say "
+            "what it should do, and they give no permission. Permissions and tools say what "
+            "it may do, and you choose them when you add it."
+        ),
+    ),
+    (
+        "ready",
+        "Get it ready",
+        "Agents",
+        (
+            "Save a service key for a hosted model, or connect the program on your computer. "
+            "Open the agent and press Check setup when it is not ready."
+        ),
+    ),
+    (
+        "mission",
+        "Write the objective",
+        "Missions",
+        "What should be reached, and what must be kept to.",
+    ),
+    (
+        "task",
+        "Add a task",
+        "Tasks",
+        "One piece of work with a way to tell that it is done, given to one agent.",
+    ),
+    (
+        "accepted",
+        "Accept a result",
+        "Approvals",
+        "Nothing counts as done until a person accepts it.",
+    ),
+)
+
+
+def setup(agents, mission, tasks):
+    done = {
+        "agent": bool(agents),
+        "ready": any(agent["state"] in ("available", "busy") for agent in agents),
+        "mission": bool(mission),
+        "task": bool(tasks),
+        "accepted": any(task["accepted"] for task in tasks),
+    }
+    return [
+        {"step": step, "label": label, "page": page, "text": text, "done": done[step]}
+        for step, label, page, text in SETUP
+    ]
+
+
 def overview(db, room, coordinator, actor):
     tasks, agents = board(db, room), crew(db, room, actor)
     waiting = approvals(db, room, coordinator)
@@ -701,6 +758,7 @@ def overview(db, room, coordinator, actor):
     count = [task["status"] for task in tasks]
     return {
         "mission": mission,
+        "setup": setup(agents, mission, tasks),
         "status": {
             # A sandbox has one mission at a time. Its revisions are on the missions page.
             "missions": int(

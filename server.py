@@ -41,6 +41,7 @@ from agents import (
     chat_turns,
     connect,
     conversations,
+    diagnosis,
     gateway,
     generation,
     isolated_tools,
@@ -600,6 +601,7 @@ def access(authorization, action):
 
 
 app.include_router(agent_registry.routes(access))
+app.include_router(diagnosis.routes(access))
 app.include_router(agent_runs.routes(access, policy))
 app.include_router(agent_messages.routes(access))
 app.include_router(teamwork.routes(access))
