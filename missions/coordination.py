@@ -652,7 +652,10 @@ def routes(access):
     def check(body: GoalCheck, authorization: str = Header()):
         with access(authorization, "studio.write") as (db, room, actor):
             protected(db, room)
-            current, _human = planner(db, room, actor)
+            # Every working member may ask. Only who may plan can go on to a plan.
+            current = planning.mission(db, room)
+            if not current:
+                raise HTTPException(409, "Create the mission first.")
             if not body.questions and not body.assumptions:
                 raise HTTPException(422, "Give questions or assumptions.")
             for line in (*body.questions, *body.assumptions):

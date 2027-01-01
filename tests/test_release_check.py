@@ -86,3 +86,16 @@ def test_the_doctor_waits_for_the_first_backup(monkeypatch):
     monkeypatch.setattr(local_run.time, "sleep", lambda seconds: None)
     local_run.first_backup()
     assert next(ages, "asked three times") == "asked three times"
+
+
+def test_an_assistant_by_address_may_ask_about_the_goal(room):
+    client, _, headers, key = room
+    client.put(
+        "/plan/mission", json={"revision": 0, "objective": "Do it"}, headers=headers
+    ).raise_for_status()
+    bob = key("bob")
+    assert call(client, bob, "ask_about_goal", questions=["By when?"])["state"] == (
+        "waiting"
+    )
+    with pytest.raises(ValueError, match="already checked"):
+        call(client, bob, "ask_about_goal", questions=["Again?"])
