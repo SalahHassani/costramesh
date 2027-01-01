@@ -6,7 +6,6 @@ waived that for an automatic mission.
 """
 
 import asyncio
-import difflib
 import hashlib
 import json
 import os
@@ -32,7 +31,7 @@ from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from agents import agent_runs
-from core import hooks
+from core import hooks, text_diff
 from core.work_records import event, people_only
 from missions import planning
 from security import passkeys
@@ -167,10 +166,8 @@ def compare_files(db, room, _agent, args):
     new = file_text(db, room, args["name"], args["new"])[1]
     if len(old) + len(new) > 400_000:
         raise ValueError("Those versions are too large to compare.")
-    diff = difflib.unified_diff(
-        old.splitlines(), new.splitlines(), "old", "new", lineterm=""
-    )
-    return {"diff": "\n".join(diff)[:5000]}
+    diff = text_diff.unified(old, new, "old", "new")
+    return {"diff": diff[:5000], "truncated": len(diff) > 5000}
 
 
 def write_file(db, room, agent, args):
@@ -243,8 +240,9 @@ def fetch_page(_db, _room, _agent, args):
                 raise ValueError("The page is too large.")
     text = data.decode(errors="replace").replace("\x00", "")
     if "html" in kind:
-        text = re.sub(r"(?is)<(script|style)\b.*?</\1\s*>", " ", text)
-        text = re.sub(r"\s+", " ", re.sub(r"(?s)<[^>]*>", " ", text))
+        # Each pattern reads a character once, also when a page never closes a tag.
+        text = re.sub(r"(?is)<(script|style)\b.*?(?:</\1\s*>|\Z)", " ", text)
+        text = re.sub(r"\s+", " ", re.sub(r"<[^<>]*>", " ", text))
     return {
         "source": args["url"],
         "retrieved": datetime.now(UTC).isoformat(),

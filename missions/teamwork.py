@@ -546,7 +546,7 @@ def packet(db, room, task):
         return None
     # What was asked comes first, and what the author says about it last.
     changes = db.execute(
-        """select c.repository,c.branch,c.files,c.diff from task_changes c
+        """select c.repository,c.branch,c.files,c.diff,c.truncated from task_changes c
         join agent_reviews v on v.room=c.room and v.subject_run=c.run
         where v.room=%s and v.task=%s""",
         (room, task),
@@ -558,6 +558,8 @@ def packet(db, room, task):
     )
     if changes:
         made["code_changes"]["diff"] = changes[3][:30_000]
+        # A reviewer must not take a part of the change for all of it.
+        made["code_changes"]["truncated"] = changes[4] or len(changes[3]) > 30_000
     return {
         **made,
         "id": str(row[0]),

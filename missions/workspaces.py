@@ -5,7 +5,6 @@ workspace only. Checks run a fixed command on one exact revision inside a contai
 A person approves a verified revision before it becomes a new project version.
 """
 
-import difflib
 import hashlib
 import io
 import json
@@ -27,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from agents import execution_profiles, tool_runtime
+from core import text_diff
 from core.work_records import event, people_only
 from missions import planning
 from missions.artifact_checks import auth_tuple, authorized
@@ -302,24 +302,27 @@ def runs_by_itself(path):
     return any(part.lower() in STARTS for part in PurePosixPath(path).parts)
 
 
+SHOWN = 40_000
+
+
 def changes(db, room, old, new):
     paths = sorted(path for path in {*old, *new} if old.get(path) != new.get(path))
     content = blobs(
         db, room, [tree[path] for path in paths for tree in (old, new) if path in tree]
     )
     result = []
+    left = [text_diff.WORK]
     for path in paths:
         before = content.get(old.get(path, ""), b"")
         after = content.get(new.get(path, ""), b"")
         try:
-            lines = difflib.unified_diff(
-                before.decode().splitlines(),
-                after.decode().splitlines(),
+            diff = text_diff.unified(
+                before.decode(),
+                after.decode(),
                 "a/" + path if path in old else "/dev/null",
                 "b/" + path if path in new else "/dev/null",
-                lineterm="",
+                left,
             )
-            diff = "\n".join(lines)[:40_000]
         except UnicodeError:
             diff = "Binary file changed."
         result.append(
@@ -330,7 +333,8 @@ def changes(db, room, old, new):
                 else "deleted"
                 if path not in new
                 else "modified",
-                "diff": diff,
+                "diff": diff[:SHOWN],
+                "truncated": len(diff) > SHOWN,
                 "runs_by_itself": runs_by_itself(path),
             }
         )
@@ -908,10 +912,10 @@ def tool_sync(db, room, agent, args):
 
 def tool_diff(db, room, agent, args):
     item = readable(db, room, agent, args)
-    parts = [
-        entry["diff"] for entry in changes(db, room, item["base_tree"], item["tree"])
-    ]
-    return {"revision": item["head"], "diff": "\n".join(parts)[:4500]}
+    found = changes(db, room, item["base_tree"], item["tree"])
+    diff = "\n".join(entry["diff"] for entry in found)
+    cut = len(diff) > 4500 or any(entry["truncated"] for entry in found)
+    return {"revision": item["head"], "diff": diff[:4500], "truncated": cut}
 
 
 def tool_check(db, room, agent, args, execution):
