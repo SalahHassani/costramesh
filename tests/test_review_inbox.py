@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+import httpx
 from fastapi import HTTPException
 from test_control_room import desk, get, waiting  # noqa: F401
 from test_membership import apply, key_join
@@ -136,3 +137,33 @@ def test_a_used_request_says_whether_it_worked(desk, monkeypatch):  # noqa: F811
         assert (done["state"], done["outcome"]) == ("used", "failed")
         assert done["problem"] == "Public repository unavailable."
         assert send(lambda _body: {"full_name": "test/demo"})["outcome"] == "succeeded"
+
+        # Access that ends while the request runs does not hide its answer or outcome.
+        def leaves(_body):
+            with server.store.owner() as db:
+                db.execute("delete from api_sessions where name='Brook'")
+            return {"full_name": "test/demo"}
+
+        rid = ask()
+        client.post(
+            f"/outbound/{rid}/review", headers=owner, json={"decision": "approve"}
+        ).raise_for_status()
+        monkeypatch.setattr(outbound_module, "lookup_repo", leaves)
+        answer = client.post(f"/outbound/{rid}/execute", headers=member)
+        assert answer.status_code == 200 and answer.json()["full_name"] == "test/demo"
+        assert client.get("/outbound", headers=member).status_code == 401
+        listed = client.get("/outbound", headers=owner).json()["requests"]
+        assert [one["outcome"] for one in listed if one["id"] == rid] == ["succeeded"]
+
+
+def test_only_a_refusal_or_no_connection_is_surely_a_failure():
+    def status(code):
+        request = httpx.Request("POST", "https://provider.example")
+        return httpx.HTTPStatusError(
+            "no", request=request, response=httpx.Response(code, request=request)
+        )
+
+    sure = [status(401), status(429), httpx.ConnectError("x"), httpx.ConnectTimeout("")]
+    unsure = [status(500), status(504), httpx.ReadTimeout("x"), KeyError("id"), None]
+    assert all(map(outbound_module.turned_away, sure))
+    assert not any(map(outbound_module.turned_away, unsure))

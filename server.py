@@ -755,7 +755,7 @@ app.include_router(federation.routes(access, store, policy))
 app.include_router(grants.routes(access))
 app.include_router(resources.routes(access))
 app.include_router(plugins.routes(access))
-app.include_router(outbound.routes(access, audit, secret_store))
+app.include_router(outbound.routes(access, audit, secret_store, store.connect))
 app.include_router(missions.routes(access, policy))
 app.include_router(collaboration.routes(access, policy, audit))
 

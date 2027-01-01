@@ -264,7 +264,7 @@ def run_hosted(body: Hosted, x_provider_key: str):
                 x_provider_key, "[redacted]"
             ),
             # The provider's name for the call, to look it up on their side.
-            "id": data.get("id"),
+            "id": str(data.get("id") or "").replace(x_provider_key, "[redacted]"),
         }
     except (
         httpx.HTTPError,

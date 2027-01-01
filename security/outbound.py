@@ -1,13 +1,16 @@
 """One approval authorizes exactly one stored request before its deadline."""
 
+import logging
 from typing import Literal
 from uuid import uuid4
 
 import httpx
+import psycopg
 from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from security.access_control import act
 from security.plugins import (
     Hosted,
     Repository,
@@ -18,6 +21,7 @@ from security.plugins import (
 )
 from security.vault import SecretStore
 
+LOG = logging.getLogger(__name__)
 SCHEMA = """
 create table if not exists outbound_requests(
  id text primary key, room bigint, plugin text, applicant text, params jsonb, reason text,
@@ -60,7 +64,15 @@ def protected(db, room):
         raise HTTPException(403, "Protected rooms only.")
 
 
-def routes(access, audit, secrets: SecretStore):
+def turned_away(problem):
+    """Whether the request surely had no effect: it was refused or never arrived. An error
+    of the server or a gateway (5xx) can come after the work was done."""
+    if isinstance(problem, httpx.HTTPStatusError):
+        return problem.response.status_code < 500
+    return isinstance(problem, (httpx.ConnectError, httpx.ConnectTimeout))
+
+
+def routes(access, audit, secrets: SecretStore, connect):
     router = APIRouter()
 
     @router.put("/vault/hosted")
@@ -227,29 +239,25 @@ def routes(access, audit, secrets: SecretStore):
                 result = run_hosted(Hosted.model_validate(params), key)
         except HTTPException as error:
             # Where the request may have arrived, it may also have been charged.
-            answered = isinstance(
-                error.__cause__, (httpx.HTTPStatusError, httpx.ConnectError)
-            )
-            unknown = plugin == "hosted" and not answered
-            record(
-                rid,
-                actor,
-                authorization,
-                "unknown" if unknown else "failed",
-                str(error.detail),
-            )
+            unknown = plugin == "hosted" and not turned_away(error.__cause__)
+            outcome = "unknown" if unknown else "failed"
+            record(room, rid, actor, outcome, str(error.detail))
             raise
-        record(
-            rid, actor, authorization, "succeeded", external=str(result.get("id") or "")
-        )
+        record(room, rid, actor, "succeeded", external=str(result.get("id") or ""))
         return result
 
-    def record(rid, actor, authorization, outcome, problem=None, external=""):
-        with access(authorization, "outbound.execute") as (db, room, _):
-            db.execute(
-                """update outbound_requests set outcome=%s,problem=%s,external_id=%s
-                where id=%s and room=%s and applicant=%s and state='used'""",
-                (outcome, problem, external[:200] or None, rid, room, actor),
-            )
+    def record(room, rid, actor, outcome, problem=None, external=""):
+        """Keep the outcome. The request was made, so this asks for no right again, and a
+        failure here must not hide an answer that may have been paid for."""
+        try:
+            with connect() as db:
+                act(db, actor)
+                db.execute(
+                    """update outbound_requests set outcome=%s,problem=%s,external_id=%s
+                    where id=%s and room=%s and applicant=%s and state='used'""",
+                    (outcome, problem, external[:200] or None, rid, room, actor),
+                )
+        except psycopg.Error as error:
+            LOG.error("An outcome was not recorded: %s", type(error).__name__)
 
     return router
