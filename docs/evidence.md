@@ -10,6 +10,7 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M112: one stage for each state; a board task moves into the mission once; a board result waits in the inbox | `tests/test_one_task_system.py`, `tests/test_control_room.py`, `tests/test_planning.py`, `tests/test_review_fixes.py` | test | Whether people understand the words (pilot, M117) |
 | M109 and M111 screens load without script errors from a fresh copy started with `./costra start` | scripted browser walk, 2027-01-01, Linux container | browser | Other browsers, phones, macOS, Windows |
 | M113: accepting does not publish; one decision per commit; a failed publication is not shown as done and is not retried by itself; a lost answer does not open a second pull request; a rewritten base stops the push; external requests and unknown tool results are recorded | `tests/test_repository.py`, `tests/test_review_inbox.py`, `tests/test_tool_runtime.py` | test, with local Git repositories and a stand-in for GitHub | A real GitHub repository and token (R23); a real provider; a real passkey device |
+| M114: a mission reads back in order without running anything; failures keep a reason; after a model timeout, an unavailable provider, a lost database or a dropped tool connection the records agree and nothing outside is repeated | `tests/test_replay.py`, `tests/test_failures.py`, `tests/test_concurrency.py` | test, with injected faults | Faults on real networks and computers; missions longer than 2,000 events |
 
 ## Runs
 

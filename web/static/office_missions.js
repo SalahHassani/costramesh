@@ -264,7 +264,7 @@ const officeMissions=ui=>{
   }
   frame.append(area);return frame
  }
- const names=['Overview','Task Graph','Agents','Conversation','Files','Shared Memory','Execution Trace','Usage','Reviews']
+ const names=['Overview','Task Graph','Agents','Conversation','Files','Shared Memory','Execution Trace','Replay','Usage','Reviews']
  async function one(view,selection){
   const revision=selection.revision,tab=names.includes(selection.tab)?selection.tab:'Overview',body=typed('div','','officeColumn')
   let item=await request('/office/missions/'+revision)
@@ -274,10 +274,22 @@ const officeMissions=ui=>{
   text.firstChild.className='officeLink';head.append(text,badge(words[item.state],looks[item.state]))
   panel.append(head,tabs(names,tab,next=>navigate('Missions',{revision,tab:next})))
   if(item.until&&!['Overview','Task Graph'].includes(tab))panel.append(typed('p','This objective was replaced. The page shows the work that was done while it was valid.','officeMuted'))
-  const draw={Overview:summary,'Task Graph':tasks,Agents:staff,Conversation:view=>ui.conversation(view,new Set(item.tasks.map(task=>task.key))),Files:files,'Shared Memory':view=>ui.pages['Shared Memory'](view),'Execution Trace':view=>ui.pages['Audit Trail'](view,selection.task),Usage:usage,Reviews:reviews}[tab]
-  if([summary,tasks,staff,files,usage,reviews].includes(draw))panel.append(body)
+  const draw={Overview:summary,'Task Graph':tasks,Agents:staff,Conversation:view=>ui.conversation(view,new Set(item.tasks.map(task=>task.key))),Files:files,'Shared Memory':view=>ui.pages['Shared Memory'](view),'Execution Trace':view=>ui.pages['Audit Trail'](view,selection.task),Usage:usage,Reviews:reviews,Replay:replayed}[tab]
+  if([summary,tasks,staff,files,usage,reviews,replayed].includes(draw))panel.append(body)
   const read=async()=>{item=await request('/office/missions/'+revision);return item}
   await draw(view)
+  // Read back from the records. It runs nothing, so looking twice changes nothing.
+  async function replayed(){
+   await source(view,()=>request('/office/missions/'+revision+'/replay'),found=>{
+    const parts=[typed('p','This is what was recorded, in order. Nothing is run again: no model is asked and nothing is sent.','officeMuted')]
+    if(found.inconsistencies?.length)parts.push(typed('h4','Records that disagree'),...found.inconsistencies.map(text=>typed('p',text,'officeAlert')))
+    parts.push(typed('h4','What did not finish, and why'),found.failures.length?table(['Task','Who or what','State','Tries','Reason'],found.failures.map(item=>[item.task,item.agent,item.state,item.attempts,item.reason])):empty('Nothing failed.'))
+    if(found.actions.length)parts.push(typed('h4','Tool calls'),table(['Tool','Task','State','Decided by','Outside effect'],found.actions.map(item=>[item.tool,item.task,item.state+(item.verification==='person'?' (a person checked)':''),item.approver||'',item.side_effect?'yes':'no'])))
+    parts.push(typed('h4','In order'),found.events.length?table(['When','What','Who','Task'],found.events.map(item=>[time(item.at),ui.trail.title(item.kind),item.actor,item.task||''])):empty('Nothing was recorded.'))
+    if(found.more)parts.push(typed('p','Only the first '+found.events.length+' events are shown. The Execution Trace has the rest.','officeMuted'))
+    swap(body,parts)
+   })
+  }
   async function summary(){
    await source(view,async()=>[await read(),item.until?null:await request('/office/overview')],([found,office])=>{
     const stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.stage)),parts=[]

@@ -9,12 +9,20 @@ from types import SimpleNamespace
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from agents import agent_contract, ledger, usage, worker_status
 from core.work_records import people_only
 from knowledge import shared_memory
-from missions import analytics, footprint, operations, planning, repositories, stages
+from missions import (
+    analytics,
+    footprint,
+    operations,
+    planning,
+    replay,
+    repositories,
+    stages,
+)
 from security import events as security
 from security import grants
 from security.access_control import protected
@@ -1421,6 +1429,28 @@ def routes(access):
                 raise HTTPException(404, "There is no such mission.")
             found = mission(db, room, int(revision))
             return found if coordinator else {**found, "usage": None}
+
+    @router.get("/missions/{revision}/replay")
+    def replayed(
+        revision: str,
+        authorization: str = Header(),
+        after: int = Query(default=0, ge=0),
+    ):
+        """What happened, read from the records. Nothing is run or changed."""
+        with access(authorization, "read") as (db, room, actor):
+            coordinator = reader(db, room, actor)
+            if not revision.isdecimal() or len(revision) > 9:
+                raise HTTPException(404, "There is no such mission.")
+            found = next(iter(missions(db, room, only=int(revision))), None)
+            if not found:
+                raise HTTPException(404, "There is no such mission.")
+            told = replay.record(db, room, found["created"], found["until"], after)
+            return {
+                **told,
+                "failures": replay.failures(told),
+                # The records of the whole sandbox, so only for those who run it.
+                "inconsistencies": replay.check(db, room) if coordinator else None,
+            }
 
     @router.get("/agents/{agent}")
     def record_of(agent: str, authorization: str = Header()):
