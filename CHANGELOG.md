@@ -7,7 +7,12 @@
   - A refused task action said only "Task action denied". It now says who may do it.
   - The tool for tasks did not name its actions, text files needed base64, and an agent could only wait for messages with its name. All three are there now.
   - An agent was listed twice under Participants.
-
+- **Security check of the whole product for 0.2.0**, front end and back end, made by a second AI model of this project, not by an outside person. Seven faults found and fixed ([S17 to S23](docs/threat-model.md#found-by-the-check-of-the-whole-product-for-020), [what was not read](docs/review-scope.md#check-of-the-whole-product-2027-01-01)):
+  - Some texts took minutes to compare or to read, and the server or a worker waited. Every such step now has a limit.
+  - A code change that was cut, or that held hidden characters, looked complete to the person who approves it. The page now says what is missing and writes hidden characters out.
+  - **After a restore, public receipts are withdrawn**, because a backup cannot know which ones were withdrawn later. Publish them again, or restore with `--keep-members`.
+  - The digest of a restricted file and the names of other members' private agents are no longer shown to everybody.
+  - Refused connections of the message stream count against the address.
 - **M120, 0.2.0 release candidate:** version 0.2.0, [release notes](docs/releases/v0.2.0.md) and a [qualification report](docs/releases/v0.2.0-qualification.md). Not tagged, signed or published: the security review and the developer pilot are not done.
 - **M119, install and recovery:** a clean install, an upgrade from 0.1.0, backup, restore, roll back and a killed server were [tried by hand](docs/operations-check.md). A failed start now says the reason, and an update of a copy with its own commits no longer blames the internet.
 - **M118, team size:** `python -m examples.team_size` measures how runs queue, with no model. The built-in worker did two at a time however many agents there were; `MESH_WORKER_LANES` now sets 1 to 8. [What was measured and what was not](docs/team-sizing.md).

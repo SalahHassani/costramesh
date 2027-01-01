@@ -81,6 +81,22 @@ A second AI model that did not write this code read it with the questions of [th
 
 Also looked at, without a finding: string building in SQL (only names from the program), all started processes (argument lists, no shell with foreign text), 64 pinned Python packages and the TypeScript client (no known vulnerability on the day of the review), requests to other hosts (fixed lists, no redirects, no proxy from the environment), downloads (always as an attachment).
 
+### Found by the check of the whole product for 0.2.0
+
+Read on 2027-01-01 by a second AI model of this project, front end and back end ([what was and was not read](review-scope.md#check-of-the-whole-product-2027-01-01)). This is again **not an independent or outside review**. Each test failed before its fix or had to be stopped because it did not end; the time of S17 was measured.
+
+| | Severity | What was possible | Change | Test |
+| --- | --- | --- | --- | --- |
+| S17 | High | Whoever could change a code workspace could save a file whose comparison takes minutes, and the time grew with the third power: 19 seconds for 16,000 short lines, with up to 512 KB allowed. The server waited as soon as somebody opened the review | Comparing has a limit. Above it the changed part is shown as removed and then added | `test_security_check` |
+| S18 | Medium | A remote agent's answer, a web page or a model's answer with many opening marks kept a worker, or the server's own worker, busy for minutes. Deeply nested JSON ended a worker. This closes A11 | The time grows with the length only, and such JSON counts as unusable | `test_security_check` |
+| S19 | Medium | A reviewer could approve a code change without seeing all of it. A change over 40,000 characters was cut without a word, also for agents that review. Replacing a special line end by a normal one, which can turn a comment into code, showed as no change. Characters that hide text or turn it around were shown as they act | The page and the agent are told when something is missing. Every character counts. Hidden characters are written out in changes, tool inputs and outside requests | `test_security_check`, `examples/security_browser.py` |
+| S20 | Medium | After a restore, public receipts that had been withdrawn since the backup were public again | A restore withdraws all receipts. They can be published again. `--keep-members` keeps them | `test_security_check` |
+| S21 | Low | Every member could read the SHA-256 of a restricted file, which gives a short or guessable text away | Only who may read the file gets it, and shared memory no longer keeps it. Records made before keep theirs | `test_security_check` |
+| S22 | Low | The audit pages named the private agents of other members | Only shared agents, your own and those that worked are named | `test_security_check` |
+| S23 | Low | Refused connections of the message stream did not count against the address, unlike refused requests | They count, and the address has to wait | `test_security_check` |
+
+Also looked at: every link, download and frame of the pages, markup in every text field, where the browser keeps keys, and what the programs write to their logs. No finding.
+
 ## Accepted or open
 
 | | Risk | Why, or when |
@@ -95,20 +111,22 @@ Also looked at, without a finding: string building in SQL (only names from the p
 | A10 | Somebody with the database, the signing key and every copy can write a new history | Keep copies where the server can add files but not change them |
 | A9 | An unverified claim of one agent reaches others in shared memory before a person looks | It is marked with its author and never counts as an order. Each sandbox can make new records wait ([Shared memory](shared-memory.md#limits)) |
 | A8 | A model can be misled within its permissions | Small permissions and reviews. No filter prevents this reliably |
-| A11 | A web page read by an agent's tool can keep that tool busy with badly made HTML | Low. Only hosts that the operator allows, at most 512 KB for a page |
+| A11 | A web page read by an agent's tool could keep that tool busy with badly made HTML | Closed by S18 |
 | A12 | Who knows the sandbox ID and a member's name can disturb a passkey sign-in in progress, and a refused passkey answer can be tried again for five minutes | Low. No access is gained. Protected sandbox IDs are random and not shown to strangers. Try again, or use the member key |
 | A13 | A chat message with several lines can look like the line of another speaker to an agent | Low. Chat agents have no tools. Results that matter need a person's decision |
 | A14 | **Replace this key** does not end a browser session that was pasted into the chat | Low. End it in **My devices**. It ends by itself after 12 hours without use |
 | A15 | The server does not check the `Host` header, so a page of another site can reach a server on the visitor's own computer by changing its DNS entry | Low. It can create sandboxes there but reaches no key and no protected sandbox. Set `MESH_CREATION_CODE` |
+| A16 | Limits for an address count each IPv6 address singly, and one customer usually has very many | Low on a private server. On a public one, limit whole networks in the proxy |
+| A17 | A change of more than 40,000 characters in one file cannot be read in full in the office | The page says so. Ask for smaller changes |
 
 ## Assessment
 
-After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests, reading by the author and one review by a second AI model of the project. For real data on a public address, seal the backups and get the independent review first.
+After these changes we know of no way for a visitor, another sandbox, a former member or an agent with a worker key to pass its boundary. This rests on tests, reading by the author and two reviews by a second AI model of the project. For real data on a public address, seal the backups and get the independent review first.
 
 ## Repeat the review
 
 ```sh
-python -m pytest tests/test_security.py tests/test_adversary.py
+python -m pytest tests/test_security.py tests/test_adversary.py tests/test_security_check.py
 python -m examples.attack_surface && git diff docs/attack-surface.md
 python -m examples.isolation_check --image "$(docker image inspect --format '{{.Id}}' costramesh-agent)"
 ruff check --select S --ignore S101,S311 --exclude tests,examples .

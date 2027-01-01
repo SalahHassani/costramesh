@@ -35,7 +35,7 @@ Every one of these is listed with its steps in [real runs](real-runs.md), and al
 
 ## Known risks
 
-Open and accepted risks are numbered in [the threat model](threat-model.md#accepted-or-open) (A1 to A15). The ones that matter most before others rely on it:
+Open and accepted risks are numbered in [the threat model](threat-model.md#accepted-or-open) (A1 to A17). The ones that matter most before others rely on it:
 
 - A model can be misled within the permissions it has (A8), and an unchecked claim of one agent can reach others (A9).
 - The account that runs the application owns its tables (A5), so the append-only records depend on the signed copies kept elsewhere (A10).

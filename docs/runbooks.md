@@ -108,7 +108,7 @@ After a restore from an older backup, `verify --copies` lists what happened afte
 
 6. `docker compose up -d --wait`, then run the check.
 7. Point the host name to the new host, and run the check from another computer.
-8. Nobody can tell from a backup who lost access after it was made. **Therefore no key of a member or worker works after a restore.** Each owner opens the start page, enters name, sandbox ID and owner token under **Returning owner**, and chooses **Get a new member key**. Then they give new keys to the members and workers that should still have access. `--keep-members` leaves member keys valid. Use it only if you know that nobody was removed since the backup.
+8. Nobody can tell from a backup who lost access after it was made. **Therefore no key of a member or worker works after a restore.** Each owner opens the start page, enters name, sandbox ID and owner token under **Returning owner**, and chooses **Get a new member key**. Then they give new keys to the members and workers that should still have access. `--keep-members` leaves member keys valid. Use it only if you know that nobody was removed since the backup. Public receipts are withdrawn for the same reason, unless that option is set. Publish them again where needed.
 9. Tell people that invitations are gone, running work was stopped and can be started again, and unfinished model calls are indeterminate. If the ID of an open sandbox was replaced since the backup, replace it again.
 
 ## An agent's computer is gone

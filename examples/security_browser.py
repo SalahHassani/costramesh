@@ -126,6 +126,9 @@ def main():
                 check(name + " detail")
         assert shown >= 6, f"The text was visible on only {shown} pages"
         assert not dialogs and not errors, (dialogs, errors)
+        # What a person approves must not hide or turn text. Ordinary text stays.
+        written = page.evaluate("text => visible(text)", "a\u202eb\u2028c\rd\té\r\n")
+        assert written == "a\\u{202e}b\\u{2028}c\\u{d}d\té\r\n", written
         # The same text as markup does run, so the checks above can fail.
         page.evaluate("text => { document.body.innerHTML = text }", ATTACK)
         page.wait_for_function("typeof owned !== 'undefined'")

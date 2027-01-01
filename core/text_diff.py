@@ -1,9 +1,10 @@
 """The lines that differ between two texts, in a time that no text can stretch.
 
-`difflib` alone needs hours for some texts of half a megabyte, and the whole server waits.
+`difflib` alone can need hours for texts of half a megabyte, and the whole server waits.
 """
 
 from difflib import SequenceMatcher
+from typing import Any
 
 # Lines of one side times lines of the other, for everything that one answer compares.
 WORK = 40_000_000
@@ -42,11 +43,12 @@ def unified(before, after, old_name, new_name, left=None):
         tail += 1
     a, b = old[head : len(old) - tail], new[head : len(new) - tail]
     work = len(a) * len(b)
-    middle = [("replace", 0, len(a), 0, len(b))]
+    middle: list[Any] = [("replace", 0, len(a), 0, len(b))]
     if work <= min(ONE, left[0]):
         left[0] -= work
         middle = SequenceMatcher(None, a, b).get_opcodes()
-    matcher = SequenceMatcher(None, "", "")
+    # The standard grouping into hunks, for steps that were found here.
+    matcher: Any = SequenceMatcher(None, "", "")
     matcher.opcodes = [
         ("equal", 0, head, 0, head),
         *((kind, *(head + n for n in place)) for kind, *place in middle),
