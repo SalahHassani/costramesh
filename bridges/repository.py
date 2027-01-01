@@ -335,6 +335,17 @@ class Pulls:
         """
         repository, branch = self.repository, item["branch"]
         repository.fetch()
+        if repository.git(
+            "merge-base",
+            "--is-ancestor",
+            item["base"],
+            repository.base(),
+            check=False,
+        )[0]:
+            # Publishing now could bring back history that was taken off the branch.
+            raise GitError(
+                "The base branch was rewritten since this work started. Run the task again."
+            )
         remote = f"refs/remotes/origin/{branch}"
         if repository.git("rev-parse", "--verify", "--quiet", remote, check=False)[0]:
             self.push(item)
@@ -359,7 +370,8 @@ class Pulls:
                 "-p",
                 item["base"],
                 "-m",
-                f"{item['title']}\n\nCostraMesh run {item['run']}, accepted state of {item['head']}",
+                f"{item['title']}\n\nCostraMesh run {item['run']}, accepted state of {item['head']}"
+                + (f"\n\n{item['trailers']}" if item.get("trailers") else ""),
             )
             repository.git(
                 "push",
@@ -378,9 +390,14 @@ class Pulls:
         }
         url = f"{self.api}/repos/{self.name}/pulls"
         with httpx.Client(timeout=60, headers=headers) as http:
-            reply = http.post(
+            mine = {"head": f"{self.name.split('/')[0]}:{branch}"}
+            # An earlier try may have opened it before its answer arrived.
+            if already := self.existing(http, url, mine):
+                return already
+            reply = self.send(
+                http,
                 url,
-                json={
+                {
                     "title": item["title"],
                     "head": branch,
                     "base": repository.base_name(),
@@ -388,16 +405,26 @@ class Pulls:
                     "draft": True,
                 },
             )
-            if reply.status_code == 422:
-                # An earlier try may have opened it before its answer arrived.
-                found = http.get(
-                    url, params={"head": f"{self.name.split('/')[0]}:{branch}"}
-                )
-                if found.is_success and found.json():
-                    return found.json()[0]["html_url"]
+            if reply.status_code == 422 and (already := self.existing(http, url, mine)):
+                return already
         if not reply.is_success:
             raise GitError(f"GitHub refused the pull request ({reply.status_code}).")
         return reply.json()["html_url"]
+
+    @staticmethod
+    def existing(http, url, mine):
+        found = http.get(url, params=mine)
+        return found.json()[0]["html_url"] if found.is_success and found.json() else ""
+
+    @staticmethod
+    def send(http, url, body):
+        try:
+            return http.post(url, json=body)
+        except httpx.TransportError as problem:
+            raise GitError(
+                "No answer came from GitHub, so the pull request may exist. "
+                "Publishing again looks for it first."
+            ) from problem
 
 
 def branch_of(task, run):

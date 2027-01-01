@@ -845,8 +845,50 @@ class Grant(BaseModel):
     skip_approval: bool = False
 
 
+class Checked(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    happened: bool
+    note: str = Field(default="", max_length=400)
+
+
+def checked(db, room, xid, actor, body):
+    """A person looked at an action whose result is unknown. Only then may it repeat."""
+    row = db.execute(
+        """update tool_executions set state=%s,verification='person',error=%s
+        where room=%s and id=%s and state='indeterminate' returning task,tool""",
+        (
+            "completed" if body.happened else "failed",
+            f"{actor} checked: it {'happened' if body.happened else 'did not happen'}. "
+            f"{body.note}".strip(),
+            room,
+            xid,
+        ),
+    ).fetchone()
+    if not row:
+        raise HTTPException(409, "This action has no unknown result any more.")
+    event(
+        db,
+        room,
+        row[0],
+        actor,
+        "agent.tool.checked",
+        execution=str(xid),
+        tool=row[1],
+        happened=body.happened,
+        note=body.note,
+    )
+    return {"state": "completed" if body.happened else "failed"}
+
+
 def routes(access):
     router = APIRouter(prefix="/tools")
+
+    @router.post("/executions/{xid}/checked")
+    def looked(xid: UUID, body: Checked, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            people_only(db, room, actor)
+            return checked(db, room, xid, actor, body)
 
     @router.get("/registry")
     def listing(authorization: str = Header()):

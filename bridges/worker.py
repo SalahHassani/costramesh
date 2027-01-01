@@ -294,6 +294,7 @@ class Worker:
                 if self.container or self.runtime.contained or self.options.commands
                 else []
             ),
+            *(["repository.publish"] if self.pulls else []),
         ]
 
     def register(self):
@@ -402,7 +403,7 @@ class Worker:
                     job.stop("The server could not be reached before the lease ended.")
 
     def publish(self):
-        """Open pull requests for accepted changes that this computer still holds."""
+        """Open pull requests that a person asked for, of changes this computer holds."""
         if not self.pulls or "repository.pulls" not in self.accepts:
             return
         if time.monotonic() - self.published < PULL_SECONDS:
@@ -412,7 +413,7 @@ class Worker:
             reply = self.gateway.send("GET", "pulls")
             for item in reply.json() if reply.is_success else []:
                 if (
-                    item["run"] in self.failed
+                    f"{item['run']}:{item.get('attempt')}" in self.failed
                     or item["repository"] != self.repository.name
                 ):
                     continue
@@ -429,7 +430,7 @@ class Worker:
                     self.say(f"Opened a draft pull request: {url}")
                 except (GitError, httpx.HTTPError, ValueError, KeyError) as problem:
                     error = short(str(problem), 300)
-                    self.failed.add(item["run"])
+                    self.failed.add(f"{item['run']}:{item.get('attempt')}")
                     self.say(f"Could not open a pull request. {error}")
                 self.gateway.send(
                     "POST", f"pulls/{item['run']}", json={"url": url, "error": error}

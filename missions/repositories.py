@@ -4,13 +4,17 @@ The server keeps what a person reviews: the commit ids, their subjects and the d
 never receives the repository address with a password, or any Git credential.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
+from uuid import UUID
 
+from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from core import redaction
-from core.work_records import event
+from core.work_records import event, people_only
+from security import passkeys
+from security.access_control import protected
 
 SCHEMA = """
 create table task_changes(
@@ -26,6 +30,12 @@ Path = Annotated[str, Field(min_length=1, max_length=4096)]
 PULLS = """
 alter table task_changes add redacted boolean not null default false,
  add pull_url text, add pull_error text;
+"""
+
+# Accepting a result and sending it to GitHub are two decisions.
+CONFIRM = """
+alter table task_changes add publish_state text check(publish_state in ('approved','declined')),
+ add publish_by text, add publish_attempts integer not null default 0;
 """
 
 DIFF = 420 * 1024
@@ -88,10 +98,18 @@ def save(db, room, run, body):
 
 def load(db, room, run):
     row = db.execute(
-        f"select {','.join(FIELDS)},redacted,pull_url,pull_error from task_changes where room=%s and run=%s",
+        f"""select {",".join(FIELDS)},redacted,pull_url,pull_error,publish_state,publish_by
+        from task_changes where room=%s and run=%s""",
         (room, run),
     ).fetchone()
-    names = (*FIELDS, "redacted", "pull_url", "pull_error")
+    names = (
+        *FIELDS,
+        "redacted",
+        "pull_url",
+        "pull_error",
+        "publish_state",
+        "publish_by",
+    )
     return dict(zip(names, row)) if row else None
 
 
@@ -118,15 +136,29 @@ ACCEPTED = """from task_changes c
 
 
 def waiting(db, room, agent):
-    """Accepted changes that have no pull request yet, with the text for one."""
+    """Changes that a person asked to publish, with the text for the pull request."""
     found = db.execute(
         f"""select c.run,c.head,c.base,c.branch,c.repository,r.task,
-        r.checkpoint,w.body->>'title',w.accepted,a.name {ACCEPTED.replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
-        order by r.created limit 10""",
+        r.checkpoint,w.body->>'title',w.accepted,a.name,c.publish_by,c.publish_attempts
+        {ACCEPTED.replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
+        and c.publish_state='approved' order by r.created limit 10""",
         (room, agent),
     ).fetchall()
     result = []
-    for run, head, base, branch, repository, task, held, title, by, name in found:
+    for (
+        run,
+        head,
+        base,
+        branch,
+        repository,
+        task,
+        held,
+        title,
+        by,
+        name,
+        approver,
+        attempt,
+    ) in found:
         result.append(
             {
                 "run": str(run),
@@ -136,9 +168,33 @@ def waiting(db, room, agent):
                 "repository": repository,
                 "title": redaction.redact(f"{task}: {title}")[:200],
                 "body": redaction.redact(describe(db, room, run, task, name, by, held)),
+                # Who made it, who accepted it and who let it leave, for the commit.
+                "trailers": redaction.redact(
+                    f"Agent: {name}\nAccepted-by: {by}\nPublication-approved-by: {approver}"
+                ),
+                "attempt": attempt,
             }
         )
     return result
+
+
+def publishable(db, room):
+    """Accepted changes that wait for a person to say whether they go to GitHub.
+
+    One that failed comes back here: a retry is always somebody's decision. Only changes of
+    an agent whose worker can open pull requests are offered.
+    """
+    return db.execute(
+        f"""select c.run,c.head,c.repository,c.branch,r.task,w.body->>'title',w.accepted,
+        a.name,c.pull_error,cardinality(array(select 1 from jsonb_array_elements(c.conflicts))),
+        c.updated
+        {ACCEPTED.replace("c.room=%s and r.agent=%s", "c.room=%s").replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
+        and c.publish_state is null and exists(select 1 from gateway_workers g
+          where g.room=c.room and g.agent=r.agent
+          and g.details->'capabilities' ? 'repository.publish')
+        order by r.created limit 50""",
+        (room,),
+    ).fetchall()
 
 
 def describe(db, room, run, task, agent, accepted_by, checkpoint):
@@ -192,25 +248,78 @@ def describe(db, room, run, task, agent, accepted_by, checkpoint):
 
 
 def report(db, room, agent, run, url, error):
-    """Record what the worker did. Only an accepted change takes a report."""
+    """Record what the worker did. Only a change that a person asked to publish takes it."""
     found = db.execute(
-        f"select r.task,c.head {ACCEPTED} and c.run=%s", (room, agent, run)
+        f"select r.task,c.head {ACCEPTED} and c.run=%s and c.publish_state='approved'",
+        (room, agent, run),
     ).fetchone()
     if not found:
         return False
+    if not url:
+        # The approval is used up, so nothing is tried again until a person asks.
+        error = redaction.redact(error) or "No address came back."
     db.execute(
-        "update task_changes set pull_url=%s,pull_error=%s where room=%s and run=%s",
-        (url or None, redaction.redact(error) or None, room, run),
+        """update task_changes set pull_url=%s,pull_error=%s,
+        publish_state=case when %s then publish_state end where room=%s and run=%s""",
+        (url or None, None if url else error, bool(url), room, run),
     )
-    if url:
-        event(
-            db,
-            room,
-            found[0],
-            f"agent:{agent}",
-            "agent.change.published",
-            run=str(run),
-            head=found[1],
-            url=url,
-        )
+    event(
+        db,
+        room,
+        found[0],
+        f"agent:{agent}",
+        "agent.change.published" if url else "agent.change.publish_failed",
+        run=str(run),
+        head=found[1],
+        **({"url": url} if url else {"reason": error}),
+    )
     return True
+
+
+class Decision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["publish", "decline"]
+    # The commit that was read. A later one needs a new decision.
+    head: Sha
+
+
+def decide(db, room, run, actor, body):
+    """One person's word on whether one accepted commit leaves this sandbox."""
+    found = db.execute(
+        f"""select r.task,c.head {ACCEPTED.replace("c.room=%s and r.agent=%s", "c.room=%s")}
+        and c.run=%s and c.publish_state is null for update of c""",
+        (room, run),
+    ).fetchone()
+    if not found or found[1] != body.head:
+        raise HTTPException(409, "This change is no longer waiting to be published.")
+    publish = body.decision == "publish"
+    db.execute(
+        """update task_changes set publish_state=%s,publish_by=%s,pull_error=null,
+        publish_attempts=publish_attempts+%s where room=%s and run=%s""",
+        ("approved" if publish else "declined", actor, int(publish), room, run),
+    )
+    event(
+        db,
+        room,
+        found[0],
+        actor,
+        "agent.change.publish_approved" if publish else "agent.change.publish_declined",
+        run=str(run),
+        head=body.head,
+    )
+    return {"state": "approved" if publish else "declined"}
+
+
+def routes(access):
+    router = APIRouter(prefix="/repository")
+
+    @router.post("/changes/{run}")
+    def decided(run: UUID, body: Decision, authorization: str = Header()):
+        with access(authorization, "mission.manage") as (db, room, actor):
+            protected(db, room)
+            people_only(db, room, actor)
+            # It writes to a repository in the owner's name.
+            passkeys.require_here(db, room, actor, authorization)
+            return decide(db, room, run, actor, body)
+
+    return router

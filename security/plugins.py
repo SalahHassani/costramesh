@@ -262,7 +262,9 @@ def run_hosted(body: Hosted, x_provider_key: str):
         return {
             "text": data["choices"][0]["message"]["content"].replace(
                 x_provider_key, "[redacted]"
-            )
+            ),
+            # The provider's name for the call, to look it up on their side.
+            "id": data.get("id"),
         }
     except (
         httpx.HTTPError,

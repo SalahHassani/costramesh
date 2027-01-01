@@ -39,7 +39,7 @@ from missions import (
 from security import audit_chain, membership, passkeys, trust
 from security import events as security
 
-VERSION = 54
+VERSION = 55
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -246,6 +246,9 @@ def migrate(db, previous):
     if previous < 54:
         db.execute(receipts.SCHEMA)
         db.execute("update mesh_schema set revision=54")
+    if previous < 55:
+        db.execute(repositories.CONFIRM)
+        db.execute("update mesh_schema set revision=55")
 
 
 def rollback_indexes(db):

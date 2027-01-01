@@ -76,6 +76,7 @@ from missions import (
     orchestration,
     planning,
     receipts,
+    repositories,
     tasks,
     teamwork,
     templates,
@@ -622,6 +623,7 @@ app.include_router(conversations.routes(access))
 app.include_router(leaks.routes(access))
 app.include_router(rights.routes(access, session, store))
 app.include_router(passkeys.routes(access, session, store, audit))
+app.include_router(repositories.routes(access))
 app.include_router(roster.routes(access))
 app.include_router(chat_turns.routes(access, session, chat_changed))
 app.include_router(connect.routes(access, session, store))

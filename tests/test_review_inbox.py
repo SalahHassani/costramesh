@@ -3,10 +3,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
+from fastapi import HTTPException
 from test_control_room import desk, get, waiting  # noqa: F401
 from test_membership import apply, key_join
 
 import server
+from security import outbound as outbound_module
 from security import plugins
 from web import notify
 
@@ -111,3 +113,26 @@ def test_a_plan_decision_is_in_the_history_with_the_person(desk):  # noqa: F811
         assert not [
             row for row in db.execute(notify.WAITING).fetchall() if "plan:" in row[0]
         ]
+
+
+def test_a_used_request_says_whether_it_worked(desk, monkeypatch):  # noqa: F811
+    client, headers, room = desk
+    with outbound(client, headers, room) as (owner, member, ask):
+
+        def send(answer):
+            rid = ask()
+            client.post(
+                f"/outbound/{rid}/review", headers=owner, json={"decision": "approve"}
+            ).raise_for_status()
+            monkeypatch.setattr(outbound_module, "lookup_repo", answer)
+            client.post(f"/outbound/{rid}/execute", headers=member)
+            listed = client.get("/outbound", headers=member).json()["requests"]
+            return next(one for one in listed if one["id"] == rid)
+
+        def refused(_body):
+            raise HTTPException(502, "Public repository unavailable.")
+
+        done = send(refused)
+        assert (done["state"], done["outcome"]) == ("used", "failed")
+        assert done["problem"] == "Public repository unavailable."
+        assert send(lambda _body: {"full_name": "test/demo"})["outcome"] == "succeeded"

@@ -222,6 +222,17 @@ def test_lost_connection_is_recoverable(desk, monkeypatch, side_effect, state):
         team.control(client, headers, rid, "approve_tool").raise_for_status()
     wait_state(client, headers, rid, "verifying")
     assert receipts(client, headers)[0]["state"] == state
+    if not side_effect:
+        return
+    inbox = client.get("/office/approvals", headers=headers).json()
+    [item] = [one for one in inbox if one["kind"] == "outcome"]
+    url = f"/tools/executions/{item['ref']}/checked"
+    body = {"happened": False, "note": "Nothing arrived."}
+    client.post(url, headers=headers, json=body).raise_for_status()
+    assert client.post(url, headers=headers, json=body).status_code == 409
+    receipt = receipts(client, headers)[0]
+    assert (receipt["state"], receipt["verification"]) == ("failed", "person")
+    assert "Nothing arrived." in receipt["error"]
 
 
 def test_web_fetch_only_reaches_approved_hosts(monkeypatch):

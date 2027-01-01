@@ -156,6 +156,16 @@ const officeControl=ui=>{
     const review=decision=>async()=>{await api('/outbound/'+item.ref+'/review',{method:'POST',headers:{'Content-Type':'application/json','X-Owner':owner},body:JSON.stringify({decision})});chosen='';await refresh();await detail();show(true)}
     buttons.append(action('Approve this one request',review('approve'),true),action('Do not send',review('decline')))
    }
+   if(item.kind==='publish'){
+    const decide=decision=>post('/repository/changes/'+item.ref,{decision,head:item.version})
+    buttons.append(action('Publish as a draft pull request',decide('publish'),true),action('Do not publish',decide('decline')),action('Read the change',()=>navigate('Tasks',{task:item.task})))
+   }
+   if(item.kind==='outcome'){
+    const form=typed('div'),note=field(form,'What you saw')
+    const say=happened=>async()=>post('/tools/executions/'+item.ref+'/checked',{happened,note:note.value})()
+    buttons.append(action('It happened',say(true),true),action('It did not happen',say(false)))
+    return [typed('h4','Decide'),typed('p','Check at the other end first.','officeMuted'),form,buttons]
+   }
    if(item.kind==='member'){
     const form=typed('div'),role=field(form,'Role',{type:'select',options:[['worker','Worker, takes part'],['observer','Observer, only reads']]})
     buttons.append(action('Let them in',async()=>post('/membership/requests/'+item.ref,{action:'approve',role:role.value})(),true),action('Turn down',post('/membership/requests/'+item.ref,{action:'reject'})))

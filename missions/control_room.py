@@ -14,7 +14,7 @@ from fastapi import APIRouter, Header, HTTPException
 from agents import agent_contract, ledger, usage, worker_status
 from core.work_records import people_only
 from knowledge import shared_memory
-from missions import analytics, footprint, operations, planning, stages
+from missions import analytics, footprint, operations, planning, repositories, stages
 from security import events as security
 from security import grants
 from security.access_control import protected
@@ -121,6 +121,16 @@ KINDS = {
         "The task of the chat board is done.",
         "The worker gets it back with your explanation.",
     ),
+    "publish": (
+        "Publish to GitHub",
+        "The worker pushes a new branch with this one change and opens a draft pull request.",
+        "Nothing leaves. The change stays on the computer that made it.",
+    ),
+    "outcome": (
+        "Action with an unknown result",
+        "You say that you checked and it happened. It is not repeated.",
+        "You say that you checked and it did not happen. The agent may ask for it again.",
+    ),
     "outbound": (
         "External request",
         "The member may send exactly this request once, within 15 minutes.",
@@ -128,7 +138,7 @@ KINDS = {
     ),
 }
 # These need more than "yes" or "no": somebody has to read them first.
-SECURITY = ("member", "file", "tool_change", "connection", "outbound")
+SECURITY = ("member", "file", "tool_change", "connection", "outbound", "publish")
 
 
 def approvals(db, room, coordinator=True):
@@ -313,8 +323,54 @@ def approvals(db, room, coordinator=True):
             None,
             [f"{task['owner']} approves it on the task board"],
         )
+    for item in rows(
+        db,
+        """select x.id,x.tool,x.task,x.finished,coalesce(a.name,'Removed agent') as name
+        from tool_executions x left join agents a on a.room=x.room and a.id=x.agent
+        where x.room=%s and x.state='indeterminate' order by x.finished,x.id limit 50""",
+        (room,),
+    ):
+        add(
+            "outcome",
+            item["id"],
+            f"{item['tool']} for task {item['task']}",
+            item["name"],
+            "The connection failed while it ran, so it may or may not have happened.",
+            item["finished"],
+            [item["tool"], f"Task {item['task']}"],
+            task=item["task"],
+        )
     add_mission(db, room, add)
     if coordinator:
+        for (
+            run,
+            head,
+            repository,
+            branch,
+            task,
+            title,
+            accepted,
+            name,
+            error,
+            conflicts,
+            updated,
+        ) in repositories.publishable(db, room):
+            add(
+                "publish",
+                run,
+                f"{title} to {repository}",
+                name,
+                f"{accepted} accepted the result. Publishing is a separate decision.",
+                updated,
+                [
+                    branch,
+                    f"Commit {head[:12]}",
+                    conflicts and f"Conflicts in {conflicts} files",
+                    error and f"The last try failed: {error}",
+                ],
+                task=task,
+                version=head,
+            )
         add_security(db, room, add)
     objective = (planning.mission(db, room) or {}).get("objective", "")[:200]
     for item in found:
@@ -1256,6 +1312,9 @@ DECIDED = {
     "file.approved": "Allowed access to a file",
     "file.declined": "Refused access to a file",
     "file.revoked": "Ended access to a file",
+    "agent.change.publish_approved": "Sent a change to GitHub",
+    "agent.change.publish_declined": "Kept a change from GitHub",
+    "agent.tool.checked": "Checked an action with an unknown result",
     "outbound.approved": "Approved an external request",
     "outbound.declined": "Declined an external request",
     "outbound.cancelled": "Withdrew an approval",

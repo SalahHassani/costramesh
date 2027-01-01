@@ -159,13 +159,15 @@ With the one-line connect command, add `--repo URL_OR_FOLDER` to `join.py`. It i
 
 Add `--pull-requests` (worker or `join.py`) and set `GH_TOKEN` to a token that may open pull requests. The push itself uses your Git sign-in. When `--repo` is a folder, tasks start from its remote `origin` and the branch goes there, so commits you have not pushed stay with you. The worker also takes `--github-repo owner/name`, for an address that does not say it.
 
-- Nothing is pushed until a person of the sandbox accepts the task. That person does not have to be you, so turn this on only where you trust everyone who may accept.
+- Accepting a result does not publish it. **Review** then asks a coordinator, with a passkey where the sandbox uses passkeys, whether this one commit goes to GitHub. Only a worker started with `--pull-requests` is asked for.
 - The branch gets one commit with the accepted state. Earlier attempts and steps in between stay on your computer.
 - The draft names the task, who accepted it, agent reviews, recorded checks, what the agent says it could not test, tokens and cost, and links to the task. CostraMesh does not run your repository's tests itself.
 - A rejected, cancelled or replaced result is never pushed. A diff that held text like a credential, or that was too long to show whole, is not pushed either.
 - Only a new branch is pushed. A branch that already exists on GitHub is never overwritten.
 - Merging stays with you, on GitHub.
-- A failed attempt shows on the task. Restart the worker to try again. Keep the worker running, or start it later: it then opens what is waiting.
+- A failed attempt shows on the task and comes back to **Review**. Nothing is tried again until a coordinator says so. Before it opens a pull request, the worker looks for one that an earlier try already opened.
+- Nothing is pushed where the base branch was rewritten since the task started. Conflicts are listed before you decide.
+- The commit names the agent, who accepted the result and who published it. Keep the worker running, or start it later: it then opens what was asked for.
 
 ### Limits on your computer
 

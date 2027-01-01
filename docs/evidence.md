@@ -9,6 +9,7 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | M111: five setup steps; Check setup tells a wrong setting from something not running; a missing or unreadable key has a recovery; no key value in the answer | `tests/test_onboarding.py`, `tests/test_review_fixes.py` | test, with fixed refusals | A new user finding their way (pilot, M117) |
 | M112: one stage for each state; a board task moves into the mission once; a board result waits in the inbox | `tests/test_one_task_system.py`, `tests/test_control_room.py`, `tests/test_planning.py`, `tests/test_review_fixes.py` | test | Whether people understand the words (pilot, M117) |
 | M109 and M111 screens load without script errors from a fresh copy started with `./costra start` | scripted browser walk, 2027-01-01, Linux container | browser | Other browsers, phones, macOS, Windows |
+| M113: accepting does not publish; one decision per commit; a failed publication is not shown as done and is not retried by itself; a lost answer does not open a second pull request; a rewritten base stops the push; external requests and unknown tool results are recorded | `tests/test_repository.py`, `tests/test_review_inbox.py`, `tests/test_tool_runtime.py` | test, with local Git repositories and a stand-in for GitHub | A real GitHub repository and token (R23); a real provider; a real passkey device |
 
 ## Runs
 

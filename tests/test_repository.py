@@ -157,13 +157,33 @@ def decide(desk, rid, action, **values):
     ).raise_for_status()
 
 
+def approve(desk, rid, decision="publish", head=None):
+    head = head or desk.run(rid)["changes"]["head"]
+    return desk.client.post(
+        f"/repository/changes/{rid}",
+        headers=desk.headers,
+        json={"decision": decision, "head": head},
+    )
+
+
+def to_publish(desk):
+    inbox = desk.client.get("/office/approvals", headers=desk.headers)
+    return [one for one in inbox.raise_for_status().json() if one["kind"] == "publish"]
+
+
+def accept(desk, rid):
+    """Both decisions: the result is good, and it may leave."""
+    decide(desk, rid, "accept")
+    approve(desk, rid).raise_for_status()
+
+
 def test_an_accepted_task_becomes_one_draft_pull_request(desk, origin, github):
     api, asked = github
     rid = desk.ask("edit", "EDIT app.py")
     worker = publishing(desk, origin, api)
     publish(worker)
     assert not asked and git(origin, "branch", "--format=%(refname:short)") == "main"
-    decide(desk, rid, "accept")
+    accept(desk, rid)
     publish(worker)
     publish(worker)
 
@@ -262,7 +282,7 @@ def test_a_folder_is_published_to_its_own_remote(desk, origin, github, tmp_path)
         name="one", repository=repository, pulls=Pulls(repository, "k", api, "o/p")
     )
     assert worker.run(once=True) == ""
-    decide(desk, rid, "accept")
+    accept(desk, rid)
     publish(worker)
     branch = desk.run(rid)["changes"]["branch"]
     assert asked[0][2]["base"] == "main"
@@ -275,7 +295,7 @@ def test_a_second_try_keeps_what_a_person_added(desk, origin, github):
     api, _asked = github
     rid = desk.ask("edit", "EDIT app.py")
     worker = publishing(desk, origin, api)
-    decide(desk, rid, "accept")
+    accept(desk, rid)
     send = worker.gateway.send
     worker.gateway.send = lambda method, path, *rest, **values: (
         send("GET", path.split("/")[0], *rest)
@@ -303,7 +323,7 @@ def test_a_branch_with_other_content_is_not_published(desk, origin, github):
     rid = desk.ask("edit", "EDIT app.py")
     worker = publishing(desk, origin, api)
     git(origin, "branch", desk.run(rid)["changes"]["branch"], "main")
-    decide(desk, rid, "accept")
+    accept(desk, rid)
     publish(worker)
     assert not asked
     assert "other content" in desk.run(rid)["changes"]["pull_error"]
@@ -318,5 +338,71 @@ def test_a_change_that_was_not_shown_whole_is_not_published(desk, origin, github
     assert worker.run(once=True) == ""
     worker.pulls = Pulls(worker.repository, "k", api, "o/p")
     decide(desk, rid, "accept")
+    assert approve(desk, rid).status_code == 409 and not to_publish(desk)
     publish(worker)
     assert not asked and desk.run(rid)["changes"]["pull_url"] is None
+
+
+def test_accepting_a_result_does_not_publish_it(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    assert approve(desk, rid).status_code == 409, "Not accepted yet."
+    decide(desk, rid, "accept")
+    publish(worker)
+    assert not asked and desk.run(rid)["changes"]["pull_url"] is None
+    [item] = to_publish(desk)
+    assert item["ref"] == rid and item["security"]
+    assert approve(desk, rid, head="0" * 40).status_code == 409, "Not what was read."
+    approve(desk, rid).raise_for_status()
+    assert not to_publish(desk)
+    assert approve(desk, rid, "decline").status_code == 409, "One decision counts."
+    publish(worker)
+    branch = desk.run(rid)["changes"]["branch"]
+    assert len(asked) == 1
+    message = git(origin, "log", "-1", "--format=%B", branch)
+    assert "Agent: " in message and "Publication-approved-by: Owner" in message
+    history = desk.client.get("/office/decisions", headers=desk.headers).json()
+    assert "Sent a change to GitHub" in [one["label"] for one in history]
+
+
+def test_a_refused_change_never_leaves(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    decide(desk, rid, "accept")
+    approve(desk, rid, "decline").raise_for_status()
+    publish(worker)
+    assert not asked and not to_publish(desk)
+    assert approve(desk, rid).status_code == 409
+
+
+def test_a_failed_publication_waits_for_a_new_decision(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    accept(desk, rid)
+    worker.pulls.api = "http://127.0.0.1:1"  # Nothing answers there.
+    publish(worker)
+    changes = desk.run(rid)["changes"]
+    assert changes["pull_url"] is None and changes["pull_error"]
+    assert changes["publish_state"] is None
+    worker.pulls.api = api
+    publish(worker)
+    assert not asked, "Nothing is sent again by itself."
+    [item] = to_publish(desk)
+    assert any("last try failed" in one for one in item["resources"])
+    approve(desk, rid).raise_for_status()
+    publish(worker)
+    assert len(asked) == 1 and desk.run(rid)["changes"]["pull_url"]
+
+
+def test_a_rewritten_base_branch_stops_publication(desk, origin, github):
+    api, asked = github
+    rid = desk.ask("edit", "EDIT app.py")
+    worker = publishing(desk, origin, api)
+    accept(desk, rid)
+    git(origin, "commit", "--quiet", "--amend", "-m", "rewritten")
+    publish(worker)
+    assert not asked
+    assert "rewritten" in desk.run(rid)["changes"]["pull_error"]

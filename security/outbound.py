@@ -3,6 +3,7 @@
 from typing import Literal
 from uuid import uuid4
 
+import httpx
 from fastapi import APIRouter, Header, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
@@ -25,6 +26,9 @@ create table if not exists outbound_requests(
  foreign key(room,applicant) references member_keys on delete cascade);
 alter table outbound_requests add column if not exists reviewer text;
 alter table outbound_requests add column if not exists approved_params jsonb;
+alter table outbound_requests add column if not exists outcome text;
+alter table outbound_requests add column if not exists problem text;
+alter table outbound_requests add column if not exists external_id text;
 create index if not exists outbound_room on outbound_requests(room,created desc);
 update assignments a set powers=array_append(a.powers,'outbound.list') from rooms r
  where a.room=r.id and r.security='key' and not ('outbound.list'=any(a.powers));
@@ -100,7 +104,8 @@ def routes(access, audit, secrets: SecretStore):
                 owner(db, room, x_owner)
             rows = db.execute(
                 """select q.id,q.plugin,q.applicant,q.params,q.reason,
-     case when q.expires<=now() and q.state in ('pending','approved') then 'expired' else q.state end, q.expires
+     case when q.expires<=now() and q.state in ('pending','approved') then 'expired' else q.state end, q.expires,
+     q.outcome,q.problem,q.external_id
      from outbound_requests q where room=%s and (applicant=%s or %s)
      order by created desc limit 100""",
                 (room, actor, bool(x_owner)),
@@ -121,8 +126,12 @@ def routes(access, audit, secrets: SecretStore):
                         "reason": r,
                         "state": s,
                         "expires": e,
+                        # A used request without an outcome was cut off: nobody knows.
+                        "outcome": outcome or ("unknown" if s == "used" else None),
+                        "problem": problem,
+                        "external_id": external,
                     }
-                    for i, p, a, d, r, s, e in rows
+                    for i, p, a, d, r, s, e, outcome, problem, external in rows
                 ],
             }
 
@@ -211,8 +220,36 @@ def routes(access, audit, secrets: SecretStore):
                 audit.write(db, room, actor, "vault.read.hosted " + rid)
             audit.write(db, room, actor, "outbound.used " + rid)
         # Commit before outbound I/O. A failed call consumes its approval.
-        if plugin == "github":
-            return lookup_repo(Repository.model_validate(params))
-        return run_hosted(Hosted.model_validate(params), key)
+        try:
+            if plugin == "github":
+                result = lookup_repo(Repository.model_validate(params))
+            else:
+                result = run_hosted(Hosted.model_validate(params), key)
+        except HTTPException as error:
+            # Where the request may have arrived, it may also have been charged.
+            answered = isinstance(
+                error.__cause__, (httpx.HTTPStatusError, httpx.ConnectError)
+            )
+            unknown = plugin == "hosted" and not answered
+            record(
+                rid,
+                actor,
+                authorization,
+                "unknown" if unknown else "failed",
+                str(error.detail),
+            )
+            raise
+        record(
+            rid, actor, authorization, "succeeded", external=str(result.get("id") or "")
+        )
+        return result
+
+    def record(rid, actor, authorization, outcome, problem=None, external=""):
+        with access(authorization, "outbound.execute") as (db, room, _):
+            db.execute(
+                """update outbound_requests set outcome=%s,problem=%s,external_id=%s
+                where id=%s and room=%s and applicant=%s and state='used'""",
+                (outcome, problem, external[:200] or None, rid, room, actor),
+            )
 
     return router

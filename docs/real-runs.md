@@ -224,8 +224,8 @@ Not run. Tests use a local repository and a scripted tool.
 Not run. Tests use a stand-in for GitHub.
 
 1. `export GH_TOKEN=...` for a test repository, then start a worker with `--repo` and `--pull-requests`.
-2. Accept one task and reject another in the office.
-3. Within a minute there is one draft pull request, for the accepted task only. Check its text and its single commit. Merge or close it yourself.
+2. Accept one task and reject another in the office, then publish the accepted one from Review.
+3. Nothing appears on GitHub before you publish. Within a minute after it there is one draft pull request, for that task only. Check its text and its single commit. Merge or close it yourself.
 
 ## R24 · The agent package on a second computer (M101)
 

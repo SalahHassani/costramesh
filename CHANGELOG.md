@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M113, actions outside the sandbox:** accepting a result no longer publishes it. A coordinator says so separately in Review, and a failed publication waits there until somebody says to try again. An external request now records whether it worked, failed or is unknown. A connected tool whose result is unknown waits in Review until a person says whether it happened. **Start your workers again after this update**, or they are not offered publication.
 - **Faults found in the review of M109 to M112**, made by a second AI model of this project:
   - A model call with an unknown outcome gave up its hold on the mission's limits. It keeps it again until a person settles it.
   - A long chat with a local model could stop getting replies. It now loses the least related evidence and its oldest messages instead.

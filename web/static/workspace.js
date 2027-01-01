@@ -243,7 +243,7 @@ async function outboundPanel(panel){
   const card=element('div','')
   card.className='card'
   const destination=item.plugin==='github'?'GitHub · public metadata':'OpenAI · up to 512 output tokens'
-  card.append(element('strong',item.applicant+' → '+destination),element('div',item.reason),element('div',JSON.stringify(item.params,null,2)),element('small',item.state+' · '+new Date(item.expires).toLocaleString()))
+  card.append(element('strong',item.applicant+' → '+destination),element('div',item.reason),element('div',JSON.stringify(item.params,null,2)),element('small',item.state+(item.outcome?' · '+({succeeded:'it worked',failed:'it failed',unknown:'result unknown, check before sending again'})[item.outcome]:'')+(item.problem?' · '+item.problem:'')+(item.external_id?' · '+item.external_id:'')+' · '+new Date(item.expires).toLocaleString()))
   const path='/outbound/'+item.id
   if(owner&&item.applicant!==nameTag){
    const decisions=item.state==='pending'?['approve','decline']:item.state==='approved'?['cancel']:[]
