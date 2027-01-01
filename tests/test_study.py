@@ -92,7 +92,7 @@ def test_the_three_ways_run_with_scripted_agents(tmp_path):
     result = json.loads(raw.read_text())
     assert result["scripted"] is True
     records = result["records"]
-    assert len(records) == 6 and not any(r["failure"] for r in records), records
+    assert [r["failure"] for r in records] == [""] * 6
     assert all(r["answer"] and r["tokens"] for r in records)
     runs = {r["config"]: r["runs"] for r in records}
     assert runs == {"single": 1, "reviewed": 2, "team": 3}

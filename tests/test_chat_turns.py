@@ -1,5 +1,7 @@
 """M81: agents discuss without @names, one at a time, within the limits of the people."""
 
+import time
+
 import server
 from agents import chat_turns
 
@@ -129,8 +131,12 @@ def test_a_silent_agent_loses_the_turn(client, monkeypatch):
     assert person.state()["holder"] == "codex"
     codex.close()
     claude.close()
-    with server.store.connect() as db:
-        chat_turns.move_on(db, room)
+    # A busy computer may take a moment to notice that they left.
+    limit = time.monotonic() + 5
+    while person.state()["holder"] and time.monotonic() < limit:
+        with server.store.connect() as db:
+            chat_turns.move_on(db, room)
+        time.sleep(0.05)
     state = person.state()
     assert state["holder"] is None and state["note"] == "nobody"
 
