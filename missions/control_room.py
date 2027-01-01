@@ -116,6 +116,11 @@ KINDS = {
         "The member may use every version of the file for up to 24 hours.",
         "The member keeps the permissions that they have now.",
     ),
+    "board": (
+        "Result on the task board",
+        "The task of the chat board is done.",
+        "The worker gets it back with your explanation.",
+    ),
     "outbound": (
         "External request",
         "The member may send exactly this request once, within 15 minutes.",
@@ -290,6 +295,23 @@ def approvals(db, room, coordinator=True):
             plan.get("rationale") or plan.get("reason") or "A plan for the mission.",
             item["created"],
             titles[:8],
+        )
+    # The chat board has its own review, which only the member who made the task gives.
+    for item in rows(
+        db,
+        """select id,body from tasks where room=%s and body->>'status'='review'
+        order by updated limit 50""",
+        (room,),
+    ):
+        task = item["body"]
+        add(
+            "board",
+            item["id"],
+            task["title"],
+            task["assignee"],
+            (task.get("result") or "")[:400],
+            None,
+            [f"{task['owner']} approves it on the task board"],
         )
     add_mission(db, room, add)
     if coordinator:
@@ -543,6 +565,7 @@ def board(db, room):
                 "key": task["key"],
                 "title": task["title"],
                 "status": task["status"],
+                "stage": task["stage"],
                 "accepted": task["accepted"],
                 "depends_on": task["depends_on"],
                 "missing": missing,
@@ -765,11 +788,7 @@ def overview(db, room, coordinator, actor):
                 bool(mission and not mission["accepted"] and not mission["halted"])
             ),
             "running": count.count("running"),
-            "blocked": sum(
-                task["status"] in ("blocked", "failed")
-                and task["run_state"] not in ("waiting_for_human", "verifying")
-                for task in tasks
-            ),
+            "blocked": sum(task["stage"] in ("blocked", "failed") for task in tasks),
             "completed": count.count("completed"),
             "accepted": sum(bool(task["accepted"]) for task in tasks),
             "tasks": len(tasks) - count.count("cancelled"),
@@ -1221,6 +1240,8 @@ DECIDED = {
     "task.accepted": "Accepted a result",
     "task.answered": "Answered a question",
     "mission.completed": "Accepted the mission",
+    "task.approve": "Accepted a board result",
+    "task.revise": "Sent a board result back",
     "workspace.approve": "Approved a code change",
     "workspace.reject": "Rejected a code change",
     "workspace.request_changes": "Asked for changes to code",
@@ -1269,6 +1290,12 @@ def decisions(db, room, coordinator, most=100):
     for item in found:
         item["label"] = DECIDED[item["kind"]]
         # A file or an external request is recorded by its ID, which says nothing.
+        if item["kind"] in ("task.approve", "task.revise"):
+            row = db.execute(
+                "select body->>'title' from tasks where room=%s and id=%s",
+                (room, item["about"]),
+            ).fetchone()
+            item["about"] = row[0] if row else ""
         if item["kind"].startswith(("file.", "outbound.")):
             item["about"] = request_subject(db, room, item["kind"], item["about"])
     return found

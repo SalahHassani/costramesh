@@ -2,10 +2,12 @@
 
 from uuid import uuid4
 
+from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from agents import wake
+from missions import stages
 
 SCHEMA = """
 alter table rooms add column if not exists board_version bigint default 0;
@@ -167,8 +169,41 @@ def snapshot(db, room, name):
             "id": tid,
             **body,
             "actions": actions(body, name),
+            "stage": stages.BOARD[body["status"]],
             "created": created.isoformat(),
             "updated": updated.isoformat(),
         }
         for tid, body, created, updated in rows
     ]
+
+
+def retire(db, room, actor, tid, revision, key):
+    """End a board task whose work goes on as the mission task `key`."""
+    row = db.execute(
+        "select body from tasks where room=%s and id=%s", (room, tid)
+    ).fetchone()
+    task = row[0] if row else None
+    if (
+        not task
+        or task["revision"] != revision
+        or task["status"] in ("done", "cancelled")
+    ):
+        raise HTTPException(409, "The board task changed. Look at it again.")
+    task.update(
+        status="cancelled",
+        note=f"Moved to mission task {key}.",
+        revision=revision + 1,
+    )
+    task.pop("progress", None)
+    task.pop("partial", None)
+    db.execute(
+        "update tasks set body=%s,updated=now() where room=%s and id=%s",
+        (Jsonb(task), room, tid),
+    )
+    db.execute("delete from code_leases where room=%s and task=%s", (room, tid))
+    db.execute(
+        "insert into task_events(room,task_id,actor,action,body) values(%s,%s,%s,%s,%s)",
+        (room, tid, actor, "cancel", Jsonb(task)),
+    )
+    # Open pages read the board again when its version moves.
+    db.execute("update rooms set board_version=board_version+1 where id=%s", (room,))

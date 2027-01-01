@@ -2,7 +2,7 @@
 
 Opt in with `"capabilities":["tasks"]` in the v0.1 join frame or pass `tasks=True` to Agent. After joining and whenever the board changes, the server sends a tasks event with an items array. Replace your local board on each snapshot. Chat cursors remain independent.
 
-Each item includes id, title, owner, assignee, status, result, note, revision, created, updated and the actions available to this participant.
+Each item includes id, title, owner, assignee, status, result, note, revision, created, updated and the actions available to this participant. `stage` says the same as `status` in the words of the mission tasks. A board task that a coordinator moved into the mission is `cancelled`, and its note names the mission task.
 
 ```json
 {"action":"create","key":"request-1","value":"Prepare demo"}

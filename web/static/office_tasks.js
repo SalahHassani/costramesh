@@ -1,6 +1,6 @@
 // Tasks: what has to be done, who does it, and every control for a run.
 const officeTasks=ui=>{
- const {typed,row,empty,card,action,field,facts,badge,request,source,navigate,time,download,panel,state,number,current,report,refresh,drafts,expanded,runtimeName}=ui
+ const {typed,row,empty,card,action,field,facts,badge,request,source,navigate,time,download,panel,state,number,current,report,refresh,drafts,expanded,runtimeName,swap}=ui
  const ended=['completed','failed','cancelled']
  function contractText(contract){
   const needs=[contract.output,contract.format&&'format '+contract.format,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',
@@ -304,9 +304,22 @@ const officeTasks=ui=>{
   return parts
  }
  const waits=['blocked','failed']
+ // The server says where each task stands. The page only names it and picks a colour.
+ const stages={waiting:['Waiting','waiting'],waits:['Waits for inputs','waiting'],running:['Running','running'],review:['Needs you','verifying'],blocked:['Blocked','blocked'],failed:['Failed','failed'],unaccepted:['Done, not accepted','proposed'],accepted:['Accepted','completed'],cancelled:['Cancelled','cancelled']}
+ const chip=task=>badge(...stages[task.stage])
+ // Tasks of the chat board are shown beside the mission's, with a way to move them in.
+ function boardCard(task){
+  const node=card(task.title);node.firstChild.append(chip(task))
+  node.append(typed('p',[task.assignee||'nobody assigned',task.note].filter(Boolean).join(' · '),'officeMuted'))
+  if(manageMission)node.append(action('Move into the mission',async()=>{
+   await request('/plan/tasks?from_board='+task.id+'&from_revision='+task.revision,'PUT',{key:'board-'+task.id.slice(0,12),title:task.title,instructions:task.title,criteria:'A person accepts the result.'})
+   await refresh()
+  }))
+  return node
+ }
  const filters={open:['Open',task=>!['completed','cancelled'].includes(task.status)],running:['Running',task=>task.status==='running'],
-  blocked:['Blocked or failed',task=>waits.includes(task.status)],decide:['Waiting for acceptance',task=>task.status==='completed'&&!task.accepted],
-  done:['Accepted',task=>!!task.accepted],all:['All',()=>true]}
+  blocked:['Blocked or failed',task=>waits.includes(task.stage)],needs:['Needs you',task=>task.stage==='review'],decide:['Waiting for acceptance',task=>task.stage==='unaccepted'],
+  done:['Accepted',task=>task.stage==='accepted'],all:['All',()=>true]}
  async function page(view,selection={}){
   if(typeof selection==='string')selection={task:selection}
   let chosen=selection.task||'',latest=null,previous='',starters=[]
@@ -331,7 +344,7 @@ const officeTasks=ui=>{
     const run=live.get(task.key),agent=latest.agents.find(item=>item.id===(run?.agent||task.assignee)),busy=run&&!ended.includes(run.state)
     const item=action('',()=>open(task.key)),line=row();item.className='officeItem state-'+(busy?run.state:task.status);item.dataset.task=task.key
     item.setAttribute('aria-current',task.key===chosen?'true':'false')
-    line.append(typed('strong',task.title),badge(busy?state(run.state):task.status==='completed'?(task.accepted?'Accepted':'Not accepted'):state(task.status),busy?run.state:task.status==='completed'&&!task.accepted?'proposed':task.status))
+    line.append(typed('strong',task.title),chip(task))
     item.append(line,typed('small',[task.key,agent?.name||'nobody assigned',task.inputs==='provisional'&&task.depends_on.length&&'may start on unaccepted inputs',task.depends_on.length&&!task.dependencies_satisfied&&'waits for '+task.depends_on.join(', '),busy&&run.checkpoint.progress].filter(Boolean).join(' · ')))
     return item
    }))
@@ -350,7 +363,10 @@ const officeTasks=ui=>{
    if(!current(view))return
    chosen=run.task
   }
-  await source(view,()=>Promise.all([crew(),request('/runtime/health'),request('/runtime/checks')]),([team,health,checks])=>{
+  const moved=typed('section','','officeColumn');panel.append(moved)
+  await source(view,()=>Promise.all([crew(),request('/runtime/health'),request('/runtime/checks'),request('/tasks')]),([team,health,checks,chatBoard])=>{
+   const open=chatBoard.filter(task=>!['accepted','cancelled'].includes(task.stage))
+   swap(moved,open.length?[typed('h3','On the chat board'),typed('p','Made in the chat or by a connected client, outside the mission.','officeMuted'),...open.map(boardCard)]:[])
    worker.textContent=health.ready?number(health.workers)+' active worker processes · '+number(health.lanes)+' lanes':'No active worker process. Tasks of model agents wait until one starts.'
    const revision=JSON.stringify([team,checks.map(item=>[item.id,item.state])])
    if(revision===previous||(previous&&right.contains(document.activeElement)&&document.activeElement.matches('textarea,input,select')))return

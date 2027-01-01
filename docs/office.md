@@ -51,6 +51,27 @@ Until a first result is accepted, **Overview** shows five steps: add an agent, g
 
 Its owner can save the service key again right there. A saved key is never shown. The check does not call a paid service, so a wrong model name at OpenAI or Anthropic shows only after a request was refused.
 
+## Tasks: one place, one set of words
+
+A **mission** is the objective. **Tasks** are the pieces of work for it. A task being done and accepted is not the mission being reached: a person accepts each result, and the mission once at the end.
+
+Every page shows the same stage of a task:
+
+| Stage | Meaning |
+|---|---|
+| Waiting | It can start |
+| Waits for inputs | A task that it needs is not finished |
+| Running | An agent or worker is on it |
+| Needs you | A question, a tool permission, a result or an unknown charge waits for a person |
+| Blocked, Failed | It does not go on by itself; the task says why |
+| Done, not accepted | Finished, and no person has accepted it yet |
+| Accepted | A person accepted the result |
+| Cancelled | It is not done |
+
+Tasks of the chat board (made in the chat or by a connected client) show on the same page. **Move into the mission** makes one a mission task and closes the board task with a note naming it. Edit the new task to add instructions, a way to tell that it is done and an agent. The board and its protocol work as before.
+
+A message in the chat becomes a mission task with **Make this a task**.
+
 ## Approvals
 
 Each entry says who asks, why, what it touches, what happens if you agree and what happens if you do not. An entry leaves the list when it is decided, wherever that was.
@@ -62,6 +83,7 @@ Each entry says who asks, why, what it touches, what happens if you agree and wh
 | Code changes | Agents that have finished in a workspace |
 | Memory records and corrections that steer agents | Agents and people |
 | Plans, and the end of a mission | A planning agent, or CostraMesh when every result is accepted |
+| Results on the chat board, approved there by the member who made the task | The chat board |
 | Agents without a key, changed tools, new members, access to files, external requests | Shown to coordinators only |
 
 The page only points to a decision. The server checks each one again when you press the button. An external request also needs the sandbox owner's token, and nobody approves their own. Asking the same external request again while it waits does not add a second entry. When two people decide at once, the first answer counts and the second is refused.

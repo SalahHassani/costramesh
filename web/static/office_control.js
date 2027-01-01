@@ -53,7 +53,7 @@ const officeControl=ui=>{
    ]))
    const columns=typed('div','','officeColumns'),left=typed('div','','officeColumn'),right=typed('div','','officeColumn')
    // 2 and 3. What happens now, and who does it?
-   const live=section('Happening now','All tasks',()=>navigate('Tasks')),active=found.tasks.filter(task=>task.status==='running'),stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.status)&&!['waiting_for_human','verifying'].includes(task.run_state)),next=found.tasks.filter(task=>task.status==='waiting')
+   const live=section('Happening now','All tasks',()=>navigate('Tasks')),active=found.tasks.filter(task=>task.status==='running'),stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.stage)),next=found.tasks.filter(task=>task.status==='waiting')
    const revision=found.mission?.revision
    for(const task of [...active,...stuck,...next].slice(0,8))live.append(ui.missions.taskLine(task,revision))
    if(live.children.length===1)live.append(empty(found.tasks.length?'No task is open.':'No tasks yet.'))
@@ -145,6 +145,7 @@ const officeControl=ui=>{
    if(item.kind==='plan')buttons.append(action('Accept plan',post('/plan/proposals/'+item.ref,{action:'accept'}),true),action('Reject plan',post('/plan/proposals/'+item.ref,{action:'reject'})),action('Read the plan',()=>ui.legacy('openMissionWorkspace','missionWorkspaceNav','Inbox')))
    if(item.kind==='code')buttons.append(action('Read the change and decide',()=>navigate('Files and Artifacts',item.ref),true))
    if(['memory','correction'].includes(item.kind))buttons.append(action('Read the record and decide',()=>navigate('Shared Memory',item.ref),true))
+   if(item.kind==='board')buttons.append(action('Open the tasks',()=>navigate('Tasks'),true))
    if(item.kind==='connection')buttons.append(action('Connect this agent',()=>navigate('Agents',{agent:item.ref,connect:true}),true))
    if(item.kind==='tool_change')buttons.append(action('Read the tool and decide',()=>navigate('Integrations'),true))
    if(item.kind==='file')buttons.append(action('Allow for 24 hours',post('/approvals/'+item.ref,{action:'approve'}),true),action('Do not allow',post('/approvals/'+item.ref,{action:'decline'})))

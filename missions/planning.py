@@ -12,7 +12,8 @@ from agents.agent_registry import Tag
 from agents.capabilities import Need
 from core import events, hooks, languages
 from core.work_records import ACTIVE, event, member_is_human, visible_version
-from missions import contracts
+from missions import contracts, stages
+from missions import tasks as board_tasks
 from missions.contracts import Contract
 from security.access_control import protected
 
@@ -164,10 +165,17 @@ def task_rows(db, room):
             "attempts": attempts,
             "accepted": accepted,
             "dependencies_satisfied": ready,
+            "stage": stages.of_mission(state, run, accepted, ready),
         }
-        for key, body, owner, rev, state, result, attempts, accepted, ready in db.execute(
+        for key, body, owner, rev, state, result, attempts, accepted, ready, run in db.execute(
             """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,t.accepted,
-              inputs_ready(t.room,t.key)
+              inputs_ready(t.room,t.key),
+              (select case when r.state='waiting_for_tool'
+                  and r.checkpoint->>'tool_review'='true'
+                  and coalesce(r.checkpoint->>'tool_approved','false')<>'true'
+                then 'waiting_for_human' else r.state end
+                from agent_runs r where r.room=t.room and r.task=t.key
+                order by r.created desc,r.id limit 1)
             from work_tasks t where t.room=%s order by (t.body->>'priority')::int desc,t.key""",
             (room,),
         )
@@ -478,10 +486,22 @@ def routes(access):
             return task_rows(db, room)
 
     @router.put("/tasks")
-    def put_task(body: Task, authorization: str = Header()):
+    def put_task(
+        body: Task,
+        authorization: str = Header(),
+        from_board: str = Query(default="", max_length=64),
+        from_revision: int = Query(default=0, ge=0),
+    ):
+        """Add or change a task. With from_board, a task of the chat board moves here."""
         with access(authorization, "mission.manage") as (db, room, actor):
             protected(db, room)
-            return save_task(db, room, actor, body)
+            if from_board and body.revision:
+                raise HTTPException(422, "A moved task is a new mission task.")
+            saved = save_task(db, room, actor, body)
+            if from_board:
+                # In the same transaction, so the work is never in both or in neither.
+                board_tasks.retire(db, room, actor, from_board, from_revision, body.key)
+            return saved
 
     @router.post("/claim")
     def claim(authorization: str = Header(), key: TaskKey | None = None):
