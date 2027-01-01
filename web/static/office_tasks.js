@@ -16,6 +16,20 @@ const officeTasks=ui=>{
   controls.append(action('Approve split',()=>decide('accept'),true),action('Reject split',()=>decide('reject')))
   node.append(controls);return node
  }
+ // The commits and their diff come with one run only, because they are long.
+ async function changed(rid,box){
+  const made=(await request('/runtime/runs/'+rid)).changes,parts=[]
+  if(!made){box.replaceChildren();return}
+  parts.push(typed('p',`${made.commits.length} commit(s) on ${made.branch} in ${made.repository}: ${made.files.join(', ')}`))
+  if(made.pull_url){const link=typed('a','Draft pull request');link.href=made.pull_url;link.target='_blank';link.rel='noreferrer';parts.push(link)}
+  if(made.pull_error)parts.push(typed('p','Pull request not opened: '+made.pull_error+' Publish it again from Approvals.'))
+  if(!made.pull_url&&made.publish_state)parts.push(typed('p',made.publish_state==='approved'?made.publish_by+' asked to publish this. The worker that holds it opens the draft pull request.':made.publish_by+' kept this change from GitHub.'))
+  if(!made.pull_url&&made.publish_state==='approved'&&manageMission)parts.push(action('Take back the approval',()=>request('/repository/changes/'+rid,'POST',{decision:'withdraw',head:made.head}).then(()=>changed(rid,box))))
+  if(made.redacted)parts.push(typed('p','Text that looks like a credential is hidden here, so no pull request is opened for this change.'))
+  if(made.conflicts.length)parts.push(typed('p','Conflicts with the main branch: '+made.conflicts.join(', ')))
+  const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',made.diff+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));parts.push(shown)
+  box.replaceChildren(...parts)
+ }
  function reviewCard(item){
   const node=typed('section','','officeResult')
   node.append(typed('strong','Agent review · '+(item.verdict?item.verdict+', '+item.confidence+' confidence':'in progress')))
@@ -71,16 +85,9 @@ const officeTasks=ui=>{
    result.append(typed('p',checkpoint.submission.summary))
    if(checkpoint.submission.limitations)result.append(typed('p',checkpoint.submission.limitations))
    for(const item of checkpoint.submission.artifacts||[])result.append(action('Download '+item.name,()=>download('/files/'+item.file+'/'+item.version,item.name)))
-   const made=run.changes
-   if(made){
-    result.append(typed('p',`${made.commits.length} commit(s) on ${made.branch} in ${made.repository}: ${made.files.join(', ')}`))
-    if(made.pull_url){const link=typed('a','Draft pull request');link.href=made.pull_url;link.target='_blank';link.rel='noreferrer';result.append(link)}
-    if(made.pull_error)result.append(typed('p','Pull request not opened: '+made.pull_error+' Publish it again from Approvals.'))
-    if(!made.pull_url&&made.publish_state)result.append(typed('p',made.publish_state==='approved'?made.publish_by+' asked to publish this. The worker that holds it opens the draft pull request.':made.publish_by+' kept this change from GitHub.'))
-    if(!made.pull_url&&made.publish_state==='approved'&&manageMission)result.append(action('Take back the approval',()=>request('/repository/changes/'+run.id,'POST',{decision:'withdraw',head:made.head}).then(()=>refresh())))
-    if(made.redacted)result.append(typed('p','Text that looks like a credential is hidden here, so no pull request is opened for this change.'))
-    if(made.conflicts.length)result.append(typed('p','Conflicts with the main branch: '+made.conflicts.join(', ')))
-    const shown=document.createElement('details');shown.append(typed('summary','Show the changes'),typed('pre',made.diff+(made.truncated?'\n[The diff is longer. Read the rest in the repository.]':'')));result.append(shown)
+   if(checkpoint.submission.changes){
+    const box=typed('div','Loading the changes');result.append(box)
+    changed(run.id,box).catch(error=>box.replaceChildren(typed('p','The changes could not be read: '+error.message,'officeAlert')))
    }
    if(checkpoint.submission.workspace)result.append(action('Review code changes',()=>navigate('Files and Artifacts',checkpoint.submission.workspace.id)))
    if(checkpoint.submission.evidence.length)result.append(typed('small',checkpoint.submission.evidence.length+' cited findings'))
