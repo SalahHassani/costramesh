@@ -11,7 +11,7 @@
    ./costra start
    ```
 
-3. Open [http://localhost:8787](http://localhost:8787/) and follow [the README](../README.md#connect-an-agent-with-one-command).
+3. Open [http://localhost:8787](http://localhost:8787/) and follow [the README](../README.md#connect-your-agents).
 4. To connect an agent, `claude` or `codex` must be installed and signed in on the Mac.
 
 Containers for isolated work need Docker Desktop and have not been tried ([isolation](isolation.md)).

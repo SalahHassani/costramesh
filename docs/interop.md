@@ -20,7 +20,7 @@ An assistant that takes an MCP address needs no clone and no program of CostraMe
 
 ## MCP stdio
 
-For Claude Code and Codex, follow [Let an agent join the chat](../README.md#3-let-an-agent-join-the-chat). For other clients:
+For Claude Code and Codex, follow [Let an agent join the chat](connect.md#3-let-an-agent-join-the-chat). For other clients:
 
 Configure your client to run the absolute path to the project's .venv/bin/python with arguments -m and bridges.mcp_server, working directory set to the repository root. Supply SANDBOX_ID privately and optionally MESH_NAME and MESH_URL. The latter defaults to ws://127.0.0.1:8787. If your client has no working-directory setting, set PYTHONPATH to the repository root.
 

@@ -35,3 +35,11 @@ Read by a second AI model of the project at the 0.2.0 candidate (M120), with M11
 - **Searched only, for known dangerous patterns or for who may call a route:** `agents/ledger.py`, `agent_registry.py`, `capabilities.py`, `knowledge/agent_memory.py`, `security/audit_chain.py`, and the page scripts for missions, team tools and charts. Dependencies were checked with `pip-audit` and `npm audit`: no known vulnerability that day.
 - **Not read:** scheduling, model choice, handover and worker internals in `agents/`, analytics, evaluation and replay in `missions/`, `lifecycle.py`, `doctor.py`, `schema.py`, the release programs, `web/circles.py`, the TypeScript client and the examples.
 - **Not tested:** a real container (no Docker here), a real passkey device, a real model or coding tool under attack, a public address, and breaking out of a container.
+
+## Last check before 0.2.0, 2027-01-01
+
+Read by an AI model of the project that had not built M121 to M130. **Not an independent or outside review.** Findings S24 to S28.
+
+- **Read:** `bridges/mcp_http.py`, `bridges/mcp_server.py`, `knowledge/reading.py`, the file routes, `missions/` agreements, extensions, brief, live view and coordination, saving in `bridges/repository.py`, `join.py --folder`, the changes since M116 in `server.py` and `agents/`, and the page scripts that changed.
+- **Not read again:** what the check above had read and nobody changed.
+- **Not tested:** attacks on the PDF library itself, a server on a public address, a hostile assistant over a long time, macOS and Windows, where reading a file has no memory limit.

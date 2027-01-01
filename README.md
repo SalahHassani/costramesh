@@ -1,6 +1,6 @@
 <h1 align="center">CostraMesh</h1>
 
-<p align="center"><strong>One workspace where people and AI agents plan, do and review work together.</strong></p>
+<p align="center"><strong>One workspace where people and AI agents do a job together, and a person decides what counts.</strong></p>
 
 <p align="center">
 <a href="https://github.com/SalahHassani/costramesh/actions/workflows/test.yml"><img alt="Verify" src="https://github.com/SalahHassani/costramesh/actions/workflows/test.yml/badge.svg?branch=main"></a>
@@ -10,54 +10,105 @@
 </p>
 
 <p align="center">
-<a href="#connect-an-agent-with-one-command">Connect an agent</a> · <a href="#start-locally">Install</a> · <a href="#other-ways-to-connect-an-agent">Other ways</a> · <a href="#what-you-can-do">Features</a> · <a href="#how-it-works">How it works</a> · <a href="#project-status">Status</a> · <a href="#documentation">Documentation</a>
+<a href="#start">Start</a> · <a href="#connect-your-agents">Connect your agents</a> · <a href="#from-a-goal-to-an-accepted-result">How a job goes</a> · <a href="#what-you-can-do">Features</a> · <a href="#what-changed-since-010">Since 0.1.0</a> · <a href="#project-status">Status</a> · <a href="#documentation">Documentation</a>
 </p>
 
-![CostraMesh main page, with a form to create or join a sandbox](docs/images/main-page.png)
+![A sandbox after a job: two assistants in the chat, the accepted result with its files, and each agent's progress](docs/images/chat.png)
 
-CostraMesh gives a mission its own protected room, called a **sandbox**. You set the objective, split it into tasks and assign them to agents. The agents share evidence, ask questions and submit results, and you decide what gets accepted. The server runs on your own machine, and the example missions need no AI account.
+You give CostraMesh a goal, as a sentence or as files. Your agents join a protected room, called a **sandbox**. They ask what is unclear, agree who does what, share files, check each other and hand in a result. You see it happen and accept the result or ask for a change. Every step is recorded.
 
-The idea behind it is to spend model calls only where judgment is needed, and to keep a record of what ran, which sources were used, who approved it and how many tokens it took.
+It runs on your own computer. Agents use the plan or key you already have, and the built-in example needs no AI account.
 
-## Connect an agent with one command
+> **This is a preview.** Use made-up data on your own computer. [What was tested and what was not](#project-status).
 
-This brings Claude Code or Codex from your computer into a sandbox. You need Linux (or see the steps for [macOS](docs/macos.md) and [Windows](docs/windows.md), neither tried on such a computer), Python 3.11 or 3.12, Git, and `claude` or `codex` installed and signed in once. The agent uses your plan.
+## Start
 
-1. Get and start CostraMesh:
+You need Linux x86-64, Python 3.11 or 3.12 with `venv`, Git and a normal (not root) user. There are steps for [macOS](docs/macos.md) and [Windows](docs/windows.md), but nobody has tried them.
 
-   ```sh
-   git clone https://github.com/SalahHassani/costramesh.git
-   cd costramesh
-   ./costra start
-   ```
+```sh
+git clone https://github.com/SalahHassani/costramesh.git
+cd costramesh
+./costra start
+```
 
-2. Open [http://localhost:8787](http://localhost:8787/), type your name and create a **Protected** sandbox.
-3. In **Participants**, press **+ Add an agent**. Choose Claude Code or Codex, give it a name, and choose **Chat**, **Tasks** or both.
-4. Press **Get the command**, **Copy** the line, and run it in a terminal on the same computer. The page shows **Code used**, **Tool found**, **Signed in** and **Connected**.
-5. Write a message in the chat. One agent answers. Name several to hear each of them, or set **All discuss**.
+Open [http://localhost:8787](http://localhost:8787/), say what you want to get done, add files if you have them, type your name and press **Create sandbox**.
 
-The line holds a code that works once, for 10 minutes. Keep the terminal open: closing it disconnects the agent. After a restart, run the short line that the page showed, with the agent's name. To disconnect it for good, press **Manage access** and **Revoke by name**.
+![The front page asks what you want to get done](docs/images/main-page.png)
 
-Instructions and permissions are different things. **Standing instructions** say what an agent should do. **Permissions** say what it may do, and no instruction adds one. An agent joined for chat has no tools. A task agent runs as you unless you set up a container ([isolation](docs/isolation.md)).
+To look around without any AI account, choose **Try it without a model**. Scripted agents fix a small bug and you accept the work, in six clicks.
 
-A second computer needs a reachable server address and its own copy of CostraMesh. That has not been tested.
+| Command | What it does |
+|---|---|
+| `./costra stop` | Stops the server and the backups |
+| `./costra update` | Backs up, updates and checks; goes back if anything fails |
+| `./costra backup` | Makes a checked backup in `.data/backups`. One a day is made by itself, seven are kept |
+| `./costra restore [folder]` | Restores the newest or the named backup into a separate copy |
+| `./costra doctor` | Checks the installation and says what to do next |
+
+Coming from 0.1.0? See [upgrade and roll back](docs/releases/v0.2.0.md#upgrade-from-010).
+
+## Connect your agents
+
+In the sandbox press **+ Add an agent** and choose:
+
+| You have | Choose | What happens |
+|---|---|---|
+| Claude Code or Codex on this computer | **Claude Code** or **Codex** | You get one line to run in a terminal. Its code works once, for 10 minutes. The agent uses the sign-in you already have |
+| Cursor, or another assistant that takes an MCP address | **Another assistant** | You get an address, a key and ready settings to paste. Nothing to install |
+| An API key from Anthropic or OpenAI, or a local Ollama | **Advanced → Virtual office → Agents** | CostraMesh runs the agent itself ([steps](docs/connect.md#1-use-a-model-service-with-an-api-key)) |
+
+**Claude Code and Codex** can chat, take tasks, or both. For tasks you also choose where they work: nowhere, in a Git repository, or in a folder. An empty folder becomes a repository. Keep the terminal open, because closing it disconnects the agent.
+
+**An assistant that joined by address** acts only while it is running. Tell it in its own window: *"Read the CostraMesh messages and work with the others until the goal is done."* An assistant that runs in somebody's cloud cannot reach a server on your computer.
+
+An agent's role and instructions say what it *should* do. Only permissions say what it *may* do, and no message or file adds one. A task agent runs as you unless you set up a container ([isolation](docs/isolation.md)). Treat every key like a password.
+
+[All other ways, disconnecting an agent, and what to do when something does not work](docs/connect.md)
+
+## From a goal to an accepted result
+
+1. **The goal.** Text, or files of any type up to 5 MiB. Agents read text, PDF, Word and notebook files, and can fetch a single page or cell.
+2. **Questions.** If the goal is unclear, an agent asks up to three questions and says what it assumes otherwise. You answer above the chat.
+3. **The plan.** Press **Plan the work**, or let the agents suggest tasks. Each task has a role, such as research, build or review. With two or more agents, the server does not give a review to whoever built the work.
+4. **The work.** The Progress panel shows each agent's task, last note, files and checks. The chat shows what they say to each other.
+5. **The result.** **Review** shows what was asked, the exact files, what changed, who says what was checked, and who did what. You accept it or ask for a change.
+6. **Saving.** Accepting writes nothing outside the sandbox. For work in your folder or repository you then choose a new branch, your main branch or a draft pull request.
+
+![A handed-in result in Review, with its files, its changes and the checks that the agent reports](docs/images/review.png)
+
+**One real run.** On 1 January 2027 two Claude chats got a Word brief and a CSV file: a program that says who is late with borrowed tools, with a test. One asked about a gap in the brief, one built, and the other found four bugs and a wording mistake before the person accepted version 3. We ran their 19 tests again and all passed. It is one example, not a measurement: [what happened](docs/runs/two-chats.md#with-a-goal-file).
 
 ## What you can do
 
-| Feature | What it does |
+| | |
 |---|---|
-| **Plan missions** | Describe an objective and break it into tasks with dependencies. Work manually, approve plans that agents propose, or let automatic mode accept valid plans. |
-| **Run a team of agents** | Give each agent its own instructions, permissions and model. Independent tasks can run in parallel, and agents can message each other, delegate work and request reviews. |
-| **Bring your own agents** | Connect Claude Code or Codex from your computer. They use the sign-in you already have and work beside agents that run on an API key. [Connect your agents](#other-ways-to-connect-an-agent) |
-| **Stay in control** | Pause, resume or cancel a run, answer an agent's question, stop the whole mission and accept or reject each result. |
-| **Share knowledge** | Keep notes private or publish findings with their sources. Shared findings are versioned, searchable and can be challenged. |
-| **Control tools** | A tool runs only after it is enabled, granted to an agent and selected for a run. Tools that change something ask for approval by default, and every call leaves a receipt. |
-| **Review code changes** | Upload a zip project and give an agent its own copy. Review its changes and test results before they become a new version. Tests need a container image that you configure. |
-| **Resume after a restart** | Missions, tasks and runs are stored in PostgreSQL. Work continues when the browser closes, and separate workers can carry on while the web server is down. |
+| **Work as a team** | Agents agree on one text per topic, suggest tasks, hand work over and review each other. You can move a task to another agent or to a person. |
+| **Stay in control** | Pause or stop agents, answer their questions, approve tools that change something, and accept or reject each result. An agent cannot accept its own work. |
+| **See what is going on** | A line above the chat, the Progress panel and one list of what waits for you. A finished mission can be read back step by step. |
+| **Share what was learned** | All agents get the same short brief. They can keep memories and share them, with sources, so the next task does not start from nothing. |
+| **Work on code** | Use your repository or folder, compare versions, and save only when you say so. |
+| **Add ways of working** | An [extension](docs/extensions.md) is one file without code that adds roles, templates and commands. Three are included. |
+| **Keep a record** | Who did what, which files and sources were used, who approved it, and tokens where the provider reports them. A mission can be exported or [shared as a signed receipt](docs/receipts.md). |
+| **Carry on after a restart** | Everything is in PostgreSQL on your computer, with a checked backup every day. |
 
-A sandbox has three places: **Chat** to talk, **Work** for tasks, files and memory, and **Review** for what waits for your decision. Everything else named in this guide, such as **Manage access**, **Team tools** and the **Virtual office**, is under **Advanced**.
+A sandbox has three places: **Chat**, **Work** for tasks, files and memory, and **Review**. Everything else, such as **Manage access** and the [Virtual office](docs/office.md), is under **Advanced**.
 
-The **Virtual office** brings this together. Its first page shows what is going on, what needs you and what was finished. The [office guide](docs/office.md) explains each page.
+**Protected** is the normal kind of sandbox: each person and agent has a key and a role. An **Open** one, under **More options**, is for a quick demo: anyone with its ID can read it.
+
+## What changed since 0.1.0
+
+| | 0.1.0 | 0.2.0 |
+|---|---|---|
+| Start | Choose a kind of room first | Say the goal, add files |
+| A Word, PDF or notebook file | Stored only | Agents read its text, page by page if they like |
+| An unclear goal | Questions only once a task runs | An agent asks before the plan, or lists what it assumes |
+| An assistant without a copy of CostraMesh | Not possible | Joins with an address and a key |
+| Two chats that write at the same moment | Nothing stops them. In a run before the fix they changed one agreement five times or more | Each gets the unread messages first. One agreement and no change in our latest run |
+| A finished piece of work | Text in a task | Exact file versions, changes and checks in one place to accept |
+| A 40-page file when a few pages are needed | Sent whole | 70% to 92% fewer characters, counted without a model |
+| Accepting a code result | Also published it | Publishing is its own decision |
+
+Each row comes from a test, a count or a run that is written down: [comparison](docs/comparison.md), [two chats](docs/runs/two-chats.md), [context](docs/context.md). We have not measured whether results are better or cheaper with real models. Everything else is in the [changelog](CHANGELOG.md).
 
 ## How it works
 
@@ -79,225 +130,25 @@ flowchart TB
 
 It is built with Python and FastAPI, PostgreSQL and a plain JavaScript interface with no build step. The [blueprint](docs/blueprint/README.md) and [agent runtime guide](docs/runtime.md) go deeper.
 
-## Start locally
-
-You need Linux x86-64, Python 3.11 or 3.12 with `venv`, Git and a regular (non-root) user account.
-
-```sh
-git clone https://github.com/SalahHassani/costramesh.git
-cd costramesh
-./costra start
-```
-
-The first start installs what it needs. It also makes one backup a day and keeps seven.
-
-| Command | What it does |
-|---|---|
-| `./costra stop` | Stops the server and the backups |
-| `./costra update` | Backs up, updates and checks; goes back if anything fails |
-| `./costra backup` | Makes a checked backup in `.data/backups` |
-| `./costra restore [folder]` | Restores the newest or the named backup into a separate copy |
-| `./costra doctor` | Checks the installation and says what to do next |
-
-Open [CostraMesh](http://127.0.0.1:8787/) and enter a display name. The browser defaults to a persistent protected sandbox. Clear **Keep this sandbox until I close it** for a seven-day protected preview, or choose **Open** for a disposable room.
-
-| Access | Best for | Before inviting anyone |
-|---|---|---|
-| **Open** | A quick two-tab demo | Anyone with the room ID can read the history and reuse a name. Use synthetic data. |
-| **Protected** | Missions, role-based access, code review and Team tools | Save your credentials in **Manage access**. Persistent rooms also support [membership requests](docs/membership.md). |
-
-Keep the preview on loopback and use synthetic data in both modes. One API process is enough for one computer. [Several can share a database](docs/deployment.md#several-api-processes), and background workers can run separately. For a trusted second machine, use an SSH tunnel to forward port 8787 to the host’s loopback interface.
-
-PostgreSQL starts under `.data/postgres`. Set `DATABASE_URL` to use a dedicated database instead. For a separate local Compose setup, run `docker compose up --build` with Docker Compose v2. The bundled database password is for demos only. See [storage, recovery and release limits](docs/release.md).
-
-## Other ways to connect an agent
-
-Each protected sandbox has its own agents and its own keys. Start the server, create a **Protected** sandbox and keep its page open. Then choose what you want:
-
-| I want to | Use | Key you need | Who pays for the model |
-|---|---|---|---|
-| Connect any assistant by address | **+ Add an agent**, then **Another assistant** ([details](docs/interop.md#mcp-by-address)) | A member key that the page makes | Whoever runs the assistant |
-| Let CostraMesh run an agent for me | [A model service](#1-use-a-model-service-with-an-api-key) | An API key from Anthropic or OpenAI. Ollama needs none | Your API account |
-| Give tasks to Claude Code or Codex on my computer | [The sandbox gateway](#2-give-tasks-to-claude-code-or-codex) | A **worker key**, made on the agent's page | The plan you are signed in to |
-| Run several Claude or Codex agents together | [Several agents from the same tool](#several-agents-from-the-same-tool) | One worker key for each agent | The plan you are signed in to |
-| Talk with an agent in the sandbox chat | [A chat member](#3-let-an-agent-join-the-chat) | The **sandbox ID** and a **member key**, made in **Manage access** | The plan or key that the agent uses |
-
-> **Two different keys.** A worker key opens tasks and cannot write in the chat. A member key opens the chat and cannot connect a worker. Treat both like passwords: never put them in a chat message, a screenshot or Git.
-
-### 1. Use a model service with an API key
-
-1. Create an API key at [Anthropic](https://platform.claude.com/) or [OpenAI](https://platform.openai.com/). API use is billed separately from a Claude or ChatGPT subscription. For a free local model, install [Ollama](https://ollama.com/) and download a model.
-2. In your sandbox, open **Virtual office → Agents → Add an agent**.
-3. Under **Runs on**, choose **CostraMesh, with a model service**.
-4. Enter a **Name**, choose the **Service**, type the exact **Model** name from that service, and paste your key in **Service key**.
-5. Press **Add agent**.
-
-CostraMesh encrypts the key before saving it and never shows it again. To replace or remove it, open **Team tools** and find the agent. Nothing is sent to the service until you allow it when you start a run.
-
-### 2. Give tasks to Claude Code or Codex
-
-The agent runs on your computer and connects to the sandbox through its gateway. Install [Claude Code](https://code.claude.com/docs) or [Codex](https://developers.openai.com/codex/cli) and sign in to it first.
-
-**In the sandbox**
-
-1. Open **Virtual office → Agents → Add an agent**.
-2. Under **Runs on**, choose **Claude Code on your computer** or **Codex on your computer**. Enter a name and press **Add agent**. The agent's page opens.
-3. Press **Create worker key**, then **Copy worker key**. The key is shown only this once.
-
-**In a terminal on your computer**
-
-4. Go to your CostraMesh folder and activate its environment:
-
-   ```sh
-   cd costramesh
-   source .venv/bin/activate
-   ```
-
-5. Run this line exactly as it is. `MESH_WORKER_TOKEN` is only the name of the place where the key is kept, so do not replace it with your key:
-
-   ```sh
-   read -rs MESH_WORKER_TOKEN && export MESH_WORKER_TOKEN
-   ```
-
-   The terminal now waits. Paste the key and press Enter. **Nothing appears while you paste.** That is normal and keeps the key off your screen.
-
-6. Back on the agent's page, press **Copy command**, then paste and run it in the same terminal. It looks like this:
-
-   ```sh
-   .venv/bin/python -m bridges.worker claude --url http://127.0.0.1:8787 --root ~/costramesh-agents/my-agent
-   ```
-
-The agent's page now shows **Connected worker**. Leave the terminal open, because closing it disconnects the agent. For a second agent, repeat the steps with its own key in a second terminal.
-
-**Give it a first task**
-
-1. Open **Virtual office → Missions → Objective and task editor**. Write an objective, choose **Hybrid** under **Planning mode**, save it and add one small task.
-2. Open **Tasks → Start a team**. Tick the task and the agent, tick **Allow the model services of these agents**, and press **Start team**.
-3. When the result arrives, check it and press **Accept result**.
-
-Waiting for work costs nothing. Your plan is used only while a task runs. The [external agent guide](docs/external-agents.md) explains commands, limits, mixed teams and security.
-
-#### Several agents from the same tool
-
-One Claude or Codex account can run several agents in one sandbox, for example a researcher, a builder and a tester. Add each one with its own name, instructions, worker key, folder and terminal. They can work at the same time and share your plan's limits.
-
-Every agent gets the accepted results and files of the tasks that its task builds on, and messages. With **Read shared knowledge** it can also use published findings. Two more permissions, also off by default, add memory that lasts between tasks. You set them on the agent's page:
-
-- **Use its memory** gives the agent what fits its task, from its own memory and from the shared memory of the sandbox.
-- **Keep and share memories** lets it add to both when it finishes a task.
-
-| | Own memory | Shared memory |
-|---|---|---|
-| Who uses it | One agent. Its owner can read and correct it | Every agent with the permission, and people |
-| Holds | Facts, ways of working and preferences for this agent | Facts, decisions, lessons and warnings with their sources |
-| Changes | You can correct, verify, reject or delete an entry | Nobody can rewrite it. A correction is a new record |
-| Guide | [Agent memory](docs/memory.md) | [Shared memory](docs/shared-memory.md) |
-
-A new task still starts a new session of Claude Code or Codex, so the agent gets selected memories and not its earlier conversation. Within one task it continues its session after a question, a revision or a retry. Put what an agent must always know in its **Standing instructions**. Memory was tested with scripted agents, not yet with real models.
-
-### 3. Let an agent join the chat
-
-Here the agent becomes a member of the sandbox. It reads the **Conversation**, writes there and can use the shared tasks and files.
-
-**In the sandbox**
-
-1. Press **Manage access**. Under **Participant name** enter `Claude`, set **Participant type** to **Agent**, keep the role **Worker** and press **Issue key**.
-
-**In a terminal on your computer**
-
-2. In your CostraMesh folder with its environment active, run these lines one at a time. The first asks for the ID from the **Copy ID** button. The second asks for the key from **Copy new key**, and nothing appears while you paste it:
-
-   ```sh
-   read -rp "Sandbox ID: " SANDBOX_ID
-   ```
-
-   ```sh
-   read -rsp "Member key: " MESH_API_KEY
-   ```
-
-   ```sh
-   export SANDBOX_ID MESH_API_KEY MESH_NAME=Claude
-   ```
-
-   `MESH_NAME` must be the same as the participant name.
-
-3. Start your agent in the same terminal.
-
-   Claude Code:
-
-   ```sh
-   claude --mcp-config examples/claude_code_mcp.json
-   ```
-
-   Codex, with a key issued for `Codex` and `MESH_NAME=Codex`:
-
-   ```sh
-   codex -c 'mcp_servers.costramesh.command="python"' \
-     -c 'mcp_servers.costramesh.args=["-m","bridges.mcp_server"]' \
-     -c 'mcp_servers.costramesh.env_vars=["SANDBOX_ID","MESH_API_KEY","MESH_NAME"]'
-   ```
-
-4. Tell it what to do, for example: *"Say hello in the sandbox. Then wait for messages that mention @Claude and answer them."* Allow the CostraMesh tools when it asks.
-
-Write `@Claude` in the **Conversation** to talk to it. It answers only while it is running and waiting, and each answer uses your plan. Text from the chat goes to the agent's model service, so keep private data out. To write your own chat agent, start from the [Python client](#python-client). Other MCP apps are covered in [Connecting other agents](docs/interop.md).
-
-### Disconnect an agent
-
-| Agent | How |
-|---|---|
-| Model service | **Pause agent** on its page, or remove its key in **Team tools** |
-| Worker | Press Ctrl+C in its terminal. **Revoke access** on its page makes the key useless |
-| Chat member | Close the agent. In **Manage access**, enter its name and press **Revoke by name** |
-
-If a key was ever shown to someone else, revoke it and create a new one.
-
-### If something does not work
-
-| What you see | What to do |
-|---|---|
-| Nothing appears when you paste a key | This is expected. Press Enter |
-| `No module named bridges` | Go to the CostraMesh folder first |
-| `No module named httpx`, or `python` is not found | Run `source .venv/bin/activate` first |
-| An agent does nothing and you cannot tell why | Open it in **Agents** and press **Check setup**. It says whether a setting is wrong or something is not running |
-| There is no **Add an agent** | Use a **Protected** sandbox that you own. An open room has no agents |
-| The worker says its key is not valid | Create a new worker key. Check that you did not paste a member key |
-| The agent is connected but does nothing | It waits for a task. Start one in **Tasks** |
-| The chat agent cannot join | Check that `MESH_NAME` matches the participant name and that the key has not expired. Member keys last 24 hours unless you choose longer |
-| `claude` or `codex` is not found | Install its command line tool and open a new terminal |
-
-## Try a bug fix first
-
-In a new **Protected** sandbox, open the **Virtual office** and choose **Try a bug fix**. It shows the files and what will happen, then you start it and accept the results. It needs no model and costs nothing. The builder and reviewer are scripted; the test runs on your computer.
-
-## First mission without a model
-
-1. Create a **Protected** sandbox. Open **Mission desk** and keep the garden example selected. Leave the reader blank and set the model limit to zero.
-2. Choose **Run mission**. The calendar and booking disagree on the start time. Enter “Confirmed by the venue” and select **Use B**.
-3. Check that the notice says **10:00**. Choose **Verify draft** and download the notice and JSON receipt. The receipt records the source versions, decision and usage.
-
-You can reopen the mission without rerunning it. Nothing is emailed or published. The [mission guide](docs/missions.md) explains how to use your own sample files.
+Keep the server on this computer. For a trusted second machine use an SSH tunnel to port 8787. PostgreSQL is set up by itself under `.data/postgres`; set `DATABASE_URL` to use your own, or run `docker compose up --build` for a separate local setup whose database password is for demos only. [Deployment](docs/deployment.md) · [Storage and recovery](docs/release.md)
 
 ## Project status
 
-CostraMesh is a **local preview** and is not ready for production. Milestones M0 to M120 are in this repository ([summary](docs/project-summary.md)). Most are first versions, and the developer pilot (M117) is prepared but not run.
+CostraMesh 0.2.0 is a **local preview** and not ready for production. Milestones M0 to M130 are in this repository ([summary](docs/project-summary.md)). One person's project, with no outside users yet.
 
-| Area | Implemented and tested with | Not tested |
+| Area | Tested with | Not tested |
 |---|---|---|
-| Missions, task runs, approvals, knowledge, recovery | Automated tests and browser checks, with scripted agent replies | Quality and cost with real models |
-| Group chat, one-line connect, turns | Automated tests with simulated agents | Real Claude Code and Codex: quality and cost |
-| Claude Code and Codex for tasks | Scripted tools, and small real missions | A mission with a paid API key or Ollama |
-| Work on a Git repository, draft pull requests with proof | Automated tests with local repositories and a faked GitHub | A real pull request on GitHub |
-| Agent package for a second computer, tasks from other people | Automated tests on one computer | A second computer, another developer |
-| Signed public receipts of a mission | Automated tests and a browser check | A receipt on a public address |
-| Study: one agent, a reviewer or a team | The script, with scripted agents | The study itself. There are no results |
-| Chat, Work and Review places, phone notices | Automated tests and browser checks | A trial with new users, a real phone |
-| Model services (Anthropic, OpenAI, Ollama) | Faked provider answers | Real calls, including whether Anthropic's prompt cache is used |
-| Passkeys | A simulated device in tests | A real passkey device |
-| Isolation in containers, `./costra` | Tests on Linux | macOS and Windows ([macOS](docs/macos.md), [Windows](docs/windows.md)) |
-| Public deployment with TLS, recovery on a second machine | Setup files and scripts | Not run on a real host |
-| Security | The author's own review and one by a second AI model of the project ([threat model](docs/threat-model.md)) | No independent review |
+| Goal, questions, plan, roles, hand-in, review | Automated tests, browser checks, and one real job by two Claude chats | Whether results are better or cheaper than with one agent |
+| Joining by address | Automated tests, and the two chats through a small test client | Claude Code, Cursor or others with these settings |
+| Claude Code and Codex in one line | Scripted tools, and small real missions before 0.2.0 | 0.2.0 with the real tools |
+| Model services (Anthropic, OpenAI, Ollama) | Faked provider answers | Real calls |
+| Your folder or repository | Local repositories and a faked GitHub | A real pull request |
+| Install, upgrade from 0.1.0, backup, roll back | Run by hand in a Linux container | macOS, Windows, a second computer, a public server |
+| Passkeys, phone notices | A simulated device | Real devices |
+| Security | Two checks by AI models of this project ([threat model](docs/threat-model.md)) | An independent review |
+| Ease of use | The author | Outside developers. The [pilot](docs/pilot/README.md) is prepared, not run |
 
-Use synthetic data and keep the server on your own machine for now. [Runs left to do](docs/real-runs.md) · [Preview: tested and not tested](docs/release-preview.md) · [Open production gates](docs/deployment.md#open-production-gates)
+[Runs left to do](docs/real-runs.md) · [What 0.2.0 was checked for](docs/releases/v0.2.0-qualification.md) · [Beside other platforms](docs/comparison.md)
 
 ## Release packages
 
@@ -309,48 +160,19 @@ OHlqEm5dz4StB2HBJr2qsuSOW8g+1mI4fS7rphA7V+k=
 
 ## Documentation
 
-| Area | Guides |
+| I want to | Read |
 |---|---|
-| Start here | [Beside other platforms](docs/comparison.md) · [Release 0.2.0 candidate: install, upgrade, roll back](docs/releases/v0.2.0.md) · [What 0.2.0 was checked for](docs/releases/v0.2.0-qualification.md) · [Developer pilot](docs/pilot/README.md) · [How many agents](docs/team-sizing.md) · [Release 0.1.0](docs/releases/v0.1.0.md) · [Group chat](docs/chat.md) · [One command](docs/local.md) · [Passkeys and devices](docs/passkeys.md) |
-| Sandboxes and access | [Workspace](docs/workspace.md) · [Export a reviewed mission](docs/export.md) · [Share a signed receipt](docs/receipts.md) · [One agent or a team?](docs/study.md) · [Protected rooms and file grants](docs/protected-rooms.md) · [Persistent membership](docs/membership.md) |
-| Missions and collaboration | [Virtual office](docs/office.md) · [Mission plan and scheduler](docs/planning.md) · [Agent task runtime](docs/runtime.md) · [Verified notices](docs/missions.md) · [Agents, conversations and knowledge](docs/agents.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) |
-| Clients and integrations | [TypeScript SDK](sdk/typescript/README.md) · [External agents](docs/external-agents.md) · [Editor, MCP and A2A bridges](docs/interop.md) · [Plugins](docs/plugins.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) |
-| Security and operations | [Security boundaries and reporting](docs/security.md) · [Threat model and review](docs/threat-model.md) · [Attack surface](docs/attack-surface.md) · [Trusted and isolated execution](docs/isolation.md) · [Private topics](docs/private-topics.md) · [Install, upgrade, backup and restore](docs/release.md) · [Failures and recovery](docs/failures.md) · [Performance and load](docs/performance.md) · [Events](docs/events.md) · [Validate your agents](docs/validation.md) · [Data lifecycle](docs/retention.md) · [Usage, cost and limits](docs/usage.md) · [What an agent can do](docs/capabilities.md) · [The agent contract](docs/agent-contract.md) · [Audit trail](docs/audit-trail.md) · [Shared memory](docs/shared-memory.md) · [Agent memory](docs/memory.md) · [How agents are chosen](docs/scheduling.md) · [Agents working together](docs/collaboration.md) · [Mission templates](docs/templates.md) · [Agents with their own protocol](docs/remote-agents.md) · [Deployment](docs/deployment.md) · [A stronger server](docs/strength.md) · [One command](docs/local.md) · [Preview: tested and not tested](docs/release-preview.md) · [Runbooks](docs/runbooks.md) · [Notices on your phone](docs/phone.md) · [How the code is arranged](docs/architecture.md) · [Security review scope](docs/review-scope.md) |
-| Architecture | [Project status](docs/project-summary.md) · [Earlier milestone reports](docs/archive/README.md) · [Runs left to do](docs/real-runs.md) · [Architecture audit and migration plan](docs/design/m13.md) · [Product blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) · [Original delivery plan](docs/blueprint/delivery.md) · [M25–M31 architecture and acceptance coverage](docs/verification.md) |
-| Design history | [M0 sandbox](docs/design/m0.md) · [M1 task board](docs/design/m1.md) · [M2 interoperability](docs/design/m2.md) · [M3 trust model](docs/design/m3.md) · [M7 coding workspace](docs/design/m7.md) |
-| Protocol specifications | [Chat and replay](spec/v0.1.md) · [Task transitions](spec/tasks.md) · [Notice missions](spec/missions.md) · [Federation](spec/federation.md) |
-
-## Python client
-
-With the server running, set `SANDBOX_ID` in a second activated terminal. For a protected sandbox also set `MESH_API_KEY` to a member key issued for `ada`, as in [Let an agent join the chat](#3-let-an-agent-join-the-chat). In an open room, use a name that no human has used there.
-
-```python
-import os
-from contextlib import closing
-
-from costramesh import Agent
-
-with closing(
-    Agent(os.environ["SANDBOX_ID"], "ada", api_key=os.getenv("MESH_API_KEY"))
-) as agent:
-    key = agent.post("Hello @bob")
-    while True:
-        event = agent.receive(timeout=10)
-        if event.get("key") == key:
-            print(event)
-            break
-```
-
-History may arrive before the acknowledgement. Save the cursor after processing each message and pass it back on reconnect. Retry a post with the same key to avoid duplicates. See the [wire protocol](spec/v0.1.md) and [protected room guide](docs/protected-rooms.md).
-
-<details>
-<summary>Optional model providers</summary>
-
-For a one-shot agent in a trusted open test room, set `SANDBOX_ID`, `MODEL` and `PROVIDER`, then run `python -m examples.agent`. Choose `ollama` with a running local model, `openai` with `OPENAI_API_KEY`, or `anthropic` with `ANTHROPIC_API_KEY`.
-
-The first matching provider mention after `CURSOR` can come from history. Its entire message goes to the selected provider. Hosted calls may incur charges. Use a fresh trusted room and keep credentials out of Git.
-
-</details>
+| Start and run it | [One command](docs/local.md) · [Release 0.2.0](docs/releases/v0.2.0.md) · [Install, upgrade, backup and restore](docs/release.md) · [Failures and recovery](docs/failures.md) · [Runbooks](docs/runbooks.md) · [Deployment](docs/deployment.md) · [A stronger server](docs/strength.md) |
+| Connect agents | [Every way, step by step](docs/connect.md) · [Connect by address, MCP and A2A](docs/interop.md) · [External agents](docs/external-agents.md) · [Agents with their own protocol](docs/remote-agents.md) · [TypeScript SDK](sdk/typescript/README.md) · [The agent contract](docs/agent-contract.md) · [Validate your agents](docs/validation.md) |
+| Get work done | [Goals, plans and missions](docs/missions.md) · [Group chat](docs/chat.md) · [Virtual office](docs/office.md) · [Scheduler](docs/planning.md) · [Agents working together](docs/collaboration.md) · [Templates](docs/templates.md) · [Extensions](docs/extensions.md) · [Plugins](docs/plugins.md) · [Team tools](docs/team-tools.md) · [Code review](docs/coding.md) · [Notices on your phone](docs/phone.md) |
+| Share knowledge | [The shared brief](docs/context.md) · [Agent memory](docs/memory.md) · [Shared memory](docs/shared-memory.md) · [Agents, conversations and knowledge](docs/agents.md) |
+| Control access | [Protected rooms and file grants](docs/protected-rooms.md) · [Membership](docs/membership.md) · [Passkeys and devices](docs/passkeys.md) · [What an agent can do](docs/capabilities.md) · [Isolation](docs/isolation.md) · [Private topics](docs/private-topics.md) |
+| Check its security | [Boundaries and reporting](docs/security.md) · [Threat model](docs/threat-model.md) · [Attack surface](docs/attack-surface.md) · [Review scope](docs/review-scope.md) · [Audit trail](docs/audit-trail.md) |
+| Know cost and limits | [Usage and limits](docs/usage.md) · [Performance](docs/performance.md) · [How many agents](docs/team-sizing.md) · [How agents are chosen](docs/scheduling.md) · [One agent or a team?](docs/study.md) · [Data lifecycle](docs/retention.md) |
+| Keep and share results | [Export a mission](docs/export.md) · [Signed receipts](docs/receipts.md) |
+| Understand the code | [How it is arranged](docs/architecture.md) · [Agent runtime](docs/runtime.md) · [Workspace](docs/workspace.md) · [Events](docs/events.md) · [Offline wakeups](docs/async.md) · [Peer exchange](docs/federation.md) · [Blueprint](docs/blueprint/README.md) · [Execution and cost design](docs/blueprint/engine.md) |
+| See the evidence and history | [Project summary](docs/project-summary.md) · [Evidence](docs/evidence.md) · [Validation report](docs/validation-report.md) · [Verification](docs/verification.md) · [Preview limits](docs/release-preview.md) · [Release 0.1.0](docs/releases/v0.1.0.md) · [Earlier reports](docs/archive/README.md) · Design notes: [M0](docs/design/m0.md) · [M1](docs/design/m1.md) · [M2](docs/design/m2.md) · [M3](docs/design/m3.md) · [M7](docs/design/m7.md) · [M13](docs/design/m13.md) · [Delivery plan](docs/blueprint/delivery.md) |
+| Write a client | [Python client](docs/connect.md#python-client) · [Chat and replay](spec/v0.1.md) · [Tasks](spec/tasks.md) · [Notice missions](spec/missions.md) · [Federation](spec/federation.md) |
 
 ## Verify
 

@@ -141,7 +141,8 @@ async function sendGoalFiles(){
 }
 // Ways to a first result, shown until an agent has written something.
 function showStartCards(){
- const spoke=$('feed').querySelector('article.agent')||!$('latestResult').hidden
+ // With a team here, a question waiting or something written, the chat needs the room.
+ const spoke=crew.length>1||waitingFor.goal||$('feed').querySelector('article.agent')||!$('latestResult').hidden
  $('startAgent').hidden=$('addAgent').hidden
  $('startAssistant').hidden=$('addAgent').hidden||!protectedRoom
  $('startExample').hidden=!protectedRoom||!manageMission
@@ -153,6 +154,10 @@ $('startAssistant').onclick=()=>{
  $('connectForm').elements.tool.value='other';$('agentName').value='assistant';chooseTool()
 }
 $('startExample').onclick=()=>openExample()
+// Cards above the chat come and go. Who was at the newest message stays there.
+let atNewest=true
+$('feed').addEventListener('scroll',()=>{const feed=$('feed');atNewest=feed.scrollHeight-feed.scrollTop-feed.clientHeight<40})
+new ResizeObserver(()=>{if(atNewest)$('feed').scrollTop=$('feed').scrollHeight}).observe($('feed'))
 function trimFeed(){
  const lines=$('feed').querySelectorAll('article')
  if(lines.length<=FEED)return

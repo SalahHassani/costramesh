@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.2.0, 1 January 2027 (preview)
+
+- **Last check before the release:** two Claude chats did a real job from a Word brief with a person ([what happened](docs/runs/two-chats.md#with-a-goal-file)), 0.1.0 was upgraded and rolled back, and M121 to M130 had a security check by an AI model of this project. Fixed:
+  - Five security faults, S24 to S28. The two that matter most: a change could put a link out of your folder in it, and saving could replace an ignored file such as `.env` ([list](docs/threat-model.md#found-by-the-last-check-before-020)).
+  - An assistant that joined by address was told to ask about the goal and then refused. **Plan the work** did not know such assistants either.
+  - Your answers about the goal and the tasks you add are now said in the chat, so an assistant that waits for messages hears them.
+  - A refused upload and a missing file version say what to do. Messages reach an assistant without signature fields, which it cannot use.
+  - On a wide screen the Progress panel took the place of the chat. Suggested tasks were laid out badly, and the chat now stays at its newest message.
+  - `./costra doctor` waits for the first backup instead of calling it missing.
+  - A new README, and [every way to connect an agent](docs/connect.md) on its own page.
+
 - **M130, one shared brief:** every agent of a sandbox gets the same short brief (`brief`), and reads single pages of a file (`read_part`). **Agents of this sandbox share what they learn** is ticked for new sandboxes. In a count of characters with no model, reading needed pages of a 40-page file sent 70% to 92% less than reading it whole; the brief alone saves nothing. Schema revision 63. [Numbers](docs/performance.md#one-brief-and-parts-of-files).
 - **M129, work in your folder or repository:** **Add an agent** asks where it works. An empty folder becomes a repository. Accepting still writes nothing; Review then offers **Save to a new branch in my folder**, **Save to my main branch** or a draft pull request. Nothing is merged or forced. Start your workers again to get the choice. Schema revision 62. [Details](docs/external-agents.md#work-in-a-folder-or-repository).
 - **M128, see the work happen:** a Progress panel beside the chat shows the plan with its state and, for each agent, its step, its last note, files, checks, tools and tokens where known. A chat assistant reports with `note`, at most 500 characters and 30 an hour. An assistant that joined by address now shows as there for five minutes after its last request. Schema revision 61. [Details](docs/missions.md#see-the-work-happen).

@@ -95,6 +95,18 @@ Read on 2027-01-01 by a second AI model of this project, front end and back end 
 | S22 | Low | The audit pages named the private agents of other members | Only shared agents, your own and those that worked are named | `test_security_check` |
 | S23 | Low | Refused connections of the message stream did not count against the address, unlike refused requests | They count, and the address has to wait | `test_security_check` |
 
+### Found by the last check before 0.2.0
+
+Read on 2027-01-01 by an AI model of this project that had not built these parts: joining by address, extensions, agreements and hand-ins, file reading, saving to a folder, notes, the brief, goal checks and **Plan the work** (M121 to M130). **Not an independent review.** Never released. Each test failed before its fix.
+
+| | Severity | What was possible | Change | Test |
+| --- | --- | --- | --- | --- |
+| S24 | Medium | An accepted change with a link that goes through another link could put a link out of the owner's folder in it, which the check for such links did not see | A link may go up only at its start, so the text says where it leads | `test_release_check` |
+| S25 | Medium | Saving to the main branch replaced a file that the owner's folder ignores, such as `.env`, when the change had a file of that name | The save is refused and the file stays | `test_release_check` |
+| S26 | Low | A member could write an agreement whose second line looked like a line of the server's own instructions to other assistants | Each agreement is one line there | `test_release_check` |
+| S27 | Low | The program that reads strangers' files inherited the server's settings, with the database password. A fault in the PDF library could have given them away | It gets no setting of the server | `test_release_check` |
+| S28 | Low | A notebook with half a character made reading fail with a server error, and files waiting to be read held the server's threads for 20 seconds each | Such text is repaired, and a request waits three seconds | `test_release_check` |
+
 Also looked at: every link, download and frame of the pages, markup in every text field, where the browser keeps keys, and what the programs write to their logs. No finding.
 
 ## Accepted or open

@@ -90,6 +90,7 @@ async function refreshGoalCheck(){
  for(const id of ['goalCheck','reviewGoalCheck'])$(id).replaceChildren(...latest?[goalCard(latest,id)]:[])
  $('goalCheck').hidden=!latest
  countWaiting('goal',latest&&latest.state==='waiting'&&mayRename?1:0)
+ showStartCards()
 }
 function goalCard(check,where){
  const make=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node}
@@ -140,10 +141,10 @@ async function refreshPlan(){
  const [mission,proposals,team]=await Promise.all([read('/plan/mission'),read('/plan/proposals'),read('/plan/team')])
  if(!mission||!team)return
  const pending=(proposals||[]).filter(p=>p.state==='pending')
- const key=JSON.stringify([mission.revision,pending.map(p=>p.id),team,mayRename,currentTasks.length])
+ const key=JSON.stringify([mission.revision,pending.map(p=>p.id),team,mayRename,currentTasks.length,waitingFor.goal])
  if(key===shownPlan)return
  shownPlan=key
- const ask=mayRename&&mission.objective&&!currentTasks.length&&!pending.length
+ const ask=mayRename&&mission.objective&&!currentTasks.length&&!pending.length&&!waitingFor.goal
  $('planWork').replaceChildren(...ask?[planCard()]:[])
  $('planWork').hidden=!ask
  $('reviewPlans').replaceChildren(...pending.map(proposalCard))

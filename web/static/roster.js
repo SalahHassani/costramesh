@@ -10,7 +10,7 @@ async function refreshRoster(){
  rosterBusy=true
  try{
   const found=await chatGet('/chat/agents')
-  if(found){crew=found.agents;renderRoster();renderWhy(found.why)}
+  if(found){crew=found.agents;renderRoster();showStartCards();renderWhy(found.why)}
   const tasks=protectedRoom&&await chatGet('/chat/tasks')
   if(tasks)renderChips(tasks)
  }finally{rosterBusy=false}

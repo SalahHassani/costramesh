@@ -2,7 +2,7 @@
 
 CostraMesh is a preview. Use made-up data. You may stop at any time. Please think aloud and do not ask for help first: where you get stuck is what we want to learn. Never show or send a key.
 
-Install: follow the [README](../../README.md#connect-an-agent-with-one-command) up to the point where the page opens.
+Install: follow the [README](../../README.md#connect-your-agents) up to the point where the page opens.
 
 1. Start CostraMesh and create a protected sandbox.
 2. Connect one agent of yours, and check that it can work.

@@ -2,7 +2,7 @@
 
 *Written for M31. For today's state see the [project summary](../project-summary.md).*
 
-[Run locally](../../README.md#start-locally) · [Documentation](../../README.md#documentation) · [Architecture audit and roadmap](../design/m13.md)
+[Run locally](../../README.md#start) · [Documentation](../../README.md#documentation) · [Architecture audit and roadmap](../design/m13.md)
 
 ## Where the project stands
 

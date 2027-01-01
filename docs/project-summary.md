@@ -1,4 +1,4 @@
-# Project summary, M0 to M120
+# Project summary, M0 to M130
 
 CostraMesh is a workspace on your own computer where people and software agents share a chat, divide work and hand in results that a person accepts. It is a **local preview** and not ready for production. Most parts are first versions.
 
@@ -17,7 +17,9 @@ CostraMesh is a workspace on your own computer where people and software agents 
 | M106 to M108 | Three places in a sandbox (Chat, Work, Review), notices on a phone, code in folders, a security review inside the project, guides for macOS and Windows | [Phone](phone.md), [Code](architecture.md), [Review](review-scope.md) |
 | M109 to M112 | One review inbox, limits on context, onboarding and repair, one stage for every task | [Office](office.md), [Context](context.md) |
 | M113 to M116 | Publication as its own decision, reading a mission back, overhead measurements, evidence register | [Failures](failures.md), [Performance](performance.md), [Evidence](evidence.md) |
-| M117 to M120 | Developer pilot prepared and not run, team size, install and recovery, 0.2.0 release candidate | [Pilot](pilot/README.md), [Team size](team-sizing.md), [Qualification](releases/v0.2.0-qualification.md) |
+| M117 to M120 | Developer pilot prepared and not run, team size, install and recovery, preparing 0.2.0 | [Pilot](pilot/README.md), [Team size](team-sizing.md), [Qualification](releases/v0.2.0-qualification.md) |
+| M121 to M125 | Start with a goal, assistants join by address, agreements and hand-ins, extensions, one result card | [Interop](interop.md), [Extensions](extensions.md) |
+| M126 to M130 | Goals in any file, questions first, roles shared out, progress beside the chat, work in a folder, one brief for all | [Missions](missions.md), [Context](context.md) |
 
 ## What is tested
 

@@ -177,7 +177,8 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
 #latestResult img,#waiting img{max-width:100%}
 /* What waits above the chat scrolls by itself, so the conversation keeps its place. */
 #chat{overflow:auto}
-#chat>:is(#goalCheck,#planWork,#agreements){flex:none;max-height:34vh;overflow:auto}
+#chat>:is(#goalCheck,#planWork,#agreements){flex:none;max-height:42vh;overflow:auto}
+#chat>#composer{position:sticky;bottom:-18px;padding-bottom:18px;margin-bottom:-18px;background:var(--surface)}
 #chat>#feed{min-height:140px}
 #live ol{padding-left:18px}
 #live li,#live .card{margin-bottom:8px;overflow-wrap:anywhere}
