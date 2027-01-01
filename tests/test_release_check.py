@@ -5,14 +5,16 @@ import json
 import os
 
 import pytest
+import test_folder
+import test_mcp_http
 from test_folder import change, saver
-from test_folder import owner  # noqa: F401 - a fixture
 from test_mcp_http import call, rpc
-from test_mcp_http import room  # noqa: F401 - a fixture
 
 import local_run
 from bridges.repository import GitError
 from knowledge import reading
+
+owner, room = test_folder.owner, test_mcp_http.room
 
 
 def test_a_link_through_another_link_does_not_lead_out(owner, tmp_path):
