@@ -81,6 +81,11 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | POST | `/example/start` | session | `mission.manage` |
 | GET | `/export` | session | `mission.manage` |
 | GET | `/export/package` | session | `mission.manage` |
+| GET | `/extensions` | session | `plugin.list` |
+| PUT | `/extensions` | session and owner token | `plugin.install` |
+| GET | `/extensions.js` | **nothing** |  |
+| POST | `/extensions/preview` | session and owner token | `plugin.install` |
+| DELETE | `/extensions/{extension}` | session and owner token | `plugin.remove` |
 | GET | `/federation` | session and owner token | `peer.read` |
 | POST | `/federation/close` | session and owner token | `peer.manage` |
 | POST | `/federation/open` | session and owner token | `peer.manage` |

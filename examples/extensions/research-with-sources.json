@@ -1,0 +1,67 @@
+{
+  "id": "research-with-sources",
+  "version": "1.0",
+  "title": "Research with sources",
+  "author": "CostraMesh",
+  "roles": [
+    {
+      "name": "researcher",
+      "title": "Researcher",
+      "instructions": "Give the source of every claim. Say what you could not find."
+    },
+    {
+      "name": "reviewer",
+      "title": "Reviewer",
+      "instructions": "Open each source and check that it says what the claim says."
+    }
+  ],
+  "templates": [
+    {
+      "key": "question",
+      "title": "Research a question",
+      "objective": "Answer with sources: {{ question }}",
+      "blanks": [
+        {
+          "name": "question",
+          "label": "What do you want to know?"
+        }
+      ],
+      "roles": [
+        {
+          "name": "researcher",
+          "title": "Researcher"
+        },
+        {
+          "name": "reviewer",
+          "title": "Reviewer"
+        }
+      ],
+      "tasks": [
+        {
+          "key": "find",
+          "title": "Find the facts",
+          "instructions": "Answer this and give a source for every claim: {{ question }}",
+          "criteria": "Every claim has a source.",
+          "role": "researcher",
+          "depends_on": []
+        },
+        {
+          "key": "verify",
+          "title": "Verify the sources",
+          "instructions": "Check each claim against its source.",
+          "criteria": "Claims are marked as confirmed or not.",
+          "role": "reviewer",
+          "depends_on": [
+            "find"
+          ]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "/research",
+      "text": "Please find out, with a source for every claim:"
+    }
+  ]
+}

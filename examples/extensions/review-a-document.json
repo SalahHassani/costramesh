@@ -1,0 +1,48 @@
+{
+  "id": "review-a-document",
+  "version": "1.0",
+  "title": "Review a document",
+  "author": "CostraMesh",
+  "roles": [
+    {
+      "name": "reviewer",
+      "title": "Reviewer",
+      "instructions": "Read the whole document. Quote the place of every problem and say how to fix it."
+    }
+  ],
+  "templates": [
+    {
+      "key": "document",
+      "title": "Review a document",
+      "objective": "Review the document: {{ file }}",
+      "blanks": [
+        {
+          "name": "file",
+          "label": "Which file?"
+        }
+      ],
+      "roles": [
+        {
+          "name": "reviewer",
+          "title": "Reviewer"
+        }
+      ],
+      "tasks": [
+        {
+          "key": "review",
+          "title": "Review it",
+          "instructions": "Review {{ file }} for mistakes, gaps and unclear places.",
+          "criteria": "Each finding names its place.",
+          "role": "reviewer",
+          "depends_on": []
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "/review",
+      "text": "Please review this document and quote each problem:"
+    }
+  ]
+}

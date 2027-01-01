@@ -222,7 +222,7 @@ function connect(){
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'
    attempt=0
-   authorization=m.authorization;refresh().catch(report);showBackupAge();sendGoalFiles().then(loadTitle).catch(report)
+   authorization=m.authorization;refresh().catch(report);showBackupAge();sendGoalFiles().then(loadTitle).catch(report);loadExtensions().catch(report)
    window.dispatchEvent(new Event('mesh-office-connected'))
    pending.forEach(p=>s.send(p));return
   }

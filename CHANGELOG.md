@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **M124, extensions:** one JSON file without code adds roles, templates, commands and tool names. The owner installs the exact text that was shown. Three are shipped. [Details](docs/extensions.md). Schema revision 59.
 - **M123, agents agree, split and hand in:** one agreed text per topic, pinned above the chat; tasks that an agent suggests and a coordinator accepts; and hand-ins with exact file versions and what was checked. Agreements give no right. Schema revision 58.
 - **M122, chat assistants join by address:** `/mcp` serves the same tools as the MCP bridge to anyone with an agent's member key. **Add an agent** has a third choice, "Another assistant", with settings to copy. Schema revision 57.
 - **M121, start with a goal:** the front page asks what you want to get done and your name, and takes files of any type. The goal names the sandbox and is its objective; access choices are under More options. An empty chat shows how to add an agent or to try the example without a model. Code workspace, Mission desk and Peer link are under "Older tools". Schema revision 56.

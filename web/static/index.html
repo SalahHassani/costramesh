@@ -106,6 +106,8 @@
 <div id="controls" hidden><button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
 <div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div></div>
 <details id="plugins"><summary>Plugins</summary><small>Review permissions before installing. Only the room owner can change installations.</small><button id="reloadPlugins">Refresh plugins</button><div id="catalog"></div></details>
+<details id="extensions"><summary>Extensions</summary><small>A file that adds ways of working: roles, templates, commands and tool names. It holds no code.</small><div id="installedExtensions"></div>
+<div id="addExtension" hidden><input type="file" id="extensionFile" accept=".json,application/json" aria-label="Extension file"><textarea id="extensionText" rows="3" aria-label="Extension text" placeholder="Or paste it here"></textarea><button type="button" id="previewExtension">Show what it adds</button><div id="extensionShown"></div></div></details>
 <details><summary>Activity</summary><div id="activity"></div></details>
 <div class="row" id="olderTools"><small>Older tools</small> <button id="openCode" hidden>Code workspace</button> <button id="openDesk" hidden>Mission desk</button> <button id="openPeers" hidden>Peer link</button></div>
 <button type="button" popovertarget="advanced" popovertargetaction="hide">Close</button>
@@ -149,7 +151,8 @@
 <label class="inline">Daily <input id="chatDailyLimit" type="number" min="0" max="10000"></label>
 <button id="chatOffer" type="button" class="primary" hidden></button>
 </div>
-<form id="composer" class="row"><input id="body" aria-label="Message" placeholder="Write a message" required maxlength="4000"><button class="primary" id="send">Send</button></form>
+<datalist id="commandList"></datalist>
+<form id="composer" class="row"><input id="body" list="commandList" aria-label="Message" placeholder="Write a message" required maxlength="4000"><button class="primary" id="send">Send</button></form>
 </div>
 <aside id="tasks" aria-label="Task board">
 <h2>Tasks</h2>
@@ -317,4 +320,4 @@
 <div id="outcome" hidden></div>
 </dialog>
 <script src="/room.js"></script><script src="/places.js"></script><script src="/chat.js"></script><script src="/connect.js"></script><script src="/roster.js"></script><script src="/passkeys.js"></script><script src="/workspace.js"></script>
-<script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>
+<script src="/extensions.js"></script><script src="/membership.js"></script><script src="/charts.js"></script><script src="/office_memory.js"></script><script src="/office_trail.js"></script><script src="/office_tasks.js"></script><script src="/office_missions.js"></script><script src="/office_control.js"></script><script src="/office_admin.js"></script><script src="/office.js"></script><script src="/mission_workspace.js"></script><script src="/studio.js"></script><script src="/coding.js"></script><script src="/peers.js"></script><script src="/missions.js"></script></html>

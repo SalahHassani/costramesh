@@ -72,6 +72,7 @@ from missions import (
     deliverable,
     evaluation,
     example,
+    extensions,
     federation,
     footprint,
     mission_log,
@@ -856,6 +857,11 @@ def workspace_styles():
     return FileResponse(STATIC / "workspace.css", media_type="text/css")
 
 
+@app.get("/extensions.js")
+def extensions_script():
+    return FileResponse(STATIC / "extensions.js", media_type="text/javascript")
+
+
 @app.get("/workspace.js")
 def workspace_script():
     return FileResponse(STATIC / "workspace.js", media_type="text/javascript")
@@ -1198,6 +1204,7 @@ def woken(authorization):
 
 
 app.include_router(agreements.routes(access, woken))
+app.include_router(extensions.routes(access))
 
 
 def move_on(j):

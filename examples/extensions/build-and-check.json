@@ -1,0 +1,67 @@
+{
+  "id": "build-and-check",
+  "version": "1.0",
+  "title": "Build and check",
+  "author": "CostraMesh",
+  "roles": [
+    {
+      "name": "builder",
+      "title": "Builder",
+      "instructions": "Make the smallest change that does what was asked. Say which files you changed."
+    },
+    {
+      "name": "tester",
+      "title": "Tester",
+      "instructions": "Run the checks yourself. Report only what you ran, with the command and the result."
+    }
+  ],
+  "templates": [
+    {
+      "key": "change",
+      "title": "Build and check a change",
+      "objective": "Make this change: {{ change }}",
+      "blanks": [
+        {
+          "name": "change",
+          "label": "What should change?"
+        }
+      ],
+      "roles": [
+        {
+          "name": "builder",
+          "title": "Builder"
+        },
+        {
+          "name": "tester",
+          "title": "Tester"
+        }
+      ],
+      "tasks": [
+        {
+          "key": "build",
+          "title": "Make the change",
+          "instructions": "Make this change: {{ change }}",
+          "criteria": "The change is in files that can be read.",
+          "role": "builder",
+          "depends_on": []
+        },
+        {
+          "key": "check",
+          "title": "Check the change",
+          "instructions": "Check the result of the build without trusting its report.",
+          "criteria": "What was run and what came out is written down.",
+          "role": "tester",
+          "depends_on": [
+            "build"
+          ]
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "/build",
+      "text": "Please build this, and have someone else check it:"
+    }
+  ]
+}
