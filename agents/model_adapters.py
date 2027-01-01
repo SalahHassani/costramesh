@@ -1,9 +1,10 @@
 """Text-only model adapters and normalized usage receipts."""
 
-import os
 from dataclasses import dataclass
 
 import httpx
+
+from core import limits
 
 # What a provider says when its answer stops before the model has finished.
 CUT = frozenset(
@@ -18,9 +19,7 @@ CUT = frozenset(
 )
 
 
-def timeout() -> float:
-    """Seconds a provider may stay silent. MESH_MODEL_TIMEOUT sets it."""
-    return float(os.getenv("MESH_MODEL_TIMEOUT") or 120)
+timeout = limits.model_timeout
 
 
 def lease_seconds() -> int:
@@ -47,9 +46,9 @@ class UnknownOutcome(Exception):
 @dataclass(frozen=True)
 class Completion:
     text: str
-    input_tokens: int
-    output_tokens: int
-    cached_tokens: int = 0
+    input_tokens: int | None  # None: the provider did not say.
+    output_tokens: int | None
+    cached_tokens: int | None = 0
     stop: str = ""  # The provider's own reason for the end of the answer.
 
     @property
@@ -97,7 +96,7 @@ def complete(provider, model, key, system, messages, limit):
             # Without num_ctx Ollama uses a small window and drops the start of a prompt.
             "options": {
                 "num_predict": limit,
-                "num_ctx": int(os.getenv("MESH_OLLAMA_CONTEXT") or 8192),
+                "num_ctx": limits.ollama_context(),
             },
             "messages": [{"role": "system", "content": system}, *messages],
         }
@@ -118,19 +117,19 @@ def complete(provider, model, key, system, messages, limit):
     try:
         data = response.json()
         if provider == "openai":
-            usage = data["usage"]
+            usage = data.get("usage") or {}
             choice = data["choices"][0]
             stop = choice.get("finish_reason") or ""
             content = choice["message"]["content"]
             completion = Completion(
                 content if content is not None or stop not in CUT else "",
-                usage["prompt_tokens"],
-                usage["completion_tokens"],
-                usage.get("prompt_tokens_details", {}).get("cached_tokens", 0),
+                usage.get("prompt_tokens"),
+                usage.get("completion_tokens"),
+                (usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
                 stop,
             )
         elif provider == "anthropic":
-            usage = data["usage"]
+            usage = data.get("usage") or {}
             cached = usage.get("cache_read_input_tokens", 0)
             completion = Completion(
                 "\n".join(
@@ -138,20 +137,23 @@ def complete(provider, model, key, system, messages, limit):
                 ),
                 usage["input_tokens"]
                 + usage.get("cache_creation_input_tokens", 0)
-                + cached,
-                usage["output_tokens"],
+                + cached
+                if "input_tokens" in usage
+                else None,
+                usage.get("output_tokens"),
                 cached,
                 data.get("stop_reason") or "",
             )
         else:
             completion = Completion(
                 data["message"]["content"],
-                data["prompt_eval_count"],
-                data["eval_count"],
+                # Ollama leaves this out when the whole prompt was in its cache.
+                data.get("prompt_eval_count"),
+                data.get("eval_count"),
                 stop=data.get("done_reason") or "",
             )
         if not isinstance(completion.text, str) or not all(
-            type(tokens) is int and tokens >= 0
+            tokens is None or (type(tokens) is int and tokens >= 0)
             for tokens in (
                 completion.input_tokens,
                 completion.output_tokens,

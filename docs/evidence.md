@@ -5,3 +5,4 @@ What is claimed, and what shows it. A capability with no row here has not been c
 | Claim (v0.2.0) | Evidence | Kind | Not shown |
 |---|---|---|---|
 | M109: one inbox for decisions, with history; a repeated external request waits once; of two decisions at once one counts; a member who is not a coordinator cannot decide an external request | `tests/test_review_inbox.py`, `tests/test_control_room.py` | test | Use by a person; a real passkey device |
+| M110: limits are enforced and what is cut is said; a missing token count keeps the answer and stays unknown; wrong settings are refused | `tests/test_context_limits.py`, `tests/test_reliable_calls.py` | test, with fixed provider replies | Real providers; whether shortened tasks give as good answers; the bytes-per-token figure for non-Latin text |

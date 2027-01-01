@@ -112,7 +112,10 @@ Set these in the API and worker environments. Rooms and agents cannot change the
 | `MESH_PYTHON_RUN_IMAGE`, `MESH_NODE_RUN_IMAGE`, `MESH_TYPESCRIPT_RUN_IMAGE`, `MESH_JAVA_RUN_IMAGE`, `MESH_CPP_RUN_IMAGE` | Pinned image digests for workspace checks |
 | `MESH_MODEL_PRICES` | Prices for cost estimates. See [usage](usage.md) |
 | `MESH_MODEL_TIMEOUT` | Seconds a model provider may stay silent before the request is given up, 120 by default. A worker holds the step for twice this and 30 seconds, at least 150 |
-| `MESH_OLLAMA_CONTEXT` | The context window that Ollama is asked for (`num_ctx`), 8192 by default. It holds the prompt and the answer. Ollama drops the start of a longer prompt without a word, so set it above your longest one |
+| `MESH_OLLAMA_CONTEXT` | The context window that Ollama is asked for (`num_ctx`), 8192 by default, from 2048. It holds the prompt and the answer. CostraMesh does not send a local model more than fits, counting 3 bytes of text for a token |
+| `MESH_CHAT_CONTEXT` | Characters of earlier messages that a chat reply is given, 12000 by default, from 2000 to 60000 |
+
+A value outside these ranges, also of `MESH_MODEL_TIMEOUT` (1 to 3600 seconds), stops the program at start with the name of the setting. See [what a model is sent](context.md).
 | `MESH_ATTEMPT_TOKENS`, `MESH_ATTEMPT_USD` | What a limit sets aside for an attempt that nothing better is known about. Defaults 50000 and 5. See [budgets](usage.md#budgets) |
 | `MESH_KEEP_HISTORY_DAYS`, `MESH_ARCHIVE_DIR` | Archive the history of accepted missions. See [data lifecycle](retention.md) |
 

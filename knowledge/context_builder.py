@@ -5,7 +5,10 @@ from dataclasses import dataclass, field
 
 from fastapi import HTTPException
 
+from core import limits
 from knowledge import entries as knowledge
+
+MOST_MESSAGES, OLDER_CHARS = 12, 2400
 
 
 @dataclass
@@ -26,6 +29,30 @@ class Context:
         )
 
 
+def recent_messages(rows, budget):
+    """The messages a reply gets, newest first, and whether any were cut or left out.
+
+    The newest one is what is being asked, so it goes whole. Older ones are shortened,
+    and every cut says so."""
+    recent: list[dict[str, str]] = []
+    left_out, remaining = False, budget
+    for number, (text, kind) in enumerate(rows):
+        role = "assistant" if kind == "assistant" else "user"
+        most = remaining if number == 0 else min(OLDER_CHARS, remaining)
+        if len(text) > most:
+            text = f"{text[:most]}\n[cut: {len(text) - most} characters left out]"
+            left_out = True
+        item = {"role": role, "content": text}
+        if recent and recent[-1] == item:
+            continue
+        recent.append(item)
+        remaining -= min(len(text), most)
+        if remaining < 200 or len(recent) >= MOST_MESSAGES:
+            left_out = left_out or number + 1 < len(rows)
+            break
+    return recent, left_out
+
+
 def build(db, room, cid, actor, agent, config):
     rows = db.execute(
         """select text,kind from conversation_messages
@@ -34,17 +61,7 @@ def build(db, room, cid, actor, agent, config):
     ).fetchall()
     if not rows:
         raise HTTPException(409, "Add a message before requesting a reply.")
-    recent: list[dict[str, str]] = []
-    remaining = 12000
-    for text, kind in rows:
-        role = "assistant" if kind == "assistant" else "user"
-        item = {"role": role, "content": text[: min(2400, remaining)]}
-        if recent and recent[-1] == item:
-            continue
-        recent.append(item)
-        remaining -= len(item["content"])
-        if remaining <= 0 or len(recent) >= 12:
-            break
+    recent, left_out = recent_messages(rows, limits.chat_context())
 
     system = [config["instructions"], config["rules"]]
     role = db.execute(
@@ -54,6 +71,10 @@ def build(db, room, cid, actor, agent, config):
     if role:
         system.append(f"Mission responsibility: {role[0]}. {role[1]}")
 
+    if left_out:
+        system.append(
+            "Part of this conversation is left out here. Say so rather than guess at it."
+        )
     permission = "knowledge.read" in config["permissions"]
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{3,30}", rows[0][0].casefold())))[:6]
     evidence = []

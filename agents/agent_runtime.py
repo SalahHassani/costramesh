@@ -24,6 +24,7 @@ from agents import (
 )
 from agents import agent_runs as runs
 from agents.agent_registry import provider_secret
+from core import limits
 from core.work_records import event
 from knowledge import agent_memory, knowledge_index, shared_memory
 from knowledge import entries as knowledge
@@ -192,9 +193,22 @@ def build_context(db, room, run, task, config):
             )
         )
     )
+    context = Context(system, [{"role": "user", "content": ""}], evidence)
+
+    def measure():
+        context.messages[0]["content"] = json.dumps(payload, ensure_ascii=False)
+        return context.allowance(0)
+
+    most = model_router.capacity(config)
+    if config["provider"] == "deterministic":
+        measure()
+    elif limits.fit(payload, measure, most):
+        shown = {item["id"] for item in payload["shared_evidence"]}
+        evidence = [item for item in evidence if item["id"] in shown]
+    measure()
     return Context(
         system,
-        [{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+        context.messages,
         evidence,
         payload["memory"],
         payload["shared_memory"],
@@ -402,6 +416,20 @@ def prepare_step(db, room, run, item, config):
             + ". Give the task to a command line agent, or shorten or split the inputs."
         )
         block_task(db, room, run, "failed", reason)
+        return None
+    size = context.allowance(0)
+    if config["provider"] != "deterministic" and size > (
+        most := model_router.capacity(config)
+    ):
+        block_task(
+            db,
+            room,
+            run,
+            "failed",
+            f"The task and its inputs take about {size} bytes and the model takes "
+            f"{most}. Shorten the instructions, split the inputs, or use a model "
+            "with a larger context.",
+        )
         return None
     language = item.get("output_language") or planning.mission(db, room).get(
         "output_language"
@@ -902,11 +930,22 @@ def finish(store, policy, step, state, output, receipt):
             if "input_tokens" in receipt
             else None
         )
+        # An answer without a count still charges the allowance what was set aside for
+        # it. That is a budget figure, never shown as a measured number.
         changed = db.execute(
-            """update agent_run_steps set state=%s,receipt=%s,charged=%s
+            """update agent_run_steps set state=%s,receipt=%s,
+               charged=coalesce(%s,case when %s then reservation end)
                where room=%s and run=%s and step=%s and state='running'
                returning step""",
-            (state, Jsonb(receipt), charged, step.room, step.run, step.number),
+            (
+                state,
+                Jsonb(receipt),
+                charged,
+                receipt.get("usage") == "not reported",
+                step.room,
+                step.run,
+                step.number,
+            ),
         ).fetchone()
         if not changed:
             return

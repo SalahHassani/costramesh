@@ -33,6 +33,7 @@ services:
       MESH_ADDRESS_REQUESTS: ${MESH_ADDRESS_REQUESTS:-}
       MESH_MODEL_TIMEOUT: ${MESH_MODEL_TIMEOUT:-}
       MESH_OLLAMA_CONTEXT: ${MESH_OLLAMA_CONTEXT:-}
+      MESH_CHAT_CONTEXT: ${MESH_CHAT_CONTEXT:-}
       MESH_NOTIFY_URL: ${MESH_NOTIFY_URL:-}
       MESH_PUBLIC_URL: ${MESH_PUBLIC_URL:-}
     depends_on:
@@ -47,6 +48,7 @@ services:
       MESH_VAULT_KEY: ${MESH_VAULT_KEY:-}
       MESH_MODEL_TIMEOUT: ${MESH_MODEL_TIMEOUT:-}
       MESH_OLLAMA_CONTEXT: ${MESH_OLLAMA_CONTEXT:-}
+      MESH_CHAT_CONTEXT: ${MESH_CHAT_CONTEXT:-}
     depends_on:
       migrate:
         condition: service_completed_successfully

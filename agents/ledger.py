@@ -473,6 +473,14 @@ def record(db, room, reference, agent, values, route, run=None, step=None):
     if "input_tokens" in values:
         found = figures(values, route.get("model") or "")
         complete(db, room, reference, agent, route, run, step, found)
+    else:
+        # Nobody said what it used, so it stays visible as unknown, not as nothing.
+        db.execute(
+            """update usage_records set state='unknown',
+              closed=coalesce(closed,clock_timestamp())
+            where room=%s and reference=%s and state='held' and not settled""",
+            (room, reference),
+        )
 
 
 def reconcile(db, room, reference, agent, tokens, route, run=None, step=None):

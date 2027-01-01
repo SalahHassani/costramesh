@@ -11,7 +11,7 @@ import psycopg
 
 import schema
 from agents import worker_runtime
-from core import secret_files
+from core import limits, secret_files
 from security import access_control
 
 LOG = logging.getLogger(__name__)
@@ -81,6 +81,7 @@ def main():
     if not 1 <= args.startup_timeout <= 300:
         parser.error("--startup-timeout must be from 1 to 300 seconds")
     secret_files.load()
+    limits.check()
     url = os.getenv("DATABASE_URL")
     if not url:
         parser.error("Set DATABASE_URL to the API's PostgreSQL database.")

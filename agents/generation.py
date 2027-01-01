@@ -90,6 +90,11 @@ def run_model(route, secret, system, messages, limit, gate=None):
                 state = "incomplete"
             receipt = asdict(result)
             del receipt["text"]
+            if result.input_tokens is None or result.output_tokens is None:
+                # Half a count would look like a whole one.
+                for name in ("input_tokens", "output_tokens", "cached_tokens"):
+                    del receipt[name]
+                receipt["usage"] = "not reported"
             receipt.update(
                 model=model,
                 selected_model=route["model"],

@@ -6,7 +6,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from core import languages
+from core import languages, limits
 from core.languages import Tag as LanguageTag
 
 Preference = Literal["balanced", "economy", "quality"]
@@ -72,6 +72,24 @@ def recent(db, room, agent):
     return stats
 
 
+def limit(config, model):
+    """Bytes of input that this model takes."""
+    most = (
+        config.get("model_specs", {}).get(model, {}).get("input_capacity_bytes", 64000)
+    )
+    if config["provider"] == "ollama":
+        # A longer prompt loses its start without a word, and the answer needs room too.
+        window = limits.ollama_context() - config["max_output_tokens"]
+        most = min(most, max(0, window) * limits.BYTES_PER_TOKEN)
+    return most
+
+
+def capacity(config):
+    """The most any configured model takes."""
+    models = [config.get("model"), *config.get("alternative_models", [])]
+    return max(limit(config, model) for model in models)
+
+
 def find(config, output_language, input_bytes, required_json, stats):
     models = list(
         dict.fromkeys(
@@ -84,7 +102,7 @@ def find(config, output_language, input_bytes, required_json, stats):
         spec = specs.get(model, {})
         if required_json and not spec.get("accepts_json", True):
             continue
-        if input_bytes > spec.get("input_capacity_bytes", 64000):
+        if input_bytes > limit(config, model):
             continue
         offered = spec.get("languages") or config.get("model_languages", {}).get(
             model, config["languages"]

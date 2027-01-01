@@ -90,9 +90,17 @@ def finalize(db, room, run, state, receipt, sent=True):
         else None
     )
     agent, route = db.execute(
-        """update generation_runs set state=%s,receipt=%s,charged_tokens=%s
+        """update generation_runs set state=%s,receipt=%s,
+          charged_tokens=coalesce(%s,case when %s then reserved_tokens end)
         where room=%s and id=%s returning agent,route""",
-        (state, Jsonb(receipt), charged, room, run),
+        (
+            state,
+            Jsonb(receipt),
+            charged,
+            receipt.get("usage") == "not reported",
+            room,
+            run,
+        ),
     ).fetchone()
     if sent:
         ledger.record(db, room, f"reply:{run}", agent, receipt, route)

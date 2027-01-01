@@ -54,6 +54,7 @@ from agents import (
     worker_status,
 )
 from core import api_state, events, metrics, secret_files, task_stream
+from core import limits as model_limits
 from core.app_role import app_url, grant, may_own
 from knowledge import agent_memory, knowledge_index, resources, shared_memory
 from knowledge import entries as knowledge
@@ -323,6 +324,7 @@ async def lifespan(app):
     if not url and embedded_worker == "0":
         raise ValueError("Disabling the embedded worker requires DATABASE_URL.")
     lifecycle.settings()
+    model_limits.check()
     notify.configuration()
     audit_chain.settings()
     ledger.prices()
