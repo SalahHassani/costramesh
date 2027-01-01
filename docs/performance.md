@@ -27,6 +27,31 @@ The limits are wide, so that a slow shared computer passes them. They catch a lo
 
 Every finished task was recorded once, also with four workers at the same time.
 
+## What orchestration adds
+
+`python -m examples.overhead` measures what CostraMesh itself adds to a mission. A scripted reply stands in for the model and answers at once, so these numbers are **synthetic**: they show how many model calls a piece of work takes, how much each one sends and how long the server needs around them. They say nothing about a real model's cost, speed or quality.
+
+Method: four small tasks per scenario, each accepted as soon as it is submitted, in one process with an empty database. "Reusable" is the start of a request that an earlier request had already sent, which is what a provider's prompt cache could reuse. Database statements include what the server's own loops ask meanwhile. No provider counted tokens, so none are reported, and bytes are not turned into tokens.
+
+Baseline 2027-01-01, commit after M114, Linux x86_64, 4 processors, Python 3.12.3, three runs:
+
+| Scenario | Model calls | Bytes sent | Largest request | Reusable | Events | Database statements | Seconds |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| One agent, independent tasks | 4 | 6,972 | 1,743 | 3,900 (56 %) | 33 | 990 to 1,470 | 0.8 to 1.2 |
+| Four agents, independent tasks | 4 | 6,972 | 1,743 | 3,663 (53 %) | 33 | 860 to 1,550 | 0.6 to 1.2 |
+| Four agents, each after the one before | 4 | 8,184 | 2,147 | 3,663 (45 %) | 33 | 1,740 to 2,330 | 1.4 to 1.8 |
+
+What this shows:
+
+- Orchestration makes no model call of its own: one task, one call. No unnecessary call was found in these scenarios, so nothing was changed to save one.
+- A task that depends on another sends that result along, here about 400 bytes more. That is the only repeated content between tasks besides the fixed start of each request.
+- Four agents are not faster than one here, because the scripted model takes no time. Whether working in parallel pays off depends on how long the real model takes.
+- The seconds and statements vary too much between runs to show a small change. Only calls and bytes repeat exactly. `tests/test_overhead.py` fails when a task takes more than one call or a request more than 4,500 bytes.
+
+To compare two versions, keep a report with `--output old.json` and run `--compare old.json` on the other. It refuses where the computer, Python or model differ.
+
+No before-and-after improvement is claimed: this is the first such measurement.
+
 ## Events
 
 `python -m examples.event_load` measures for about a minute how events reach open pages through two API processes on one database. In the middle a quarter of the pages lose their connection and come back to the other process. Same computer and date as above, with load, database and both processes sharing its four cores.

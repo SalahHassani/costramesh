@@ -225,6 +225,12 @@ def drive(desk, mission, seconds):
     return questions
 
 
+def counted(receipts, name):
+    """A total only where every step has a count. A missing one is not nothing."""
+    values = [item.get(name) for item in receipts]
+    return None if any(value is None for value in values) else sum(values)
+
+
 def measure(desk, mission, questions, elapsed):
     details = [
         desk.call("GET", f"/runtime/runs/{run['id']}")
@@ -246,9 +252,13 @@ def measure(desk, mission, questions, elapsed):
         "expected_facts": len(mission.expected),
         "model_steps": len(steps),
         "failed_steps": sum(step["state"] != "completed" for step in steps),
-        "input_tokens": sum(item.get("input_tokens", 0) for item in receipts),
-        "output_tokens": sum(item.get("output_tokens", 0) for item in receipts),
-        "cached_tokens": sum(item.get("cached_tokens", 0) for item in receipts),
+        "input_tokens": counted(receipts, "input_tokens"),
+        "output_tokens": counted(receipts, "output_tokens"),
+        "cached_tokens": counted(receipts, "cached_tokens"),
+        "steps_without_counts": sum(
+            item.get("input_tokens") is None or item.get("output_tokens") is None
+            for item in receipts
+        ),
         "charged_tokens": usage["charged_tokens"],
         "tokens_per_accepted_task": round(usage["charged_tokens"] / completed)
         if completed

@@ -26,3 +26,19 @@ def test_missions_are_consistent(name):
     assert len(set(keys)) == len(keys)
     assert all(set(work.after) <= set(keys) for work in mission.tasks)
     assert mission.expected
+
+
+def test_a_provider_that_counts_no_tokens_is_reported_as_unknown():
+    receipt = {"input_tokens": None, "output_tokens": 5, "cached_tokens": 0}
+    answers = {
+        "/runtime/runs": [{"id": "1"}],
+        "/runtime/runs/1": {"steps": [{"state": "completed", "receipt": receipt}]},
+        "/plan/tasks": [],
+        "/tools/executions": [],
+        "/usage": {"charged_tokens": 10},
+        "/runtime/messages": [],
+    }
+    desk = type("Desk", (), {"call": lambda self, method, path: answers[path]})()
+    found = benchmark.measure(desk, benchmark.MISSIONS["human"], 0, 1.0)
+    assert found["input_tokens"] is None and found["output_tokens"] == 5
+    assert found["steps_without_counts"] == 1
