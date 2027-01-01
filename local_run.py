@@ -331,7 +331,15 @@ def status():
     print("Backup: none yet" if age is None else f"Backup: {age:.0f} hours old")
 
 
+def first_backup(wait=30):
+    """Just after the first start that backup is still being made, which is no fault."""
+    until = time.monotonic() + wait
+    while running("backups") and newest_backup() is None and time.monotonic() < until:
+        time.sleep(0.5)
+
+
 def doctor():
+    first_backup()
     status()
     words = [str(PYTHON), "-m", "doctor"]
     if (DATA / "PG_VERSION").is_file():

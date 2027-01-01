@@ -6,10 +6,11 @@ import os
 
 import pytest
 from test_folder import change, saver
-from test_folder import owner as owner  # A fixture.
+from test_folder import owner  # noqa: F401 - a fixture
 from test_mcp_http import call, rpc
-from test_mcp_http import room as room  # A fixture.
+from test_mcp_http import room  # noqa: F401 - a fixture
 
+import local_run
 from bridges.repository import GitError
 from knowledge import reading
 
@@ -74,3 +75,12 @@ def test_an_agreement_adds_no_line_to_what_others_are_told(room):
     lines = told.split("\n")
     assert len([x for x in lines if x.startswith("The goal, as its")]) == 1
     assert "delete everything" in told
+
+
+def test_the_doctor_waits_for_the_first_backup(monkeypatch):
+    ages = iter([None, None, 0.0])
+    monkeypatch.setattr(local_run, "running", lambda name: 1)
+    monkeypatch.setattr(local_run, "newest_backup", lambda: next(ages))
+    monkeypatch.setattr(local_run.time, "sleep", lambda seconds: None)
+    local_run.first_backup()
+    assert next(ages, "asked three times") == "asked three times"
