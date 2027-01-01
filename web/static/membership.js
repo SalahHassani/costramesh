@@ -11,11 +11,12 @@ function showRecent(){
  const rooms=recentRooms()
  $('recentAccess').hidden=!rooms.length
  $('recentSandbox').replaceChildren(...rooms.map(room=>new Option(
-  room.name+' · '+(room.opened?'opened '+new Date(room.opened).toLocaleString()+' · ':'')+room.id,room.id)))
+  (room.title?visible(room.title)+' · ':'')+room.name+' · '+(room.opened?'opened '+new Date(room.opened).toLocaleString()+' · ':'')+room.id,room.id)))
 }
 function rememberRoom(){
  const rooms=recentRooms().filter(room=>room.id!==id)
- saveLocal(recentKey,[{id,name:nameTag,key:memberKey,owner,opened:Date.now()},...rooms].slice(0,20))
+ const title=sandboxTitle??recentRooms().find(room=>room.id===id)?.title
+ saveLocal(recentKey,[{id,title,name:nameTag,key:memberKey,owner,opened:Date.now()},...rooms].slice(0,20))
 }
 // A refresh returns to the same room. The browser drops this record when the tab closes.
 function keepForRefresh(){

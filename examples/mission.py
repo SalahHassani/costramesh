@@ -26,6 +26,7 @@ def demo():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.click('a[href="/"]')
         page.fill("#who", "Alex")
+        page.eval_on_selector("#moreOptions", "box => box.open = true")
         page.select_option("#security", "key")
         with page.expect_response(url + "/sandboxes") as created:
             page.click("#create")

@@ -10,6 +10,7 @@ URL = "http://127.0.0.1:8787/"
 def create(page, name, security="key", persistent=True, remember=True):
     page.goto(URL)
     page.locator("#who").fill(name)
+    page.eval_on_selector("#moreOptions", "box => box.open = true")
     page.locator("#security").select_option(security)
     if security == "key":
         page.locator("#persistent").set_checked(persistent)

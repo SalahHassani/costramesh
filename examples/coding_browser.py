@@ -16,6 +16,7 @@ def demo():
         page.on("dialog", lambda d: d.accept())
         page.goto(url)
         page.fill("#who", "Alex")
+        page.eval_on_selector("#moreOptions", "box => box.open = true")
         page.select_option("#security", "key")
         with page.expect_response(url + "/sandboxes") as created:
             page.click("#create")

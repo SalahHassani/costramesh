@@ -19,6 +19,7 @@ def demo():
             page.set_default_timeout(8000)
             page.goto(site.url)
             page.fill("#who", "Alex")
+            page.eval_on_selector("#moreOptions", "box => box.open = true")
             page.select_option("#security", "key")
             page.click("#create")
             page.click("#advancedButton")

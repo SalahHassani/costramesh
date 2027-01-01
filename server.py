@@ -164,6 +164,25 @@ class Post(BaseModel):
     key: str = Field(min_length=1, max_length=100)
 
 
+class Title(BaseModel):
+    title: str = Field(max_length=80, pattern=r"\S")
+
+
+def title_of(goal):
+    """The first line that says something is short enough to name a sandbox."""
+    lines = (line.strip() for line in goal.splitlines())
+    return next((line for line in lines if line), "")[:80].strip() or None
+
+
+class GoalFile(BaseModel):
+    id: str = Field(max_length=64)
+    version: int = Field(ge=1)
+
+
+class GoalFiles(BaseModel):
+    files: list[GoalFile] = Field(min_length=1, max_length=20)
+
+
 class Admin(BaseModel):
     sandbox_id: str
     owner: str
@@ -867,6 +886,19 @@ def create(
         audit.write(db, room, "owner", "create")
         response.headers["Cache-Control"] = "no-store"
         result = {"sandbox_id": invite, "owner": owner, "expires": expiry}
+        goal = body.goal.strip() if body else ""
+        if goal:
+            # A goal that holds a key is refused, and then no sandbox is made.
+            leaks.guard(db, room, goal)
+            db.execute(
+                "update rooms set title=%s where id=%s", (title_of(goal), room)
+            )
+            planning.save_mission(
+                db,
+                room,
+                body.name if security == "key" else "owner",
+                planning.Mission(revision=0, objective=goal),
+            )
         if security == "key" and body:
             result["api_key"] = acl.issue(
                 db,
@@ -877,6 +909,53 @@ def create(
         if persistent:
             result["invitation_code"] = membership.create_invitation(db, room)
         return result
+
+
+def named(db, room):
+    title = db.execute("select title from rooms where id=%s", (room,)).fetchone()[0]
+    return {"title": title or "Untitled"}
+
+
+@app.get("/sandbox")
+def sandbox(authorization: str = Header()):
+    with access(authorization, "task.read") as (db, room, _):
+        return named(db, room)
+
+
+@app.put("/sandbox")
+def rename_sandbox(body: Title, authorization: str = Header()):
+    with access(authorization, "mission.manage") as (db, room, _):
+        title = title_of(body.title)
+        leaks.guard(db, room, title)
+        db.execute("update rooms set title=%s where id=%s", (title, room))
+        return named(db, room)
+
+
+@app.post("/sandbox/goal")
+def goal_files(body: GoalFiles, authorization: str = Header()):
+    """Note the exact versions of the files that say what is wanted."""
+    with access(authorization, "mission.manage") as (db, room, actor):
+        found = []
+        for item in body.files:
+            row = db.execute(
+                """select f.name from files f join versions v using(room,id)
+                where f.room=%s and f.id=%s and v.version=%s and not f.restricted""",
+                (room, item.id, item.version),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404, "No such file.")
+            found.append({**item.model_dump(), "name": row[0]})
+        current = planning.mission(db, room) or {
+            "revision": 0,
+            "objective": "The goal is in: " + ", ".join(f["name"] for f in found),
+        }
+        kept = {k: v for k, v in current.items() if k in planning.Mission.model_fields}
+        planning.save_mission(db, room, actor, planning.Mission(**kept), found)
+        db.execute(
+            "update rooms set title=coalesce(title,%s) where id=%s",
+            (title_of(found[0]["name"]), room),
+        )
+        return named(db, room)
 
 
 @app.post("/keys")

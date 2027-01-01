@@ -15,6 +15,7 @@ def demo():
             page.set_default_timeout(6000)
             page.goto(url)
             page.fill("#who", name)
+            page.eval_on_selector("#moreOptions", "box => box.open = true")
             page.select_option("#security", "key")
         with owner.expect_response(url + "/sandboxes") as created:
             owner.click("#create")

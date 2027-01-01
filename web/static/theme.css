@@ -157,3 +157,12 @@ article:hover .taskLine,.taskLine:focus-visible{opacity:1}
  #advancedButton{margin-left:0}
 }
 #advanced #openDesk{background:var(--surface);color:var(--ink);border-color:var(--border)}
+
+#sandboxTitle{margin-left:10px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#renameSandbox{margin-left:6px;font-size:12px}
+#startCards:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+#startCards button{text-align:left;padding:12px 14px;border-radius:12px}
+#startCards b,#startCards span{display:block}
+#startCards span{font-size:13px;opacity:.75}
+#entry textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;font:inherit;padding:10px 14px;border:1px solid var(--border);border-radius:10px;margin-bottom:4px}
+#goalFiles{max-width:100%;font-size:13px}

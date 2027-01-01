@@ -27,6 +27,8 @@ class Create(BaseModel):
     security: Literal["open", "key"] = "open"
     name: str = Field(default="owner", pattern=r"^[a-zA-Z0-9_-]{1,32}$")
     persistent: bool = False
+    # What the creator wants to get done: the name of the sandbox and its objective.
+    goal: str = Field(default="", max_length=8000)
 
     @model_validator(mode="after")
     def protected_persistence(self):

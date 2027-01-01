@@ -253,6 +253,9 @@ Made by `python -m examples.attack_surface`. Do not edit it by hand. A test fail
 | GET | `/runtime/tools` | session | `read` |
 | POST | `/runtime/worker/messages` | session | `studio.write` |
 | POST | `/runtime/worker/messages/receive` | session | `studio.write` |
+| GET | `/sandbox` | session | `task.read` |
+| PUT | `/sandbox` | session | `mission.manage` |
+| POST | `/sandbox/goal` | session | `mission.manage` |
 | POST | `/sandboxes` | creation code, if the operator set one |  |
 | POST | `/secrets/replace` | session and owner token | `post` |
 | GET | `/secrets/scan` | session and owner token | `read` |

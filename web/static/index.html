@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/workspace.css">
 <link rel="stylesheet" href="/office.css">
 <link rel="stylesheet" href="/theme.css">
-<header><img width="34" height="34" alt="" id="brand"><strong>CostraMesh</strong><small id="status"><a href="/release">Release review ↗</a></small></header>
+<header><img width="34" height="34" alt="" id="brand"><strong>CostraMesh</strong><span id="sandboxTitle" hidden></span><button id="renameSandbox" type="button" hidden>Rename</button><small id="status"><a href="/release">Release review ↗</a></small></header>
 <main>
 <section id="home" aria-labelledby="welcome">
 <div class="intro">
@@ -43,9 +43,12 @@
 <button id="resumeSandbox" type="button">Return to sandbox</button>
 <button id="forgetSandbox" type="button">Forget credentials</button>
 </div>
-<h2>Open a sandbox</h2>
-<small>Preview rooms last seven days. Persistent protected sandboxes stay open until the owner closes them.</small>
-<label for="who">Display name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
+<h2>Start something</h2>
+<label for="mission">What do you want to get done?</label><textarea id="mission" rows="2" maxlength="8000" placeholder="e.g. Fix the order total of our shop"></textarea>
+<label for="goalFiles">Add files (optional)</label><input id="goalFiles" type="file" multiple>
+<small>Any type, up to 5 MiB each and 20 files. They are shared with everyone in the sandbox.</small>
+<label for="who">Your name</label><input id="who" required maxlength="32" pattern="[A-Za-z0-9_\-]+" placeholder="e.g. Alex" title="Letters, digits, underscores and hyphens">
+<details id="moreOptions"><summary>More options</summary>
 <div class="choices">
 <div><label for="security">Room access</label>
 <select id="security"><option value="open">Open</option><option value="key" selected>Protected</option></select></div>
@@ -55,6 +58,8 @@
 <small hidden id="keyHint">Creators are coordinators. To join, use the name assigned to your key.</small>
 <label hidden id="persistentOption"><input type="checkbox" id="persistent" checked> Keep this sandbox until I close it</label>
 <label hidden id="rememberOption"><input type="checkbox" id="rememberAccess" checked> Remember my access on this device. Clear this on a shared computer.</label>
+<small>Preview rooms last seven days. Persistent protected sandboxes stay open until the owner closes them.</small>
+</details>
 <div id="creationField" hidden><label for="creationCode">Creation code of this server</label><input id="creationCode" type="password" autocomplete="off" maxlength="200"></div>
 <button class="primary" id="create">Create sandbox</button>
 <div class="divider">or join an existing room</div>
@@ -97,11 +102,12 @@
 </div>
 <div id="advanced" popover aria-label="Advanced">
 <h2>Advanced</h2>
-<div class="row"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openDesk" hidden>Mission desk</button><button id="openCode" hidden>Code workspace</button><button id="openStudio" hidden>Team tools</button></div>
-<div id="controls" hidden><button id="openPeers" hidden>Peer link</button> <button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
+<div class="row"><button id="openOffice" hidden>Virtual office</button><button id="openMissionWorkspace" hidden>Mission plan</button><button id="openStudio" hidden>Team tools</button></div>
+<div id="controls" hidden><button id="manageKeys" hidden>Manage access</button> <button id="roomSettings" popovertarget="adminActions">Room settings</button>
 <div id="adminActions" popover><h2>Room settings</h2><p>Changing the ID disconnects everyone. Closing the room deletes its contents.</p><div class="row"><button id="extendRoom" data-action="extend">Add 7 days</button> <button data-action="rotate">Change ID</button> <button data-action="close">Close room</button></div><button id="scanKeys" type="button">Look for leaked keys</button><div id="scanFound" role="status"></div><button popovertarget="adminActions" popovertargetaction="hide">Back to room</button></div></div>
 <details id="plugins"><summary>Plugins</summary><small>Review permissions before installing. Only the room owner can change installations.</small><button id="reloadPlugins">Refresh plugins</button><div id="catalog"></div></details>
 <details><summary>Activity</summary><div id="activity"></div></details>
+<div class="row" id="olderTools"><small>Older tools</small> <button id="openCode" hidden>Code workspace</button> <button id="openDesk" hidden>Mission desk</button> <button id="openPeers" hidden>Peer link</button></div>
 <button type="button" popovertarget="advanced" popovertargetaction="hide">Close</button>
 </div>
 <div id="roomError" role="alert"></div>
@@ -126,7 +132,11 @@
 
 
 </aside>
-<div id="chat"><h2>Conversation</h2><div id="feed" role="log" aria-label="Room messages"></div>
+<div id="chat"><h2>Conversation</h2>
+<div id="startCards" hidden>
+<button type="button" id="startAgent"><b>Add an agent</b><span>Claude Code or Codex from your computer</span></button>
+<button type="button" id="startExample"><b>Try it without a model</b><span>Fix a small bug with scripted agents, free of charge</span></button>
+</div><div id="feed" role="log" aria-label="Room messages"></div>
 <div id="leakWarning" role="alert" hidden><span id="leakText"></span>
 <button id="leakReplace" type="button" hidden>Replace this key</button><button id="leakSend" type="button">Send anyway</button><button id="leakKeep" type="button" class="primary">Edit the message</button></div>
 <div id="whyNot" role="status" hidden><span id="whyText"></span><button id="whyFix" type="button"></button></div>

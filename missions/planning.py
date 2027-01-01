@@ -183,7 +183,7 @@ def task_rows(db, room):
     ]
 
 
-def save_mission(db, room, actor, body):
+def save_mission(db, room, actor, body, goal_files=None):
     current = mission(db, room)
     if (current["revision"] if current else 0) != body.revision:
         raise HTTPException(409, "Reload the current objective.")
@@ -202,6 +202,9 @@ def save_mission(db, room, actor, body):
         affected.update(downstream)
     revision = body.revision + 1
     content = body.model_dump(exclude={"revision", "affected"})
+    # The files that were given with the goal stay with it through later changes.
+    if goal_files := goal_files or (current or {}).get("goal_files"):
+        content["goal_files"] = goal_files
     db.execute(
         """insert into primary_missions(room,revision) values(%s,%s)
         on conflict(room) do update set revision=excluded.revision""",

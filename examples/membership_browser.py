@@ -15,6 +15,7 @@ def main():
         owner = owner_context.new_page()
         owner.goto(url)
         owner.locator("#who").fill("Owner")
+        owner.eval_on_selector("#moreOptions", "box => box.open = true")
         owner.locator("#security").select_option("key")
         owner.locator("#persistent").check()
         owner.locator("#rememberAccess").check()

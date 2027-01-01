@@ -723,6 +723,8 @@
   $('officeConnection').textContent=authorization?'Connected':'Reconnecting…'
   modal.showModal();navigate('Overview').catch(reportOffice)
  }
+ // The chat offers the example to a newcomer, who need not know the office.
+ window.openExample=()=>{$('openOffice').onclick();navigate('Example').catch(reportOffice)}
  $('closeOffice').onclick=()=>modal.close()
  modal.onclose=()=>{turn++;refresh=null;panel.replaceChildren()}
  window.addEventListener('mesh-mission-events',schedule)

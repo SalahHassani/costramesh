@@ -24,6 +24,7 @@ def record():
         page.goto(url)
         page.fill("#who", "Alex")
         page.wait_for_timeout(900)
+        page.eval_on_selector("#moreOptions", "box => box.open = true")
         page.select_option("#security", "open")
         page.click("#create")
         page.wait_for_selector("#send:enabled")

@@ -21,7 +21,10 @@ async function request(path,data,headers={}){
   $('creationField').hidden=false;$('creationCode').focus()
   throw Error('Enter the creation code that the operator of this server gave you.')
  }
- if(!r.ok)throw Error('Request failed. Check the room and try again.')
+ if(!r.ok){
+  const detail=r.status===422?(await r.json().catch(()=>({}))).detail:null
+  throw Error(typeof detail==='string'?detail:'Request failed. Check the room and try again.')
+ }
  return r.json()
 }
 let expires=null
@@ -39,10 +42,13 @@ $('entry').onsubmit=async e=>{
  try{
  if(e.submitter?.id==='create'){
   const security=$('security').value
-  const r=await request('/sandboxes',{name:nameTag,security,persistent:security==='key'&&$('persistent').checked},{'X-Creation-Code':$('creationCode').value})
+  const files=[...$('goalFiles').files]
+  if(files.length>20||files.some(file=>file.size>5*1024*1024))throw Error('Add at most 20 files of 5 MiB each.')
+  const r=await request('/sandboxes',{name:nameTag,security,persistent:security==='key'&&$('persistent').checked,goal:$('mission').value},{'X-Creation-Code':$('creationCode').value})
   invitationCode=r.invitation_code
   memberKey=r.api_key
   id=r.sandbox_id;owner=r.owner;expiry(r)
+  goalUpload=files;$('goalFiles').value=''
  }else{
   id=$('invite').value.trim();owner=null;memberKey=undefined
   if($('security').value==='key'){
@@ -71,6 +77,7 @@ $('recoverKey').onclick=async()=>{
 }
 function openRoom(){
  showPlace('chat')
+ showTitle(null);$('mission').value=''
  $('memberKey').value='';$('ownerKey').value=''
  $('controls').hidden=!owner
  $('home').hidden=true;$('room').hidden=false
@@ -88,6 +95,59 @@ function chatLine(m){
  line.append(tag,time,document.createElement('br'),m.text)
  return line
 }
+// The name of the sandbox, in the header, in the tab and in the list of this device.
+let sandboxTitle=null,mayRename=false
+function showTitle(title){
+ sandboxTitle=title
+ const text=title===null?'':visible(title)
+ $('sandboxTitle').textContent=text;$('sandboxTitle').hidden=!text
+ $('renameSandbox').hidden=!text||!mayRename
+ document.title=(text||'Sandbox')+' · CostraMesh'
+}
+async function loadTitle(){
+ const r=await fetch('/sandbox',{headers:{Authorization:authorization}})
+ if(!r.ok)return
+ showTitle((await r.json()).title)
+ if(persistentRoom&&$('rememberAccess').checked)rememberRoom()
+}
+$('renameSandbox').onclick=async()=>{
+ const title=prompt('Name of this sandbox',sandboxTitle==='Untitled'?'':sandboxTitle)?.trim()
+ if(!title)return
+ const r=await fetch('/sandbox',{method:'PUT',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify({title:title.slice(0,80)})})
+ const made=await r.json()
+ if(!r.ok){$('roomError').textContent=typeof made.detail==='string'?made.detail:'The name was not changed.';return}
+ showTitle(made.title)
+ if(persistentRoom&&$('rememberAccess').checked)rememberRoom()
+}
+// The files given with the goal can only be sent once the page is inside the sandbox.
+let goalUpload=[]
+async function sendGoalFiles(){
+ const files=goalUpload,sent=[],failed=[]
+ goalUpload=[]
+ if(!files.length)return
+ for(const file of files){
+  const r=await fetch('/files',{method:'POST',headers:{Authorization:authorization,'X-Filename':encodeURIComponent(file.name)},body:file})
+  if(!r.ok){failed.push(file.name);continue}
+  const made=await r.json()
+  sent.push({id:made.id,version:made.version,name:file.name})
+ }
+ if(sent.length){
+  const r=await fetch('/sandbox/goal',{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json'},body:JSON.stringify({files:sent.map(({id,version})=>({id,version}))})})
+  if(!r.ok)failed.push(...sent.map(file=>file.name))
+ }
+ const unread=sent.map(file=>file.name).filter(name=>!/\.(txt|md|csv|json|py|js|ts|html|css|ya?ml|toml|sh|sql|ipynb)$/i.test(name))
+ $('roomError').textContent=[failed.length?'Not added to the goal: '+visible(failed.join(', '))+'.':'',unread.length?'Agents cannot read these yet: '+visible(unread.join(', '))+'.':''].filter(Boolean).join(' ')
+ refresh().catch(report)
+}
+// Ways to a first result, shown until an agent has written something.
+function showStartCards(){
+ const spoke=$('feed').querySelector('article.agent')
+ $('startAgent').hidden=$('addAgent').hidden
+ $('startExample').hidden=!protectedRoom||!manageMission
+ $('startCards').hidden=!!spoke||$('startAgent').hidden&&$('startExample').hidden
+}
+$('startAgent').onclick=()=>$('addAgent').click()
+$('startExample').onclick=()=>openExample()
 function trimFeed(){
  const lines=$('feed').querySelectorAll('article')
  if(lines.length<=FEED)return
@@ -152,10 +212,12 @@ function connect(){
    $('upload').hidden=$('memoryForm').hidden=!canWrite
    $('openStudio').hidden=$('openCode').hidden=!protectedRoom||!canWrite
    $('openDesk').hidden=!canPlan
+   mayRename=canPlan&&canWrite
+   showStartCards()
    $('newTask').hidden=$('planner').hidden=!canPlan
    $('newTask').style.display=canPlan?'':'none'
    attempt=0
-   authorization=m.authorization;refresh().catch(report);showBackupAge()
+   authorization=m.authorization;refresh().catch(report);showBackupAge();sendGoalFiles().then(loadTitle).catch(report)
    window.dispatchEvent(new Event('mesh-office-connected'))
    pending.forEach(p=>s.send(p));return
   }
@@ -176,6 +238,7 @@ function connect(){
   cursor=m.cursor
   $('feed').append(chatLine(m))
   trimFeed()
+  showStartCards()
   $('feed').scrollTop=$('feed').scrollHeight
  }
  s.onclose=e=>{
@@ -199,6 +262,7 @@ function connect(){
    $('status').textContent='Disconnected'
    $('notice').textContent=e.code===4001?'Use a browser supporting Ed25519 on localhost or HTTPS.':'Access unavailable. Check the room ID, name and key or contact the owner.'
    $('editor').close();$('board').replaceChildren();$('title').value='';$('taskError').textContent=''
+   mayRename=false;showTitle(null)
    $('room').hidden=true;$('home').hidden=false;cursor=missionCursor=0;pending.clear();$('feed').replaceChildren();$('body').value=''
   }else setTimeout(connect,Math.min(10000,500*2**attempt++))
  }

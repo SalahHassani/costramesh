@@ -13,6 +13,7 @@ def main():
         )
         page.goto("http://127.0.0.1:8787/")
         page.locator("#who").fill("WorkspaceOwner")
+        page.eval_on_selector("#moreOptions", "box => box.open = true")
         page.locator("#security").select_option("key")
         page.locator("#create").click()
         page.click("#advancedButton")

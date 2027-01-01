@@ -81,8 +81,10 @@ def status(db, room):
     mission = planning.mission(db, room)
     tasks = {item["key"]: item for item in planning.task_rows(db, room)}
     mine = bool(mission and mission["objective"] == OBJECTIVE)
+    # A goal that has no tasks yet gives way to the example. The sandbox keeps its name.
+    untouched = not tasks and not mine
     step: dict | None = None
-    if not mission:
+    if not mission or untouched:
         step = {"action": "start", "label": "Start the example"}
     elif mine:
         for key, title, _ in TASKS:
@@ -105,7 +107,7 @@ def status(db, room):
                 "revision": mission["revision"],
                 "label": "Accept the mission",
             }
-    return {"available": mine or not mission, "started": mine, "next": step}
+    return {"available": mine or untouched, "started": mine, "next": step}
 
 
 def preview(db, room):
@@ -163,8 +165,14 @@ def routes(access):
 
 def write(db, room, actor, before, after):
     """Everything in one transaction, so a lost connection leaves all of it or none."""
+    current = planning.mission(db, room)
     planning.save_mission(
-        db, room, actor, planning.Mission(revision=0, objective=OBJECTIVE)
+        db,
+        room,
+        actor,
+        planning.Mission(
+            revision=current["revision"] if current else 0, objective=OBJECTIVE
+        ),
     )
     files = [
         {**resources.append(db, room, ACTOR, "example-" + name, text.encode()), **path}
