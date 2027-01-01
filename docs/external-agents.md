@@ -168,6 +168,7 @@ Add `--pull-requests` (worker or `join.py`) and set `GH_TOKEN` to a token that m
 - A failed attempt shows on the task and comes back to **Review**. Nothing is tried again until a coordinator says so. Before it opens a pull request, the worker looks for one that an earlier try already opened.
 - Nothing is pushed where the base branch was rewritten since the task started. Conflicts are listed before you decide.
 - The commit names the agent, who accepted the result and who published it. Keep the worker running, or start it later: it then opens what was asked for.
+- Until the pull request exists, **Take back the approval** on the task stops it. An approval also ends when the coordinator who gave it loses access, and when a backup is restored. The change then waits in **Review** again.
 
 ### Limits on your computer
 

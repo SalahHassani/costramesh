@@ -76,6 +76,8 @@ A second AI model that did not write this code read it with the questions of [th
 | S12 | Medium, needs a leaked backup | Recovery codes had 40 random bits, so their stored digests gave them away | 80 bits. Older codes stay valid until the member gets a new key ([how](passkeys.md)) | `test_passkeys` |
 | S13 | Low | An unused connection code outlived the removal of its maker and a new address of the sandbox, for a few minutes | Both delete unused codes | `test_connect` |
 | S14 | Low | Anyone with a sandbox could make the operator's phone ring every 15 seconds. Never released | At most one notice in five minutes | `test_notify` |
+| S15 | Low | An approval to publish had no end: it stayed valid after the coordinator who gave it lost access and in a restored backup, and could not be taken back. Never released | It ends with that access and with a restore, and can be taken back | `test_repository` |
+| S16 | Low | When access ended or a limit was reached while an external request ran, its answer was lost and looked like a failure, so that somebody might pay twice. Never released | The answer is returned and its outcome kept | `test_review_inbox` |
 
 Also looked at, without a finding: string building in SQL (only names from the program), all started processes (argument lists, no shell with foreign text), 64 pinned Python packages and the TypeScript client (no known vulnerability on the day of the review), requests to other hosts (fixed lists, no redirects, no proxy from the environment), downloads (always as an attachment).
 

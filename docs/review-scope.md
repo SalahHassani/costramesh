@@ -25,4 +25,4 @@ Only the routes, their rights and their queries were read of `missions/` (planni
 
 Severity (serious, medium, low), how to reproduce it, the impact, and either the fix with its test or why it stays open and how to limit it. Every serious finding is fixed or listed openly in [the threat model](threat-model.md#findings). Set each row above to what was done, and leave out nothing that was not looked at.
 
-Added after that reading and **not reviewed** for security: the decision to publish (`missions/repositories.py`), the record of external requests and of unknown tool results (`security/outbound.py`, `agents/tool_runtime.py`) and the replay (`missions/replay.py`).
+Added after that reading, and read on 2027-01-01 by a second AI model that did not write it (again not an independent review): the decision to publish (`missions/repositories.py`, `bridges/repository.py`), the record of external requests and of unknown tool results (`security/outbound.py`, `agents/tool_runtime.py`) and the replay (`missions/replay.py`). Nobody without the right could publish, and the replay writes and sends nothing. S15 and S16 were found and fixed.

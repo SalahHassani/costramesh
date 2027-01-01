@@ -6,6 +6,11 @@
 - **M115, measurements that can be repeated:** `python -m examples.overhead` measures model calls, request sizes, reusable request starts and database statements with no model, names the conditions, and refuses to compare unlike runs. The [benchmark report](docs/performance.md#what-orchestration-adds) is synthetic. `python -m benchmark` failed where a provider counted no tokens; it now reports them as unknown.
 - **M114, reading a mission back:** each mission has a Replay tab with what was recorded, what failed and why, and records that disagree. It runs nothing. Tests switch on a model timeout, an unavailable provider, a lost database and a dropped tool connection, and check that the records stay whole. [Limits](docs/failures.md#read-a-mission-back).
 - **M113, actions outside the sandbox:** accepting a result no longer publishes it. A coordinator says so separately in Review, and a failed publication waits there until somebody says to try again. An external request now records whether it worked, failed or is unknown. A connected tool whose result is unknown waits in Review until a person says whether it happened. **Start your workers again after this update**, or they are not offered publication.
+- **Faults found in the review of M113 to M116**, made by a second AI model of this project:
+  - An approval to publish can be taken back until it is used. It also ends when who gave it loses access, and when a backup is restored.
+  - A failed publication that could not be reported stayed "asked to publish" for ever. The worker now reports it as soon as it can, and does not open a pull request when GitHub cannot say which ones exist.
+  - The answer of an external request is no longer lost when access ends while it runs. An error of the provider's server (5xx) now counts as unknown, because it may have been charged.
+  - The benchmark no longer reports zero tokens for a run without model steps.
 - **Faults found in the review of M109 to M112**, made by a second AI model of this project:
   - A model call with an unknown outcome gave up its hold on the mission's limits. It keeps it again until a person settles it.
   - A long chat with a local model could stop getting replies. It now loses the least related evidence and its oldest messages instead.

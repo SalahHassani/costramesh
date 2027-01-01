@@ -35,7 +35,7 @@ The top line counts active missions, running tasks, available agents, blocked ta
 
 A sandbox has one mission at a time. When you change the objective, the earlier one stays under **Missions** with the work done while it was valid.
 
-Open a mission for its nine tabs: Overview, Task Graph, Agents, Conversation, Files, Shared Memory, Execution Trace, Usage and Reviews. In the **Task Graph** work goes from left to right. Select a task to see its work beside the graph and to decide about it.
+Open a mission for its ten tabs: Overview, Task Graph, Agents, Conversation, Files, Shared Memory, Execution Trace, [Replay](failures.md#read-a-mission-back), Usage and Reviews. In the **Task Graph** work goes from left to right. Select a task to see its work beside the graph and to decide about it.
 
 ## Getting started, and an agent that cannot work
 
@@ -80,11 +80,12 @@ Each entry says who asks, why, what it touches, what happens if you agree and wh
 |---|---|
 | Questions, split of a task, results, results a worker reported by itself | Agents at work |
 | Tool calls, unknown cost, uncertain charges | Agents at work, when they need a person |
+| Tool calls whose result was lost | CostraMesh, until a person says whether it happened |
 | Code changes | Agents that have finished in a workspace |
 | Memory records and corrections that steer agents | Agents and people |
 | Plans, and the end of a mission | A planning agent, or CostraMesh when every result is accepted |
 | Results on the chat board, approved there by the member who made the task | The chat board |
-| Agents without a key, changed tools, new members, access to files, external requests | Shown to coordinators only |
+| Agents without a key, changed tools, new members, access to files, external requests, publishing a change to GitHub | Shown to coordinators only |
 
 The page only points to a decision. The server checks each one again when you press the button. An external request also needs the sandbox owner's token, and nobody approves their own. Asking the same external request again while it waits does not add a second entry. When two people decide at once, the first answer counts and the second is refused.
 

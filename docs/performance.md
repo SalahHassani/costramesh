@@ -48,6 +48,8 @@ What this shows:
 - Four agents are not faster than one here, because the scripted model takes no time. Whether working in parallel pays off depends on how long the real model takes.
 - The seconds and statements vary too much between runs to show a small change. Only calls and bytes repeat exactly. `tests/test_overhead.py` fails when a task takes more than one call or a request more than 4,500 bytes.
 
+A fourth run on a busier computer, after the review fixes, gave the same calls and bytes, and up to 1,586 statements for the first two scenarios and 1,419 for the third.
+
 To compare two versions, keep a report with `--output old.json` and run `--compare old.json` on the other. It refuses where the computer, Python or model differ.
 
 No before-and-after improvement is claimed: this is the first such measurement.

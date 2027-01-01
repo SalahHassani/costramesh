@@ -44,7 +44,7 @@ Open and accepted risks are numbered in [the threat model](threat-model.md#accep
 
 ## Independent review
 
-Not made. The code was read by AI models of this project, which is not independent. [Review scope](review-scope.md) names what an outside reviewer should read, including what was only partly read, and now also the publication decision, the records of outside actions and the replay (M113, M114).
+Not made. The code was read by AI models of this project, M113 to M116 included, which is not independent. [Review scope](review-scope.md) names what an outside reviewer should read, including what was only partly read, and now also the publication decision, the records of outside actions and the replay (M113, M114).
 
 ## Repeat it
 
