@@ -99,3 +99,27 @@ def test_an_assistant_by_address_may_ask_about_the_goal(room):
     )
     with pytest.raises(ValueError, match="already checked"):
         call(client, bob, "ask_about_goal", questions=["Again?"])
+
+
+def test_plan_the_work_asks_an_assistant_that_joined_by_address(room):
+    client, _, headers, key = room
+    client.put(
+        "/plan/mission", json={"revision": 0, "objective": "Do it"}, headers=headers
+    ).raise_for_status()
+    refused = client.post("/plan/work", json={}, headers=headers)
+    assert refused.status_code == 409
+    call(client, key("bob"), "tasks")
+    asked = client.post("/plan/work", json={}, headers=headers).json()
+    assert asked["planner"] == "bob" and asked["message"].startswith("@bob ")
+
+
+def test_a_refused_upload_or_read_says_why(room):
+    client, _, _, key = room
+    bob = key("bob")
+    made = call(client, bob, "upload_file", name="a.py", text="a = 1")
+    with pytest.raises(ValueError, match="newest version of this file is 1.*base 1"):
+        call(client, bob, "upload_file", name="a.py", text="a = 2")
+    with pytest.raises(ValueError, match="no such version"):
+        call(client, bob, "read_file", file_id=made["id"], version=2)
+    with pytest.raises(ValueError, match="no such version"):
+        call(client, bob, "read_text", file_id=made["id"], version=2)

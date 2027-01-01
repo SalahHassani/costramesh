@@ -116,7 +116,7 @@ def text_of(access, connect, authorization, fid, version):
             (room, fid, version),
         ).fetchone()
     if not row:
-        raise HTTPException(404)
+        raise HTTPException(404, "The file has no such version.")
     name, data, status, note, text = row
     if status:
         return {"name": name, "status": status, "note": note, "text": text}
@@ -189,8 +189,13 @@ def routes(access, connect):
                     400, "Only new protected-room files may be restricted."
                 )
             if (row[1] if row else 0) != base:
+                newest = row[1] if row else 0
                 raise HTTPException(
-                    409, "This file changed. Check its latest version first."
+                    409,
+                    f"The newest version of this file is {newest}, not {base}. Read it, "
+                    f"then send yours with base {newest}."
+                    if newest
+                    else "There is no such file yet. Send it with base 0.",
                 )
             reserve(db, room, len(data))
             fid = row[0] if row else uuid4().hex
@@ -255,7 +260,7 @@ def routes(access, connect):
                 (room, fid, version),
             ).fetchone()
             if not row:
-                raise HTTPException(404)
+                raise HTTPException(404, "The file has no such version.")
             return Response(
                 row[0],
                 media_type="application/octet-stream",

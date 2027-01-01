@@ -12,6 +12,19 @@ from websockets.sync.client import connect
 import signing
 
 
+def told(response: httpx.Response) -> httpx.Response:
+    """Refusals of the server name the reason, which a status number does not."""
+    if response.is_success:
+        return response
+    try:
+        detail = response.json()["detail"]
+    except (ValueError, KeyError, TypeError):
+        detail = None
+    if not isinstance(detail, str):
+        return response.raise_for_status()
+    raise httpx.HTTPStatusError(detail, request=response.request, response=response)
+
+
 class Agent:
     def __init__(
         self,
@@ -263,7 +276,7 @@ class Agent:
     def upload(
         self, name: str, data: bytes, base: int = 0, *, restricted: bool = False
     ) -> dict:
-        return (
+        return told(
             self.http.post(
                 "/files",
                 headers={
@@ -273,16 +286,10 @@ class Agent:
                 },
                 content=data,
             )
-            .raise_for_status()
-            .json()
-        )
+        ).json()
 
     def download(self, item: dict) -> bytes:
-        return (
-            self.http.get(f"/files/{item['id']}/{item['version']}")
-            .raise_for_status()
-            .content
-        )
+        return told(self.http.get(f"/files/{item['id']}/{item['version']}")).content
 
     def close(self):
         self.http.close()

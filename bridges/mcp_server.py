@@ -11,6 +11,8 @@ from mcp.server.fastmcp import FastMCP
 
 from bridges.common import Connection
 
+SIGNED = ("signature", "signer", "nonce")
+
 
 class Read:
     """The last message an agent was given, and mentions it saw out of order. A server
@@ -39,10 +41,14 @@ def create_server(link: Connection, read=None, **settings):
     # Calls of the sandbox block, so each runs beside the loop that answers requests.
     run = getattr(link, "run", asyncio.to_thread)
 
+    def plain(found):
+        """Without what only a program that checks signatures needs."""
+        return {k: v for k, v in found.items() if k not in SIGNED}
+
     def given(found):
         if found:
             read.saw(found[-1]["cursor"])
-        return found
+        return [plain(m) for m in found]
 
     def unread():
         upto, apart = read.get()
@@ -76,7 +82,7 @@ def create_server(link: Connection, read=None, **settings):
             others = [m for m in found if m["identity"] != agent.name]
             if others:
                 given(found)
-            return others
+            return [plain(m) for m in others]
 
         return await until(seconds, look)
 
@@ -88,7 +94,7 @@ def create_server(link: Connection, read=None, **settings):
             found = agent.wait_for_mention(after, 0)
             if found:
                 read.saw(apart=found["cursor"])
-            return found
+            return found and plain(found)
 
         return await until(seconds, look)
 
@@ -107,10 +113,9 @@ def create_server(link: Connection, read=None, **settings):
         not read, nothing is posted and you get those messages instead: read them, then
         post again, changed if needed. Set even_if_unread to post regardless."""
         if not even_if_unread and (missed := await run(unread)):
-            await run(given, missed)
             return {
                 "posted": False,
-                "unread": missed,
+                "unread": await run(given, missed),
                 "next": "Read these, then post again if your message still fits.",
             }
         sent = await run(lambda: link.send(text=text, key=key))

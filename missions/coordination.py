@@ -579,8 +579,26 @@ def routes(access):
                 (room,),
             ).fetchone()
             if not found:
+                # An assistant that joined by address has no profile. It suggests tasks.
+                there = db.execute(
+                    """select name from mcp_seen join assignments a using(room,name)
+                    where room=%s and not a.human and a.role<>'observer'
+                    order by seen desc,name limit 1""",
+                    (room,),
+                ).fetchone()
+                if there:
+                    return {
+                        "mode": mode,
+                        "planner": there[0],
+                        "message": f"@{there[0]} please plan the work for the goal: "
+                        "read it, ask_about_goal if something is unclear, agree with the "
+                        "others who does what, then suggest_tasks with a role and a doer "
+                        "each.",
+                        "note": "If it does not answer, tell it in its own window to "
+                        "read the messages here.",
+                    }
                 raise HTTPException(
-                    409, "Add an agent that may propose plans, then plan the work."
+                    409, "Add an agent or an assistant first, then plan the work."
                 )
             aid, name, provider, worker = found
             event(

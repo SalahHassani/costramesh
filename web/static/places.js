@@ -94,7 +94,7 @@ function goalCard(check,where){
  const make=(tag,text,className)=>{const node=document.createElement(tag);node.textContent=text;if(className)node.className=className;return node}
  const open=check.state==='waiting'
  const card=make(open?'div':'details','','card')
- card.append(make(open?'strong':'summary',visible(check.author)+(open?' asks about the goal':' · what was assumed about the goal')))
+ card.append(make(open?'strong':'summary',visible(check.author)+(open?' asks about the goal':check.state==='answered'?' · what you answered about the goal':' · what was assumed about the goal')))
  const fields=check.questions.map((question,i)=>{
   if(!open)return card.append(make('p',visible(question)+' — '+visible(check.answers?.[i]||'not answered'))),null
   const label=make('label',visible(question)),input=document.createElement('input')
@@ -167,7 +167,7 @@ function planCard(){
    const found=await call('/plan/work',{start:choice.find(c=>c.checked).value})
    if(found.message){
     $('body').value=found.message;$('composer').requestSubmit()
-    said.textContent='Asked '+visible(found.planner)+' for a plan.'
+    said.textContent='Asked '+visible(found.planner)+' for a plan. '+(found.note||'')
    }else if(confirm('This sends the goal to the model service of '+found.planner+'. Continue?')){
     await call('/runtime/plans',{planner:found.native,key:crypto.randomUUID(),allow_provider:true,auto_accept:found.mode==='automatic'})
     said.textContent='Asked '+visible(found.planner)+' for a plan.'
