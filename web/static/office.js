@@ -48,6 +48,9 @@
   return input
  }
  const badge=(text,look)=>typed('span',text,'officeBadge state-'+(look||'none'))
+ // The server says where each task stands. Every page names it from here.
+ const stages={waiting:['Waiting','waiting'],waits:['Waits for inputs','waiting'],running:['Running','running'],review:['Needs you','verifying'],blocked:['Blocked','blocked'],failed:['Failed','failed'],unaccepted:['Done, not accepted','proposed'],accepted:['Accepted','completed'],cancelled:['Cancelled','cancelled']}
+ const chip=task=>badge(...stages[task.stage])
  function facts(pairs){
   const node=typed('dl','','officeFacts')
   for(const [name,value] of pairs)if(value||value===0){const text=typed('dd');text.append(value);node.append(typed('dt',name),text)}
@@ -245,7 +248,7 @@
    if(steps.length)parts.push(chart('Activity in 30 days','',officeCharts.timeline(spans(steps),Object.values(kinds),moment)))
    parts.push(typed('h3','Assignments'))
    for(const task of assigned){
-    const node=card(task.title,task.status),run=own.find(item=>item.task===task.key&&!finished.includes(item.state))
+    const node=card(task.title),run=own.find(item=>item.task===task.key&&!finished.includes(item.state));node.firstChild.append(chip(task))
     if(run)node.append(action('Inspect run',()=>navigate('Tasks',{run:run.id})))
     else if(manageMission&&task.status==='waiting')node.append(action('Queue this task',()=>navigate('Tasks',{task:task.key,start:true})))
     parts.push(node)
@@ -680,7 +683,7 @@
  function waiting(count){
   const control=controls.get('Approvals');control.dataset.count=count||'';control.setAttribute('aria-description',count?count+' wait for a decision':'')
  }
- const ui={typed,row,list,empty,card,action,field,facts,badge,table,tabs,swap,numbers,write,request,source,navigate,time,download,panel,state,number,drafts,expanded,
+ const ui={typed,row,list,empty,card,action,field,facts,badge,chip,table,tabs,swap,numbers,write,request,source,navigate,time,download,panel,state,number,drafts,expanded,
   permissionNames,runtimeName,chart,moment,spans,kinds,legacy:openLegacy,conversation:agentMessages,waiting,refresh:()=>refresh?.(),
   current:view=>view===turn,report:reportOffice,may:{get manage(){return manageMission}}}
  const auditTrail=officeTrail(ui)

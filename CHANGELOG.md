@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Faults found in the review of M109 to M112**, made by a second AI model of this project:
+  - A model call with an unknown outcome gave up its hold on the mission's limits. It keeps it again until a person settles it.
+  - A long chat with a local model could stop getting replies. It now loses the least related evidence and its oldest messages instead.
+  - Evidence that a teammate or a reviewed result cited was the first to be left out of a long task. Now it is the last.
+  - The tokens of a run looked complete when some attempts gave no count. The run now says how many did not.
+  - **Check setup** kept blaming the old key after a new one was saved, and called a rate limit a wrong setting.
+  - Work that waits for somebody to allow an unknown cost showed as Blocked. It shows as Needs you, and a phone notice goes out.
+  - The mission pages had their own words for the stage of a task. A board task that moves into the mission now takes its note and result along.
 - **M112, one task system:** every task has one stage (Waiting, Running, Needs you, Blocked, Done but not accepted, Accepted and so on), decided by the server and shown the same everywhere. Tasks of the chat board appear on the Tasks page and can be moved into the mission. Board results that wait for approval are in the review inbox.
 - **M111, getting started and repairing agents:** Overview shows five steps from an empty sandbox to a first accepted result. **Check setup** on an agent says whether a setting is wrong or something is only not running, and what to do; a missing or unreadable service key can be saved again there.
 - **M110, safe context and honest token counts:** a task that is too long for the model now loses only its oldest notes, extra evidence and personal memories, and the model is told; if it is still too long, the run says both sizes. Local models are no longer sent more than their window holds. A provider that reports no token count no longer loses the answer, and the usage shows as unknown. Wrong limit settings stop the program at start. [How it works](docs/context.md).

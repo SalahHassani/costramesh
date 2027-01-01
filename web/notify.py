@@ -25,6 +25,7 @@ union all select 'run:'||id||':'||version from agent_runs
   where state in ('waiting_for_human','verifying','indeterminate')
   or (state='waiting_for_tool' and checkpoint->>'tool_review'='true'
     and coalesce(checkpoint->>'tool_approved','false')<>'true')
+  or (state='paused' and checkpoint->>'cost_review'='true')
 """
 TEXT = "Something is waiting for your decision."
 EVERY, PAUSE = 15, 300  # seconds

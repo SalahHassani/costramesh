@@ -170,9 +170,10 @@ def task_rows(db, room):
         for key, body, owner, rev, state, result, attempts, accepted, ready, run in db.execute(
             """select t.key,t.body,t.owner,t.revision,t.status,t.result,t.attempts,t.accepted,
               inputs_ready(t.room,t.key),
-              (select case when r.state='waiting_for_tool'
+              (select case when (r.state='waiting_for_tool'
                   and r.checkpoint->>'tool_review'='true'
-                  and coalesce(r.checkpoint->>'tool_approved','false')<>'true'
+                  and coalesce(r.checkpoint->>'tool_approved','false')<>'true')
+                  or (r.state='paused' and r.checkpoint->>'cost_review'='true')
                 then 'waiting_for_human' else r.state end
                 from agent_runs r where r.room=t.room and r.task=t.key
                 order by r.created desc,r.id limit 1)

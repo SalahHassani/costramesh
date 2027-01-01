@@ -1,6 +1,6 @@
 // Tasks: what has to be done, who does it, and every control for a run.
 const officeTasks=ui=>{
- const {typed,row,empty,card,action,field,facts,badge,request,source,navigate,time,download,panel,state,number,current,report,refresh,drafts,expanded,runtimeName,swap}=ui
+ const {typed,row,empty,card,action,field,facts,badge,request,source,navigate,time,download,panel,state,number,current,report,refresh,drafts,expanded,runtimeName,swap,chip}=ui
  const ended=['completed','failed','cancelled']
  function contractText(contract){
   const needs=[contract.output,contract.format&&'format '+contract.format,contract.files?.length&&'files '+contract.files.join(', '),contract.tests&&'passed tests',contract.evidence&&contract.evidence+' cited findings',
@@ -49,7 +49,7 @@ const officeTasks=ui=>{
   const worker=team.agents?.find(agent=>agent.id===run.agent)
   node.append(typed('p',[worker&&worker.name+' on '+runtimeName(worker.runtime),run.step_count+(run.step_count===1?' step':' steps'),run.profile_revision&&(run.profile_revision==='unknown'?'profile revision unknown':'profile revision '+run.profile_revision),time(run.created)].filter(Boolean).join(' · '),'officeMuted'))
   const spent=run.usage
-  if(spent)node.append(typed('p','Tokens · '+number(spent.input_tokens)+' in ('+number(spent.cached_input_tokens)+' from cache) · '+number(spent.output_tokens)+' out','officeMuted'))
+  if(spent)node.append(typed('p','Tokens · '+[spent.input_tokens!==undefined&&number(spent.input_tokens)+' in ('+number(spent.cached_input_tokens)+' from cache) · '+number(spent.output_tokens)+' out',spent.unreported&&'not known for '+number(spent.unreported)+(spent.unreported===1?' attempt':' attempts')].filter(Boolean).join(' · '),'officeMuted'))
   if(run.state==='running'&&checkpoint.progress)node.append(typed('p',checkpoint.progress,'officeWorker'))
   if(checkpoint.reason)node.append(typed('p',checkpoint.reason))
   if(run.state==='ready'&&checkpoint.budget_wait)node.append(typed('p','Waiting for budget. '+checkpoint.budget_wait.reason,'officeWorker'))
@@ -281,7 +281,7 @@ const officeTasks=ui=>{
  // One task with its runs. The task list, the graph and the approvals show the same panel.
  function detail(task,team,{open,start}){
   const parts=[],head=row(),links=row(),runs=team.runs.filter(run=>run.task===task.key),who=team.agents.find(agent=>agent.id===task.assignee)
-  head.append(typed('h3',task.title),badge(task.status==='completed'&&!task.accepted?'Finished, not accepted':state(task.status),task.status==='completed'&&!task.accepted?'proposed':task.status))
+  head.append(typed('h3',task.title),chip(task))
   for(const key of task.depends_on){
    const before=team.tasks.find(item=>item.key===key)
    links.append(action('Needs '+(before?.title||key)+' · '+state(before?.status||'missing').toLowerCase(),()=>open(key)))
@@ -304,15 +304,12 @@ const officeTasks=ui=>{
   return parts
  }
  const waits=['blocked','failed']
- // The server says where each task stands. The page only names it and picks a colour.
- const stages={waiting:['Waiting','waiting'],waits:['Waits for inputs','waiting'],running:['Running','running'],review:['Needs you','verifying'],blocked:['Blocked','blocked'],failed:['Failed','failed'],unaccepted:['Done, not accepted','proposed'],accepted:['Accepted','completed'],cancelled:['Cancelled','cancelled']}
- const chip=task=>badge(...stages[task.stage])
  // Tasks of the chat board are shown beside the mission's, with a way to move them in.
  function boardCard(task){
   const node=card(task.title);node.firstChild.append(chip(task))
   node.append(typed('p',[task.assignee||'nobody assigned',task.note].filter(Boolean).join(' · '),'officeMuted'))
   if(manageMission)node.append(action('Move into the mission',async()=>{
-   await request('/plan/tasks?from_board='+task.id+'&from_revision='+task.revision,'PUT',{key:'board-'+task.id.slice(0,12),title:task.title,instructions:task.title,criteria:'A person accepts the result.'})
+   await request('/plan/tasks?from_board='+task.id+'&from_revision='+task.revision,'PUT',{key:'board-'+task.id.slice(0,12),title:task.title,instructions:[task.title,task.note&&'Note: '+task.note,(task.result||task.partial)&&'Result so far: '+(task.result||task.partial)].filter(Boolean).join('\n\n').slice(0,6000),criteria:'A person accepts the result.'})
    await refresh()
   }))
   return node

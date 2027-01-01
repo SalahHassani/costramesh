@@ -45,8 +45,8 @@ Until a first result is accepted, **Overview** shows five steps: add an agent, g
 
 | It says | Meaning |
 |---|---|
-| A setting is wrong | Something must be changed: no model or service key, a key that cannot be opened (for example after a restore), a refused request, a missing permission, a worker key that was never made or has expired |
-| Set up, but not running now | The settings are fine. The program, Ollama or the background worker is not running |
+| A setting is wrong | Something must be changed: no model or service key, a key that cannot be opened (for example after a restore), a request refused since the last change, a missing permission, a worker key that was never made or has expired |
+| Set up, but not running now | The settings are fine. The program, Ollama or the background worker is not running, or the model service refused because of its rate limit or credit |
 | Paused | A person paused it |
 
 Its owner can save the service key again right there. A saved key is never shown. The check does not call a paid service, so a wrong model name at OpenAI or Anthropic shows only after a request was refused.
@@ -55,7 +55,7 @@ Its owner can save the service key again right there. A saved key is never shown
 
 A **mission** is the objective. **Tasks** are the pieces of work for it. A task being done and accepted is not the mission being reached: a person accepts each result, and the mission once at the end.
 
-Every page shows the same stage of a task:
+Every page of the office shows the same stage of a task (the older task editor keeps its own words):
 
 | Stage | Meaning |
 |---|---|
@@ -68,7 +68,7 @@ Every page shows the same stage of a task:
 | Accepted | A person accepted the result |
 | Cancelled | It is not done |
 
-Tasks of the chat board (made in the chat or by a connected client) show on the same page. **Move into the mission** makes one a mission task and closes the board task with a note naming it. Edit the new task to add instructions, a way to tell that it is done and an agent. The board and its protocol work as before.
+Tasks of the chat board (made in the chat or by a connected client) show on the same page. **Move into the mission** makes one a mission task and closes the board task with a note naming it. Its note and result so far go along. Edit the new task to add instructions, a way to tell that it is done and an agent. The board and its protocol work as before.
 
 A message in the chat becomes a mission task with **Make this a task**.
 

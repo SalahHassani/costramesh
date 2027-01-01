@@ -14,7 +14,7 @@ from fastapi import APIRouter, Header, HTTPException
 from agents import agent_contract, ledger, usage, worker_status
 from core.work_records import people_only
 from knowledge import shared_memory
-from missions import analytics, footprint, operations, planning
+from missions import analytics, footprint, operations, planning, stages
 from security import events as security
 from security import grants
 from security.access_control import protected
@@ -1085,6 +1085,9 @@ def mission(db, room, revision):
                 "status": entry["state"],
                 "revision": entry["revision"],
                 "accepted": entry["accepted_by"],
+                "stage": stages.of_mission(
+                    entry["state"], None, entry["accepted_by"], True
+                ),
                 "changed": now.get(entry["task"], {}).get("revision")
                 != entry["revision"],
             }

@@ -1,6 +1,6 @@
 // Missions: the objective, its earlier versions, and one page with everything about a mission.
 const officeMissions=ui=>{
- const {typed,row,list,empty,card,action,field,facts,badge,table,tabs,swap,request,source,navigate,time,download,panel,state,number,current,write,refresh}=ui
+ const {typed,row,list,empty,card,action,field,facts,badge,chip,table,tabs,swap,request,source,navigate,time,download,panel,state,number,current,write,refresh}=ui
  async function templates(view){
   const cards=list(),controls=row()
   controls.append(action('Back to the mission',()=>navigate('Missions')))
@@ -219,7 +219,7 @@ const officeMissions=ui=>{
  // Finished and accepted are two colours, because only one of them has been checked.
  function progress(tasks){
   const live=tasks.filter(task=>task.status!=='cancelled'),count=Object.fromEntries(steps.map(([key])=>[key,0]))
-  for(const task of live)count[task.accepted?'accepted':task.status==='completed'||['waiting_for_human','verifying'].includes(task.run_state)?'open':task.status==='running'?'running':task.status==='waiting'?'waiting':'stuck']++
+  for(const task of live)count[{accepted:'accepted',unaccepted:'open',review:'open',running:'running',waiting:'waiting',waits:'waiting'}[task.stage]||'stuck']++
   const node=typed('div','','officeProgress'),bar=typed('div','','officeBar')
   const said=steps.filter(([key])=>count[key]&&key!=='accepted').map(([key,label])=>count[key]+' '+label).join(', ')
   bar.setAttribute('role','img');bar.setAttribute('aria-label',live.length?count.accepted+' of '+live.length+' tasks accepted'+(said?', '+said:''):'No tasks')
@@ -258,7 +258,7 @@ const officeMissions=ui=>{
    const node=action('',()=>open(task.key)),at=place.get(task.key),undecided=task.status==='completed'&&!task.accepted,line=row()
    node.className='officeNode state-'+(undecided?'proposed':task.status);node.dataset.task=task.key;node.style.left=at.x+'px';node.style.top=at.y+'px'
    node.setAttribute('aria-current',task.key===chosen?'true':'false')
-   line.append(badge(undecided?'Not accepted':task.accepted?'Accepted':state(['blocked','failed'].includes(task.status)?task.status:task.run_state&&task.status==='running'?task.run_state:task.status),undecided?'proposed':task.status))
+   line.append(chip(task))
    if(task.lost_attempts)line.append(typed('small',task.lost_attempts+(task.lost_attempts===1?' lost try':' lost tries')))
    node.append(typed('strong',task.title),line,typed('small',[task.name||'Nobody assigned',task.blocker].filter(Boolean).join(' · ')));node.title=task.blocker||task.title;area.append(node)
   }
@@ -280,7 +280,7 @@ const officeMissions=ui=>{
   await draw(view)
   async function summary(){
    await source(view,async()=>[await read(),item.until?null:await request('/office/overview')],([found,office])=>{
-    const stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.status)),parts=[]
+    const stuck=found.tasks.filter(task=>['blocked','failed'].includes(task.stage)),parts=[]
     if(office?.mission)parts.push(missionCard(found,office))
     else parts.push(facts([['Constraints',found.constraints]]),progress(found.tasks))
     if(found.history==='partial')parts.push(typed('p','Partial history: no acceptance was recorded for this objective, so its tasks show their names and state as they are today.','officeWorker'))
@@ -337,7 +337,7 @@ const officeMissions=ui=>{
  }
  function taskLine(task,revision){
   const line=action('',()=>navigate('Missions',{revision,tab:'Task Graph',task:task.key})),head=row(),undecided=task.status==='completed'&&!task.accepted
-  line.className='officeItem state-'+(undecided?'proposed':task.status);head.append(typed('strong',task.title),badge(undecided?'Not accepted':task.accepted?'Accepted':state(task.status),undecided?'proposed':task.status))
+  line.className='officeItem state-'+(undecided?'proposed':task.status);head.append(typed('strong',task.title),chip(task))
   line.append(head,typed('small',[task.name||'Nobody assigned',task.progress,task.blocker,task.attempts&&task.attempts+(task.attempts===1?' try':' tries')].filter(Boolean).join(' · ')));return line
  }
  return {page,missionCard,progress,taskLine}
