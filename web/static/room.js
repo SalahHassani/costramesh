@@ -155,8 +155,13 @@ $('startAssistant').onclick=()=>{
 }
 $('startExample').onclick=()=>openExample()
 // Cards above the chat come and go. Who was at the newest message stays there.
-let atNewest=true
-$('feed').addEventListener('scroll',()=>{const feed=$('feed');atNewest=feed.scrollHeight-feed.scrollTop-feed.clientHeight<40})
+let atNewest=true,lastTop=0
+$('feed').addEventListener('scroll',()=>{
+ const feed=$('feed'),near=feed.scrollHeight-feed.scrollTop-feed.clientHeight<40
+ // Only going up leaves the newest message. A card that appears makes the list shorter.
+ if(near||feed.scrollTop<lastTop)atNewest=near
+ lastTop=feed.scrollTop
+})
 new ResizeObserver(()=>{if(atNewest)$('feed').scrollTop=$('feed').scrollHeight}).observe($('feed'))
 function trimFeed(){
  const lines=$('feed').querySelectorAll('article')
