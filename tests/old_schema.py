@@ -4,6 +4,9 @@ from psycopg.errors import DeadlockDetected
 
 # What each revision added. Tables with references to others come first.
 ADDED = {
+    62: "alter table task_changes drop column publish_to",
+    61: "drop table agent_notes,mcp_seen",
+    60: "drop table goal_checks,file_text",
     55: """alter table task_changes drop column publish_state,drop column publish_by,
         drop column publish_attempts""",
     54: "drop table mission_receipts",

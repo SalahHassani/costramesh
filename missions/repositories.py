@@ -38,6 +38,14 @@ alter table task_changes add publish_state text check(publish_state in ('approve
  add publish_by text, add publish_attempts integer not null default 0;
 """
 
+# Where an approved change goes: a pull request, or the owner's folder.
+PLACE = """
+alter table task_changes add publish_to text
+  check(publish_to in ('pull','branch','main'));
+"""
+# What a worker says it can do, and the places that this opens.
+PLACES = {"repository.publish": ("pull",), "repository.save": ("branch", "main")}
+
 DIFF = 420 * 1024
 FIELDS = (
     "repository",
@@ -146,7 +154,8 @@ def waiting(db, room, agent):
     """Changes that a person asked to publish, with the text for the pull request."""
     found = db.execute(
         f"""select c.run,c.head,c.base,c.branch,c.repository,r.task,
-        r.checkpoint,w.body->>'title',w.accepted,a.name,c.publish_by,c.publish_attempts
+        r.checkpoint,w.body->>'title',w.accepted,a.name,c.publish_by,c.publish_attempts,
+        c.publish_to
         {ACCEPTED.replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
         and c.publish_state='approved' and {STANDS} order by r.created limit 10""",
         (room, agent),
@@ -165,6 +174,7 @@ def waiting(db, room, agent):
         name,
         approver,
         attempt,
+        place,
     ) in found:
         result.append(
             {
@@ -180,6 +190,7 @@ def waiting(db, room, agent):
                     f"Agent: {name}\nAccepted-by: {by}\nPublication-approved-by: {approver}"
                 ),
                 "attempt": attempt,
+                "to": place or "pull",
             }
         )
     return result
@@ -194,14 +205,21 @@ def publishable(db, room):
     return db.execute(
         f"""select c.run,c.head,c.repository,c.branch,r.task,w.body->>'title',w.accepted,
         a.name,c.pull_error,cardinality(array(select 1 from jsonb_array_elements(c.conflicts))),
-        c.updated
+        c.updated,(select jsonb_agg(g.details->'capabilities') from gateway_workers g
+          where g.room=c.room and g.agent=r.agent)
         {ACCEPTED.replace("c.room=%s and r.agent=%s", "c.room=%s").replace(" join assignments p", " join agents a on a.room=r.room and a.id=r.agent join assignments p")}
         and {OPEN} and exists(select 1 from gateway_workers g
           where g.room=c.room and g.agent=r.agent
-          and g.details->'capabilities' ? 'repository.publish')
+          and g.details->'capabilities' ?| array['repository.publish','repository.save'])
         order by r.created limit 50""",
         (room,),
     ).fetchall()
+
+
+def places(capabilities):
+    """Where the workers of an agent can put a change, from what each of them can do."""
+    have = {name for one in capabilities or [] for name in one or []}
+    return [place for name, found in PLACES.items() if name in have for place in found]
 
 
 def describe(db, room, run, task, agent, accepted_by, checkpoint):
@@ -293,6 +311,8 @@ def report(db, room, agent, run, url, error):
 class Decision(BaseModel):
     model_config = ConfigDict(extra="forbid")
     decision: Literal["publish", "decline", "withdraw"]
+    # A pull request, a new branch in the owner's folder, or its main branch.
+    to: Literal["pull", "branch", "main"] | None = None
     # The commit that was read. A later one needs a new decision.
     head: Sha
 
@@ -309,6 +329,20 @@ def decide(db, room, run, actor, body):
     if not found or found[1] != body.head:
         raise HTTPException(409, "This change is no longer waiting to be published.")
     publish = body.decision == "publish"
+    (capable,) = db.execute(
+        """select jsonb_agg(g.details->'capabilities') from gateway_workers g
+        join agent_runs r on r.room=g.room and r.agent=g.agent
+        where r.room=%s and r.id=%s""",
+        (room, run),
+    ).fetchone()
+    offered = places(capable)
+    place = body.to or (offered[0] if offered else "pull")
+    if publish and place not in offered:
+        raise HTTPException(409, "The worker that holds this cannot put it there.")
+    db.execute(
+        """update task_changes set publish_to=%s where room=%s and run=%s""",
+        (place, room, run),
+    )
     db.execute(
         """update task_changes set publish_state=%s,publish_by=%s,pull_error=null,
         publish_attempts=publish_attempts+%s where room=%s and run=%s""",

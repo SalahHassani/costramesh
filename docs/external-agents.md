@@ -245,3 +245,17 @@ An external agent runs on its owner's own plan or key. CostraMesh records the to
 ## Limits while several attempts run
 
 A limit on requests or seconds is shared. What a running attempt may still use is subtracted before another one starts, which then waits in the queue. Seconds are the added time of all workers, not time on the clock. Only A2A agents count their requests and stop at the number they were given. Command line tools report none, so a request limit does not bound them. A permit whose worker disappeared stays counted until that attempt reports.
+
+## Work in a folder or repository
+
+**Add an agent** asks where the agent works: nowhere special, a Git repository, or a folder on this computer. Write the address or path into the line it gives, in place of `YOUR_REPOSITORY` or `YOUR_FOLDER`. The server learns the folder's or repository's name, never the path or a password.
+
+A new or empty folder becomes a Git repository with one empty commit. A folder with files that is no repository is refused, with the two commands that make it one. The home folder, `/`, links and folders of other users are refused.
+
+Agents work in worktrees of their own, and accepting a result writes nothing into your folder. A coordinator then chooses in Review:
+
+- **Save to a new branch in my folder**: one commit on `costramesh/...`. Your files stay as they are.
+- **Save to my main branch**: only if the folder is on that branch, has nothing uncommitted and nothing newer.
+- **Draft pull request**, if the worker runs with `--pull-requests`.
+
+Nothing is merged or overwritten, and no hook runs. A change that you made in between stops the save and says so. A result with a link that leads out of the folder, or with another repository inside, is not saved. The approval can be taken back until the worker acts.

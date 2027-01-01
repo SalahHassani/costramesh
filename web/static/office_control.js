@@ -157,8 +157,9 @@ const officeControl=ui=>{
     buttons.append(action('Approve this one request',review('approve'),true),action('Do not send',review('decline')))
    }
    if(item.kind==='publish'){
-    const decide=decision=>post('/repository/changes/'+item.ref,{decision,head:item.version})
-    buttons.append(action('Publish as a draft pull request',decide('publish'),true),action('Do not publish',decide('decline')),action('Read the change',()=>navigate('Tasks',{task:item.task})))
+    const decide=(decision,to)=>post('/repository/changes/'+item.ref,{decision,to,head:item.version})
+    const names={branch:'Save to a new branch in my folder',main:'Save to my main branch',pull:'Publish as a draft pull request'}
+    buttons.append(...(item.places||['pull']).map((to,i)=>action(names[to],decide('publish',to),!i)),action('Do not publish',decide('decline')),action('Read the change',()=>navigate('Tasks',{task:item.task})))
    }
    if(item.kind==='outcome'){
     const form=typed('div'),note=field(form,'What you saw')

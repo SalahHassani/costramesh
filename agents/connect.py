@@ -34,6 +34,9 @@ class Wanted(BaseModel):
     tool: Literal["claude-code", "codex"]
     can: Literal["chat", "tasks", "both"] = "chat"
     about: str = Field(default="", max_length=300)
+    # Where it works. The person writes the folder or address into the line themselves,
+    # so the server never learns it.
+    work: Literal["none", "git", "folder"] = "none"
 
 
 class Code(BaseModel):
@@ -186,11 +189,15 @@ def routes(access, session, store):
                 ),
             )
         url = str(request.base_url).rstrip("/")
+        where = {
+            "git": " --repo YOUR_REPOSITORY",
+            "folder": " --folder YOUR_FOLDER",
+        }.get(wanted.work if wanted.can != "chat" else "none", "")
         return {
             "id": cid,
-            "command": command(url, code),
+            "command": command(url, code) + where,
             "again": command(url, wanted.name),
-            "packaged": packaged(url, code),
+            "packaged": packaged(url, code) + where,
             "minutes": MINUTES,
         }
 

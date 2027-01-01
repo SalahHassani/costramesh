@@ -205,6 +205,93 @@ class Repository:
                     self.base(),
                 )
 
+    def can_save(self):
+        """The owner's folder is here and is a repository with a working copy."""
+        return bool(self.local and (self.local / ".git").is_dir())
+
+    def outside(self, base, head):
+        """A change that would put a link out of the folder, or another repository, in it."""
+        raw = self.git(
+            "diff", "--raw", "--no-renames", "-z", "--abbrev=64", base, head
+        )[1].decode(errors="surrogateescape")
+        fields = raw.split("\0")
+        for entry, path in zip(fields[::2], fields[1::2]):
+            _, mode, _, blob, _ = entry.split()
+            if mode == "160000":
+                return path
+            if mode == "120000":
+                target = self.git("cat-file", "blob", blob)[1].decode(
+                    errors="surrogateescape"
+                )
+                end = os.path.normpath(os.path.join(os.path.dirname(path), target))
+                inside = end != ".." and not end.startswith("../")
+                if os.path.isabs(target) or not inside or ".git" in Path(end).parts:
+                    return path
+        return ""
+
+    def save(self, item, place):
+        """Put the accepted state into the owner's folder as one commit, and answer where.
+
+        A new branch, or the main branch if the folder is clean and nothing is newer.
+        Nothing is merged, overwritten or forced, and no hook is run.
+        """
+        if not self.can_save():
+            raise GitError("This worker has no folder to save into.")
+        self.fetch()
+        if problem := self.outside(item["base"], item["head"]):
+            raise GitError(f"{problem} leads out of the folder. Nothing was saved.")
+        assert self.local  # What can_save means.
+        own, branch = self.local / ".git", item["branch"]
+        with self.locked():
+            commit = self.text(
+                "-c",
+                "user.name=CostraMesh agent",
+                "-c",
+                "user.email=agent@costramesh.invalid",
+                "commit-tree",
+                f"{item['head']}^{{tree}}",
+                "-p",
+                item["base"],
+                "-m",
+                f"{item['title']}\n\nCostraMesh run {item['run']}"
+                + (f"\n\n{item['trailers']}" if item.get("trailers") else ""),
+            )
+            self.git("update-ref", "refs/costramesh/save", commit)
+            there = {"folder": own, "work": self.local}
+            if place == "branch":
+                ref = f"refs/heads/{branch}"
+                mine = self.text("log", "-1", "--format=%T %P", commit)
+                held = self.text(
+                    "log", "-1", "--format=%H %T %P", ref, "--", check=False, **there
+                )
+                if held.split(" ", 1)[1:] == [mine]:
+                    # An earlier try saved it before the server heard of it.
+                    return f"{branch}@{held[:12]}"
+                self.git(
+                    "fetch",
+                    "--quiet",
+                    str(self.folder),
+                    f"refs/costramesh/save:refs/heads/{branch}",
+                    **there,
+                )
+                return f"{branch}@{commit[:12]}"
+            main = self.base_name()
+            if self.text("symbolic-ref", "--short", "HEAD", **there) != main:
+                raise GitError(f"Your folder is not on {main}. Nothing was saved.")
+            if self.text("status", "--porcelain", **there):
+                raise GitError(
+                    "Your folder has changes that are not committed. Nothing was saved."
+                )
+            if self.text("rev-parse", "HEAD", **there) != item["base"]:
+                raise GitError(
+                    f"{main} has moved since this work started. Nothing was saved."
+                )
+            self.git(
+                "fetch", "--quiet", str(self.folder), "refs/costramesh/save", **there
+            )
+            self.git("merge", "--quiet", "--ff-only", commit, **there)
+            return f"{main}@{commit[:12]}"
+
     def state(self, work):
         """The worktree's own Git folder, found without trusting the file in `work`."""
         for folder in (self.folder / "worktrees").iterdir():

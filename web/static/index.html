@@ -224,6 +224,8 @@
 <label><input type="radio" name="can" value="tasks"><b>Tasks</b><span>Works on tasks you give it</span></label>
 <label><input type="radio" name="can" value="both"><b>Both</b><span>Chats and takes tasks</span></label></fieldset>
 <small id="tasksNeed" hidden>Tasks need a protected sandbox.</small>
+<div id="workChoice" hidden><label for="agentWork">Where does it work?</label><select id="agentWork"><option value="none">Nowhere special</option><option value="git">A Git repository</option><option value="folder">A folder on this computer</option></select>
+<small>For a repository or a folder, put its address or path into the line where it says YOUR_REPOSITORY or YOUR_FOLDER. The server never learns it.</small></div>
 <label for="agentName">Name in the chat</label><input id="agentName" required pattern="[A-Za-z0-9_\-]+" maxlength="32" value="claude">
 <label for="agentAbout" id="aboutLabel">Good at (optional)</label><input id="agentAbout" maxlength="300" placeholder="e.g. python tests, reviews, writing">
 <button class="primary" id="connectGo">Get the command</button>

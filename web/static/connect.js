@@ -17,9 +17,11 @@ $('connectAgent').onclose=()=>{clearInterval(connectTimer)
 function chooseTool(){
  const other=$('connectForm').elements.tool.value==='other'
  $('canChoice').hidden=$('aboutLabel').hidden=$('agentAbout').hidden=other
+ $('workChoice').hidden=other||$('connectForm').elements.can.value==='chat'
  $('connectGo').textContent=other?'Get the address and key':'Get the command'
 }
 $('connectForm').onchange=e=>{
+ if(e.target.name==='can')$('workChoice').hidden=e.target.value==='chat'
  if(e.target.name!=='tool')return
  $('agentName').value={codex:'codex',other:'assistant'}[e.target.value]||'claude'
  chooseTool()
@@ -44,7 +46,7 @@ $('connectForm').onsubmit=async e=>{
  const form=$('connectForm').elements
  if(form.tool.value==='other')return byAddress()
  const r=await fetch('/connect',{method:'POST',headers:{Authorization:authorization,'Content-Type':'application/json','X-Owner':owner||''},
-  body:JSON.stringify({name:$('agentName').value,tool:form.tool.value,can:form.can.value,about:$('agentAbout').value})})
+  body:JSON.stringify({name:$('agentName').value,tool:form.tool.value,can:form.can.value,about:$('agentAbout').value,work:$('agentWork').value})})
  const made=await r.json()
  if(!r.ok){$('connectError').textContent=typeof made.detail==='string'?made.detail:'Check the name and try again.';return}
  $('connectError').textContent='';$('connectForm').hidden=true;$('connectLine').hidden=false

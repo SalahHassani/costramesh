@@ -295,6 +295,11 @@ class Worker:
                 else []
             ),
             *(["repository.publish"] if self.pulls else []),
+            *(
+                ["repository.save"]
+                if self.repository and self.repository.can_save()
+                else []
+            ),
         ]
 
     def register(self):
@@ -403,8 +408,10 @@ class Worker:
                     job.stop("The server could not be reached before the lease ended.")
 
     def publish(self):
-        """Open pull requests that a person asked for, of changes this computer holds."""
-        if not self.pulls or "repository.pulls" not in self.accepts:
+        """Open the pull requests and make the saves that a person asked for, of changes
+        this computer holds."""
+        saves = self.repository and self.repository.can_save()
+        if not (self.pulls or saves) or "repository.pulls" not in self.accepts:
             return
         if time.monotonic() - self.published < PULL_SECONDS:
             return
@@ -430,8 +437,14 @@ class Worker:
                     f"{self.gateway.http.base_url}".rstrip("/") + "/#run=" + item["run"]
                 )
                 try:
-                    url = self.pulls.open(item, receipt)
-                    self.say(f"Opened a draft pull request: {url}")
+                    if item.get("to", "pull") != "pull":
+                        url = "saved:" + self.repository.save(item, item["to"])
+                        self.say(f"Saved to your folder: {url[6:]}")
+                    elif not self.pulls:
+                        raise ValueError("This worker does not open pull requests.")
+                    else:
+                        url = self.pulls.open(item, receipt)
+                        self.say(f"Opened a draft pull request: {url}")
                 except (GitError, httpx.HTTPError, ValueError, KeyError) as problem:
                     error = short(str(problem), 300)
                     error = error or "The pull request could not be opened."

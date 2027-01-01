@@ -4,6 +4,7 @@
     python join.py SERVER NAME          again, after a restart
 
 Add --repo URL_OR_FOLDER to let the agent work on your Git repository. It is remembered.
+Add --folder PATH to work in a folder on this computer; an empty one becomes a repository.
 With --pull-requests too, an accepted task becomes a draft pull request (needs GH_TOKEN).
 
 The keys are saved in a file that only you can read. While waiting, no model runs: the
@@ -12,6 +13,7 @@ tool starts only when the agent has the turn."""
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -84,6 +86,41 @@ def received(url, reply):
     ):
         raise SystemExit("The server sent an answer that this program does not accept.")
     return {"url": url, **found}
+
+
+def own_folder(given):
+    """The folder that a person chose for an agent, as a repository. An empty one becomes
+    one. Anything that could reach further than that folder is refused."""
+    path = Path(os.path.abspath(Path(given).expanduser()))
+    if path.is_symlink():
+        raise SystemExit(f"{path} is a link. Name the folder itself.")
+    if path in (Path(path.anchor), Path.home().resolve(), Path.home()):
+        raise SystemExit("Choose a folder for this work, not your home folder or /.")
+    path.mkdir(parents=True, exist_ok=True)
+    if hasattr(os, "getuid") and path.stat().st_uid != os.getuid():
+        raise SystemExit(f"{path} belongs to another user.")
+    if (path / ".git").is_dir() and not (path / ".git").is_symlink():
+        return str(path.resolve())
+    if any(path.iterdir()):
+        quoted = shlex.quote(str(path))
+        raise SystemExit(
+            f"{path} holds files and is not a Git repository. Make it one with:\n"
+            f"  git -C {quoted} init\n"
+            f"  git -C {quoted} add -A && git -C {quoted} commit -m start"
+        )
+    git = ["git", "-C", str(path), "-c", "core.hooksPath=/dev/null"]
+    subprocess.run([*git, "init", "--quiet"], check=True)
+    identity = [
+        "-c",
+        "user.name=CostraMesh",
+        "-c",
+        "user.email=agent@costramesh.invalid",
+    ]
+    subprocess.run(
+        [*git, *identity, "commit", "--quiet", "--allow-empty", "-m", "Start"],
+        check=True,
+    )
+    return str(path.resolve())
 
 
 class Report:
@@ -377,6 +414,10 @@ def main(arguments=None):
     pulls = "--pull-requests" in arguments
     if pulls:
         arguments.remove("--pull-requests")
+    if "--folder" in arguments[:-1]:
+        at = arguments.index("--folder")
+        repo = own_folder(arguments[at + 1])
+        del arguments[at : at + 2]
     if "--repo" in arguments[:-1]:
         at = arguments.index("--repo")
         repo = arguments[at + 1]

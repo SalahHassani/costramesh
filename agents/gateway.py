@@ -166,7 +166,7 @@ class Usage(Model):
 
 
 class Pulled(Model):
-    url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+)?$")
+    url: str = Field(default="", max_length=500, pattern=r"^(https?://\S+|saved:\S+)?$")
     error: str = Field(default="", max_length=300)
 
 

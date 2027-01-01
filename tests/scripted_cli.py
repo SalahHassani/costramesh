@@ -84,6 +84,10 @@ def probe(target):
 def act(prompt):
     """Return the report, after doing what the task asks."""
     assert "MESH_WORKER_TOKEN" not in os.environ
+    if "PROGRAM" in prompt:
+        Path("add.py").write_text("def add(a, b):\n    return a + b\n")
+    if "CHECK" in prompt:
+        Path("test_add.py").write_text("from add import add\n\nassert add(2, 3) == 5\n")
     if "WRITE" in prompt:
         Path("notes.md").write_text("Written by the agent\n")
     if "EDIT" in prompt:

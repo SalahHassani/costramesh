@@ -42,7 +42,7 @@ from missions import (
 from security import audit_chain, membership, passkeys, trust
 from security import events as security
 
-VERSION = 61
+VERSION = 62
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -277,6 +277,9 @@ def migrate(db, previous):
             room bigint references rooms on delete cascade, name text,
             seen timestamptz not null default now(), primary key(room,name))""")
         db.execute("update mesh_schema set revision=61")
+    if previous < 62:
+        db.execute(repositories.PLACE)
+        db.execute("update mesh_schema set revision=62")
 
 
 def rollback_indexes(db):

@@ -21,7 +21,8 @@ const officeTasks=ui=>{
   const made=(await request('/runtime/runs/'+rid)).changes,parts=[]
   if(!made){box.replaceChildren();return}
   parts.push(typed('p',`${made.commits.length} commit(s) on ${made.branch} in ${made.repository}: ${made.files.join(', ')}`))
-  if(made.pull_url){const link=typed('a','Draft pull request');link.href=made.pull_url;link.target='_blank';link.rel='noreferrer';parts.push(link)}
+  if(made.pull_url?.startsWith('saved:'))parts.push(typed('p','Saved to the folder: '+made.pull_url.slice(6)))
+  else if(made.pull_url){const link=typed('a','Draft pull request');link.href=made.pull_url;link.target='_blank';link.rel='noreferrer';parts.push(link)}
   if(made.pull_error)parts.push(typed('p','Pull request not opened: '+made.pull_error+' Publish it again from Approvals.'))
   if(!made.pull_url&&made.publish_state)parts.push(typed('p',made.publish_state==='approved'?made.publish_by+' asked to publish this. The worker that holds it opens the draft pull request.':made.publish_by+' kept this change from GitHub.'))
   if(!made.pull_url&&made.publish_state==='approved'&&manageMission)parts.push(action('Take back the approval',()=>request('/repository/changes/'+rid,'POST',{decision:'withdraw',head:made.head}).then(()=>changed(rid,box))))

@@ -362,6 +362,7 @@ def approvals(db, room, coordinator=True):
             error,
             conflicts,
             updated,
+            capable,
         ) in repositories.publishable(db, room):
             add(
                 "publish",
@@ -378,6 +379,7 @@ def approvals(db, room, coordinator=True):
                 ],
                 task=task,
                 version=head,
+                places=repositories.places(capable),
             )
         add_security(db, room, add)
     objective = (planning.mission(db, room) or {}).get("objective", "")[:200]
