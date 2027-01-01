@@ -1,5 +1,6 @@
 """Small, immutable room attachments. File names never become filesystem paths."""
 
+import re
 from urllib.parse import unquote
 from uuid import uuid4
 
@@ -132,6 +133,25 @@ def text_of(access, connect, authorization, fid, version):
     return {"name": name, **found}
 
 
+# Where a part of the text starts: a page, lines, a cell, paragraphs or a heading.
+MARK = re.compile(r"(?m)^(?:\[(?:page|lines|cell|paragraph) [^\]\n]*\]|#{1,6} .*)$")
+
+
+def section(text, part):
+    """One part by its mark ("page 3", "cell 2") or the words of its heading."""
+    wanted = part.strip().casefold()
+    marks = list(MARK.finditer(text))
+    for place, mark in enumerate(marks):
+        label = mark.group().strip("[]# ").casefold()
+        if label == wanted or label.startswith(wanted + ","):
+            # A heading holds its paragraphs, up to the next heading.
+            rest = marks[place + 1 :]
+            if mark.group().startswith("#"):
+                rest = [m for m in rest if m.group().startswith("#")]
+            return text[mark.start() : rest[0].start() if rest else len(text)]
+    return ""
+
+
 def routes(access, connect):
     router = APIRouter()
 
@@ -211,9 +231,14 @@ def routes(access, connect):
         fid: str,
         version: int,
         start: int = Query(default=0, ge=0),
+        part: str = Query(default="", max_length=200),
         authorization: str = Header(),
     ):
         found = text_of(access, connect, authorization, fid, version)
+        if part and found["status"] == "ok":
+            found["text"] = section(found["text"], part)
+            if not found["text"]:
+                raise HTTPException(404, "The file has no such part.")
         size = len(found["text"])
         found["text"] = found["text"][start : start + PAGE]
         following = start + PAGE

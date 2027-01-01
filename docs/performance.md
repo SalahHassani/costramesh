@@ -54,6 +54,18 @@ To compare two versions, keep a report with `--output old.json` and run `--compa
 
 No before-and-after improvement is claimed: this is the first such measurement.
 
+## One brief and parts of files
+
+`python -m examples.shared_brief` counts **characters, not tokens**, for a goal given as a 40-page PDF, with four tasks that each need three of its pages. That is an assumption of the script, not something measured about agents. No model ran.
+
+| Agents | Each reads the whole file | Brief, and the pages needed | Brief, and the whole file anyway |
+|---|---|---|---|
+| 1 | 71,761 | 21,503 | 71,931 |
+| 2 | 143,522 | 21,673 | 143,862 |
+| 4 | 287,044 | 22,013 | 287,724 |
+
+The saving comes from reading parts of the file. The brief itself saves nothing: it costs a little (170 characters here, at most 6,000) and an agent that reads everything anyway pays it on top. Task prompts of the built-in and command-line workers never held the file, so the brief is not added to them. Whether agents read only what they need, and what a provider's prompt cache saves, is not measured (R29).
+
 ## Events
 
 `python -m examples.event_load` measures for about a minute how events reach open pages through two API processes on one database. In the middle a quarter of the pages lose their connection and come back to the other process. Same computer and date as above, with load, database and both processes sharing its four cores.

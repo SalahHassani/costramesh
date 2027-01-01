@@ -27,6 +27,7 @@ from knowledge import entries as knowledge
 from missions import (
     agreements,
     artifact_checks,
+    brief,
     coordination,
     extensions,
     live_view,
@@ -42,7 +43,7 @@ from missions import (
 from security import audit_chain, membership, passkeys, trust
 from security import events as security
 
-VERSION = 62
+VERSION = 63
 
 # Removing a sandbox reaches these rows by several paths, in no fixed order. The checks
 # stay immediate, except in a transaction that removes a sandbox.
@@ -280,6 +281,13 @@ def migrate(db, previous):
     if previous < 62:
         db.execute(repositories.PLACE)
         db.execute("update mesh_schema set revision=62")
+    if previous < 63:
+        db.execute(brief.SCHEMA)
+        db.execute(
+            "alter table rooms add column if not exists share_learning boolean"
+            " not null default false"
+        )
+        db.execute("update mesh_schema set revision=63")
 
 
 def rollback_indexes(db):

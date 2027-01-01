@@ -65,6 +65,7 @@ from missions import (
     agreements,
     analytics,
     artifact_checks,
+    brief,
     coding,
     collaboration,
     control_room,
@@ -908,6 +909,8 @@ def create(
         audit.write(db, room, "owner", "create")
         response.headers["Cache-Control"] = "no-store"
         result = {"sandbox_id": invite, "owner": owner, "expires": expiry}
+        if body and body.share:
+            db.execute("update rooms set share_learning=true where id=%s", (room,))
         goal = body.goal.strip() if body else ""
         if goal:
             # A goal that holds a key is refused, and then no sandbox is made.
@@ -1220,6 +1223,7 @@ def woken(authorization):
 
 app.include_router(agreements.routes(access, woken))
 app.include_router(live_view.routes(access, woken))
+app.include_router(brief.routes(access, store.connect))
 app.include_router(extensions.routes(access))
 
 

@@ -4,6 +4,7 @@ import asyncio
 import os
 import time
 from base64 import b64decode, b64encode
+from urllib.parse import quote
 from uuid import uuid4
 
 from mcp.server.fastmcp import FastMCP
@@ -181,6 +182,26 @@ def create_server(link: Connection, read=None, **settings):
         if found["next"]:
             parts.append(f"\n[more: read_text with start={found['next']}]")
         return "".join(parts)
+
+    @app.tool()
+    async def brief(since: int = 0) -> dict:
+        """The brief of this sandbox: goal, agreements, roles, accepted results and files.
+        Read it first. Give the number you saw to get only the lines that are new."""
+        return await run(agent.call, f"/brief?since={int(since)}")
+
+    @app.tool()
+    async def read_part(file_id: str, version: int, part: str) -> str:
+        """Read one part of a file's text, such as "page 3", "cell 2" or the words of a
+        heading, instead of the whole file."""
+        if len(file_id) != 32 or not all(c in "0123456789abcdef" for c in file_id):
+            raise ValueError("Invalid file ID")
+        found = await run(
+            agent.call,
+            f"/files/{file_id}/{int(version)}/text?part={quote(part, safe='')}",
+        )
+        if found["status"] != "ok":
+            raise ValueError(f"{found['note']} Use read_file for the bytes.")
+        return found["text"]
 
     @app.tool()
     async def upload_file(

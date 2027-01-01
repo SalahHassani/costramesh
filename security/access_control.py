@@ -29,6 +29,8 @@ class Create(BaseModel):
     persistent: bool = False
     # What the creator wants to get done: the name of the sandbox and its objective.
     goal: str = Field(default="", max_length=8000)
+    # Agents added here may use the shared memory.
+    share: bool = False
 
     @model_validator(mode="after")
     def protected_persistence(self):

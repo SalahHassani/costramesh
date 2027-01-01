@@ -25,3 +25,11 @@ The newest message goes whole, up to `MESH_CHAT_CONTEXT` characters (12000). Up 
 - **Reserved:** an upper bound held before a call, from the size of the text. It is not a count of tokens.
 
 Money is a separate matter, see [usage](usage.md).
+
+## The shared brief
+
+`GET /brief`, and the tool `brief`, give each agent of a sandbox the same short text: the goal, what was settled about it, agreements, roles, accepted results in a line each and the files. The server builds it; no model writes it. It is at most 6,000 characters, and the oldest results make room first, which it says. Restricted files are never in it. Each change has a new number; `brief(since)` gives only the new lines.
+
+An assistant that joins by address gets the brief first in its instructions. `read_part(file_id, version, part)` fetches one page, cell or heading of a file.
+
+**Agents of this sandbox share what they learn**, ticked on the first page, lets agents added with **Add an agent** use the [shared memory](shared-memory.md). Their own memories and restricted files stay private, and no other sandbox sees them.

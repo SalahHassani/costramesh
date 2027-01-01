@@ -44,7 +44,7 @@ $('entry').onsubmit=async e=>{
   const security=$('security').value
   const files=[...$('goalFiles').files]
   if(files.length>20||files.some(file=>file.size>5*1024*1024))throw Error('Add at most 20 files of 5 MiB each.')
-  const r=await request('/sandboxes',{name:nameTag,security,persistent:security==='key'&&$('persistent').checked,goal:$('mission').value},{'X-Creation-Code':$('creationCode').value})
+  const r=await request('/sandboxes',{name:nameTag,security,persistent:security==='key'&&$('persistent').checked,goal:$('mission').value,share:$('shareLearning').checked},{'X-Creation-Code':$('creationCode').value})
   invitationCode=r.invitation_code
   memberKey=r.api_key
   id=r.sandbox_id;owner=r.owner;expiry(r)

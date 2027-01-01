@@ -34,6 +34,7 @@ These need model credits, a second computer, a public address or other people. T
 | R26 | [Public benchmark: one agent, a reviewer, a team (M104)](#r26--public-benchmark-one-agent-a-reviewer-a-team-m104) | not run | |
 | R27 | [External developer pilot (M117)](#r27--external-developer-pilot-m117) | not run | |
 | R28 | [Two chats by address (M125)](#r28--two-chats-by-address-m125) | not run | |
+| R29 | [What the brief and file parts save (M130)](#r29--what-the-brief-and-file-parts-save-m130) | not run | |
 
 A status is **passed**, **failed** or **not run**. Passed and failed need a record in `docs/runs/`, linked in the last column, and a test refuses a row without one or with a scripted result. Failed and unrun rows stay in the table.
 
@@ -262,3 +263,7 @@ Needs your own Claude Code sign-in. Start the server (`./costra start`), then ru
 ```
 
 It says first that it uses your plan, and starts two Claude Code processes that only get the address and their keys. Write down the printed numbers, then open Review and look whether one result waits that you can accept. The script does not run code that a model wrote; read it before you run it yourself.
+
+## R29 · What the brief and file parts save (M130)
+
+Needs a real assistant and your plan. In a sandbox with a long PDF as the goal, connect two assistants by address and let them do the same job once as usual and once told to use `brief` and `read_part`. Write down the tokens each reports both times, and whether the results differ.

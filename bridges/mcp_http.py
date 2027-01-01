@@ -15,7 +15,7 @@ from starlette.responses import JSONResponse
 
 from bridges.mcp_server import create_server
 from costramesh import Agent
-from missions import agreements, tasks
+from missions import agreements, brief, tasks
 from security import access_control as acl
 from security import websocket_access
 
@@ -133,14 +133,17 @@ class Read:
             )
 
 
-def instructions(name, role, title, objective, others, agreed=()):
+def instructions(name, role, title, objective, others, agreed=(), shared=""):
+    # The brief comes first and in the same words for every agent.
     return "\n".join(
         [
+            *([shared, ""] if shared else []),
             f"You are {name}, a {role} in a CostraMesh sandbox that people and agents share.",
             f"The sandbox is called: {title or 'Untitled'}",
             f"The goal, as its coordinator wrote it: {objective or 'none yet'}",
             "Others here: " + (", ".join(others) or "nobody yet"),
             "Start with messages() and tasks(). Use wait_for_message to wait for an answer.",
+            "brief(since) gives what changed, read_part one page of a file.",
             "Report each step with note(text, task).",
             "Read goal files with files() and read_text. If the goal is unclear, use",
             "ask_about_goal before you plan.",
@@ -188,13 +191,14 @@ class Endpoint:
                 )
             ]
             agreed = agreements.view(db, room)
+            summary = brief.build(db, room)
         goal = mission and mission[0]
         return (
             room,
             invite,
             name,
             role,
-            instructions(name, role, title, goal, others, agreed),
+            instructions(name, role, title, goal, others, agreed, summary),
         )
 
     def seen(self, room, name):

@@ -127,6 +127,12 @@ def worker_key(db, room, name, tool, about, issuer):
             shared=True,
             permissions={"task.execute"},
         )
+        (share,) = db.execute(
+            "select share_learning from rooms where id=%s", (room,)
+        ).fetchone()
+        if share:
+            # The person ticked that agents of this sandbox share what they learn.
+            profile.permissions |= {"memory.recall", "memory.keep"}
         db.execute(
             "insert into agents(room,id,owner,name,shared,config) values(%s,%s,%s,%s,true,%s)",
             (room, aid, issuer, name, config_payload(profile)),
